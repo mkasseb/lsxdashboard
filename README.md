@@ -37,7 +37,8 @@ normals feed and nearest-climate-station rule the dashboard uses. It shares the 
 at the dashboard's last-chosen location. For private points, it uses two decimal places for forecast and climate
 lookups and omits coordinates from the chart, saved image, and address bar. Public town and station links
 are the default sharing options. Copy an exact location link only when you want recipients to have those
-coordinates.
+coordinates. If Meteograms cannot read the private point selected on the dashboard, it shows a labeled
+forecast for the nearby public town when available, or for the default station.
 
 - **No build step.** No bundler, no transpiler, no runtime `package.json`. Edit a plain file and reload.
 - **No API keys.** Every feed was chosen because it is keyless and CORS-open, so the whole thing

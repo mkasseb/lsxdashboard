@@ -3,11 +3,15 @@ var LOC_KEY="lsxLoc";
 var FAVORITES_KEY="lsxFavorites_v1";
 var POINT_LINK_PREFIX="#location?";
 var shareableTown=null;
+var meteogramHandoff=null;
 
 function saveLoc(l){
   var saved=validLocation(l);
   if(!saved) return;
-  if(l===current&&saved.precision!=="representative"&&shareableTown) saved.town=shareableTown;
+  if(l===current&&saved.precision!=="representative"){
+    if(shareableTown) saved.town=shareableTown;
+    if(meteogramHandoff) saved.meteogramHandoff=meteogramHandoff;
+  }
   try{ localStorage.setItem(LOC_KEY,JSON.stringify(saved)); }catch(e){}
 }
 function readLoc(){ try{ return validLocation(JSON.parse(localStorage.getItem(LOC_KEY)||"null")); }catch(e){ return null; } }
@@ -97,10 +101,12 @@ function updateLocNow(){
   var mg=meteogramURL(current);
   [].forEach.call(document.querySelectorAll("[data-meteogram-link]"),function(a){ a.href=mg; });
 }
-/* Meteograms read private dashboard selections from local storage. Public town points can go in the link. */
+/* The fragment binds the handoff to this selection in local storage. The query can carry a public town fallback. */
 function meteogramURL(loc){
-  if(loc.precision!=="representative") return "/meteograms";
-  return "/meteograms?"+new URLSearchParams({lat:loc.lat.toFixed(4),lon:loc.lon.toFixed(4),name:loc.name,kind:"city"});
+  var town=loc.precision==="representative"?loc:shareableTown;
+  var query=town?"?"+new URLSearchParams({lat:town.lat.toFixed(4),lon:town.lon.toFixed(4),name:town.name,kind:"city"}):"";
+  var handoff=loc.precision==="representative"?"":"#dashboard="+(meteogramHandoff||"");
+  return "/meteograms"+query+handoff;
 }
 
 
@@ -195,10 +201,11 @@ function setLocation(loc,opts,town){
   locAbort=new AbortController();         // this generation's fetches hang off a fresh signal
   current=loc;
   shareableTown=loc.precision==="representative"?loc:town||null;
+  meteogramHandoff=loc.precision==="representative"?null:window.crypto?.randomUUID?.();
+  if(opts.save) saveLoc(loc);
   resetLocationState();
   clearLocationUI();
   updateLocNow();
-  if(opts.save) saveLoc(loc);
   if(opts.url!==false) updateLocationURL(loc.precision==="representative"?locationURL(loc):withoutLocationParams().href);
   var keys=feedTasks(true);stampSched(keys);
   var jobs=keys.map(runFeed);

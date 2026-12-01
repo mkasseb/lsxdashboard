@@ -134,6 +134,7 @@ footer{color:var(--muted);font-size:12px;line-height:1.6;border-top:1px solid va
 </header>
 
 <main>
+  <p class="meta" id="locationNotice" role="status" hidden></p>
   <div class="meta" id="meta">Loading…</div>
 
   <section class="card">
@@ -234,6 +235,7 @@ const DOW = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 
 // ---------- state ----------
 const POINT_LINK_PREFIX = '#location?';
+const DASHBOARD_LINK_PREFIX = '#dashboard=';
 function validPoint(lat, lon) {
   return Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
 }
@@ -245,12 +247,17 @@ function dashLoc() {
     const publicPoint = l.precision === 'representative', t = l.town;
     const town = t?.precision === 'representative' && typeof t.name === 'string' && validPoint(t.lat, t.lon)
       ? {lat:t.lat, lon:t.lon, name:t.name.slice(0, 120), publicPoint:true} : null;
-    return {id:'Dashboard', lat:l.lat, lon:l.lon, name:publicPoint ? l.name.slice(0, 120) : town?.name || 'Selected point', publicPoint, town};
+    return {id:'Dashboard', lat:l.lat, lon:l.lon, name:publicPoint ? l.name.slice(0, 120) : town?.name || 'Selected point',
+      publicPoint, town, handoff:l.meteogramHandoff};
   } catch (e) {}
   return null;
 }
-const DASH = dashLoc();
-if (DASH) PRESETS.unshift(DASH);
+const dashboardHandoff = location.hash.startsWith(DASHBOARD_LINK_PREFIX) ? location.hash.slice(DASHBOARD_LINK_PREFIX.length) : null;
+const savedDashboard = dashLoc();
+const matchesHandoff = dashboardHandoff && savedDashboard?.handoff === dashboardHandoff && !savedDashboard.publicPoint;
+const DASH = dashboardHandoff === null || matchesHandoff ? savedDashboard : null;
+const defaultStation = PRESETS[0];
+if (DASH && !history.state?.meteoFallback) PRESETS.unshift(DASH);
 function sharedPoint() {
   const exact = location.hash.startsWith(POINT_LINK_PREFIX);
   const p = new URLSearchParams(exact ? location.hash.slice(POINT_LINK_PREFIX.length) : location.search);
@@ -264,8 +271,18 @@ function sharedPoint() {
 }
 const params = new URLSearchParams(location.search);
 const remembered = history.state?.meteoPoint;
+function startPoint() {
+  const shared = sharedPoint();
+  if (dashboardHandoff !== null) {
+    if (DASH) return DASH;
+    return shared?.publicPoint ? {...shared, fallback:'town'} : {...defaultStation, fallback:'station'};
+  }
+  if (shared) return shared.publicPoint && history.state?.meteoFallback
+    ? {...shared, fallback:history.state.meteoFallback} : shared;
+  return (validPoint(remembered?.lat, remembered?.lon) ? remembered : null) || DASH || defaultStation;
+}
 let state = {
-  point: sharedPoint() || (validPoint(remembered?.lat, remembered?.lon) ? remembered : null) || DASH || PRESETS[0],
+  point: startPoint(),
   model: Object.hasOwn(MODELS, params.get('model')) ? params.get('model') : 'ncep_nbm_conus'
 };
 let DATA = null, INIT = null, panels = [];
@@ -309,7 +326,12 @@ let shareSequence = 0;
 function townPoint() { return state.point.publicPoint ? state.point : state.point.town; }
 function syncLocation() {
   const point = state.point, town = townPoint();
-  try { history.replaceState({meteoPoint:point.publicPoint ? null : point}, '', locationLink(point.publicPoint ? point : null)); } catch (e) {}
+  const view = {meteoPoint:point.publicPoint ? null : point, meteoFallback:point.fallback};
+  try { history.replaceState(view, '', locationLink(point.publicPoint ? point : null)); } catch (e) {}
+  const notice = $('#locationNotice');
+  notice.textContent = point.fallback === 'town' ? 'Dashboard location unavailable. Showing the nearby town.'
+    : point.fallback === 'station' ? 'Dashboard location unavailable. Showing the default station.' : '';
+  notice.hidden = !point.fallback;
   shareSequence++;
   shareLink.value = town ? locationLink(town) : '';
   shareLink.hidden = !town;
@@ -372,11 +394,14 @@ async function search() {
   const my = ++sgen;
   const s = q.value.trim();
   if (!s) return hideHits();
-  const ll = s.match(/^\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*$/);
+  const coordinateText = s.replace(/−/g, '-');
+  const ll = coordinateText.match(/^([+-]?(?:\d+(?:\.\d+)?|\.\d+))\s*[, ]\s*([+-]?(?:\d+(?:\.\d+)?|\.\d+))$/);
   if (ll) {
     hits = validPoint(+ll[1], +ll[2]) ? [{lat:+ll[1], lon:+ll[2], name:'Selected point', sub:'Coordinates'}] : [];
     act = hits.length ? 0 : -1; drawHits(); return !!hits.length;
   }
+  // Keep incomplete or malformed coordinate input local while the user types. ZIP codes and town names still geocode.
+  if (/^\(?\s*[+-]?(?:\d{0,3}$|\d+\s*[.,°]|\d+\s+[-+.\d]|[.,])/.test(coordinateText)) return hideHits();
   try {
     const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(s)}&count=7&language=en&format=json`);
     const j = await r.json();
