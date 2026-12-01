@@ -54,7 +54,7 @@ function feeds(c, id='0') {
   if(c.leadingGap)periods.splice(0,4);
   if(c.hourlyExpired)periods.forEach(p=>{p.startTime=stamp(Date.parse(p.startTime)-8*24*H);p.endTime=stamp(Date.parse(p.endTime)-8*24*H);});
   return {
-    points:{properties:{forecast:'https://api.weather.gov/gridpoints/LSX/'+id+'/forecast',forecastHourly:'https://api.weather.gov/gridpoints/LSX/'+id+'/forecast/hourly',forecastGridData:'https://api.weather.gov/gridpoints/LSX/'+id,observationStations:'https://api.weather.gov/gridpoints/LSX/'+id+'/stations',county:'https://api.weather.gov/zones/county/MOC183',forecastZone:'https://api.weather.gov/zones/forecast/MOZ052',fireWeatherZone:'https://api.weather.gov/zones/fire/MOZ052',timeZone:'America/Chicago',cwa:'LSX',relativeLocation:{properties:{city:'Lake St. Louis',state:'MO'}}}},
+    points:{properties:{forecast:'https://api.weather.gov/gridpoints/LSX/'+id+'/forecast',forecastHourly:'https://api.weather.gov/gridpoints/LSX/'+id+'/forecast/hourly',forecastGridData:'https://api.weather.gov/gridpoints/LSX/'+id,observationStations:'https://api.weather.gov/gridpoints/LSX/'+id+'/stations',county:'https://api.weather.gov/zones/county/MOC183',forecastZone:'https://api.weather.gov/zones/forecast/MOZ052',fireWeatherZone:'https://api.weather.gov/zones/fire/MOZ052',timeZone:'America/Chicago',cwa:'LSX',relativeLocation:{properties:{city:'Lake St. Louis',state:'MO'},geometry:{type:'Point',coordinates:[-90.79,38.8]}}}},
     hourly:{properties:{updateTime:new Date(now-H).toISOString(),periods}},daily:{properties:{updateTime:new Date(now-H).toISOString(),periods:daily}},
     grid:{properties:{updateTime:new Date(now-H).toISOString(),quantitativePrecipitation:layer(now,c.qpf,c.unit),snowfallAmount:layer(now,c.snow,c.unit),iceAccumulation:layer(now,c.ice,c.unit),windGust:layer(now,c.gusts,'wmoUnit:km_h-1')}},
     observation:{properties:{timestamp:new Date(now+(c.futureObservation?H:c.staleObservation?-3*H:-5*60000)).toISOString(),temperature:{value:(c.temp-32)*5/9},dewpoint:{value:10},relativeHumidity:{value:80},windSpeed:{value:16.1},windDirection:{value:225},windGust:{value:null},barometricPressure:{value:101325},visibility:{value:16093},textDescription:c.condition}}
@@ -119,6 +119,7 @@ async function open(c, width=390) {
       // dedicated-worker imports in the same way as main-document requests.
       if(active.origin&&u.pathname.startsWith('/assets/'))return route.continue();
       if(u.pathname==='/')return route.fulfill({status:200,contentType:'text/html',headers:active.productionCsp?{'Content-Security-Policy':fs.readFileSync(path.join(root,'_headers'),'utf8').match(/Content-Security-Policy: (.*)/)[1]}:{},body:active.maps&&!active.badMapIntegrity?html.replace(/integrity="[^"]*"/g,""):html});
+      if(u.pathname==='/meteograms')return route.fulfill({contentType:'text/html',path:path.join(root,'meteograms.html')});
       const asset=assets[u.pathname];
       return route.fulfill({status:asset?200:404,contentType:asset?.type||'text/plain',body:asset?(active.eagerContext&&typeof asset.content==='string'?asset.content.replace('var deferredFeeds={stations:false,context:false,winter:false};','var deferredFeeds={stations:true,context:true,winter:false};'):asset.content):'Missing static asset'});
     }
@@ -321,6 +322,18 @@ async function internalGuidance(page){
   return page.evaluate(()=>{const m=renderTheCall._nbmContext?.model;return m?[m.lead,...m.supports].filter(Boolean).map(c=>[c.headline,c.detail,c.action].join(' ')).join(' '):'';});
 }
 async function expectGuidance(page,pattern){assert.match(await internalGuidance(page),pattern);}
+async function mockMeteogramForecast(page) {
+  const forecasts=[];
+  await page.route(url=>url.hostname==='api.open-meteo.com'&&url.searchParams.get('hourly')?.includes('temperature_2m'),route=>{
+    const u=new URL(route.request().url());forecasts.push(u);
+    const hourly={time:Array.from({length:24},(_,i)=>stamp(base+i*H).slice(0,16))};
+    const daily={time:[stamp(base).slice(0,10)]};
+    for(const field of u.searchParams.get('hourly').split(','))hourly[field]=Array(24).fill(field.includes('temperature')?64:0);
+    for(const field of u.searchParams.get('daily').split(','))daily[field]=[field.endsWith('_max')?72:field.endsWith('_min')?55:0];
+    return route.fulfill({json:{latitude:38.8131,longitude:-90.8623,elevation:175,timezone:'America/Chicago',timezone_abbreviation:'CDT',hourly,daily}});
+  });
+  return forecasts;
+}
 async function noOverflow(page) {
   const faults=await page.locator('.spc-threat-value').evaluateAll(els=>els.filter(el=>{
     const r=el.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(el);
@@ -618,6 +631,124 @@ async function main() {
       assert.equal(await page.locator('#mgpSummary').textContent(),'');
       assert.match(await page.locator('#meteogramCard a').getAttribute('href'),/^\/meteograms\?/,'The link still works');
     });
+    await run('meteograms keep private points out of URLs and exported charts',config('private meteogram',{geo:{lat:38.81234,lon:-90.85678}}),async({page,requests})=>{
+      await page.waitForFunction(()=>current.precision==='device'&&snapSafeSeq===locSeq);
+      const preview=page.locator('#meteogramCard a');
+      const handoff=new URL(await preview.getAttribute('href'),page.url());
+      assert.equal(handoff.pathname,'/meteograms');assert.equal(handoff.searchParams.get('lat'),'38.8000');
+      assert.match(handoff.hash,/^#dashboard=[\da-f-]+$/);
+      assert.doesNotMatch(handoff.href,/38\.81234|90\.85678/);
+      await page.locator('#meteogramCard').scrollIntoViewIfNeeded();
+      await page.waitForFunction(()=>document.querySelectorAll('#mgpChart .mgp-hi').length===10);
+      const previewRequest=requests.map(url=>new URL(url)).find(url=>url.searchParams.get('models')==='ncep_nbm_conus');
+      assert.equal(previewRequest.searchParams.get('latitude'),'38.81');
+      assert.equal(previewRequest.searchParams.get('longitude'),'-90.86');
+
+      const forecasts=await mockMeteogramForecast(page);
+      await page.addInitScript(()=>{
+        Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:()=>Promise.reject(new Error('Clipboard unavailable'))}});
+        window.exportedMeteogramText=[];
+        const fill=CanvasRenderingContext2D.prototype.fillText;
+        CanvasRenderingContext2D.prototype.fillText=function(s,...args){window.exportedMeteogramText.push(s);return fill.call(this,s,...args);};
+      });
+      const address=new URL('/meteograms',page.url());
+      await page.goto(handoff.href);
+      await expectText(page,'#meta',/Lake St\. Louis, MO/);
+      assert.doesNotMatch(await page.locator('#meta').textContent(),/Grid|38\.8131|90\.8623/);
+      assert.equal(forecasts.at(-1).searchParams.get('latitude'),'38.81');
+      assert(!new URL(page.url()).searchParams.has('lat'));
+      assert.equal(new URL(page.url()).hash,'');
+      assert(await page.locator('#locationNotice').isHidden());
+      await page.locator('.share-location summary').click();
+      const link=page.locator('#shareLink'), town=new URL(await link.inputValue());
+      assert.equal(town.searchParams.get('lat'),'38.8000');assert.equal(town.searchParams.get('kind'),'city');
+      await page.locator('#sharePoint').click();
+      const exact=new URL(await link.inputValue()), point=new URLSearchParams(exact.hash.slice('#location?'.length));
+      assert.equal(point.get('lat'),'38.81234');assert.equal(point.get('lon'),'-90.85678');
+      assert(!new URL(page.url()).searchParams.has('lat'));
+      await page.locator('#shareTown').click();assert.equal(await link.inputValue(),town.href);
+      const download=page.waitForEvent('download');
+      await page.locator('.save-btn').first().click();
+      assert.match((await download).suggestedFilename(),/^Lake-St-Louis-.*\.png$/);
+      const imageText=await page.evaluate(()=>window.exportedMeteogramText.join(' '));
+      assert.match(imageText,/Lake St\. Louis/);assert.doesNotMatch(imageText,/Grid|38\.8131|90\.8623/);
+
+      await page.goto(town.href);await expectText(page,'#meta',/Grid/);
+      await page.goto(exact.href);await expectText(page,'#meta',/Selected point/);
+      assert.equal(new URL(page.url()).hash,'');
+      await page.reload();await expectText(page,'#meta',/Selected point/);
+      await page.goto(address.href+'?lat=38.82563&lon=-90.83127&name=38.8256%2C-90.8313');
+      await expectText(page,'#meta',/Selected point/);
+      assert(!new URL(page.url()).searchParams.has('lat'));
+      await page.evaluate(()=>{
+        const fetchForecast=window.fetch;
+        window.geocodeQueries=[];
+        window.fetch=(url,options)=>{
+          const request=new URL(url);
+          if(request.hostname!=='geocoding-api.open-meteo.com')return fetchForecast(url,options);
+          window.geocodeQueries.push(request.searchParams.get('name'));
+          return Promise.resolve(Response.json({results:[{name:'St. Louis',admin1:'Missouri',latitude:38.63,longitude:-90.2}]}));
+        };
+      });
+      const search=page.locator('#q');
+      for(const input of ['38','38.','38.84789','38.84789,','38.84789, -',', -90.86987','(38.84789, -90.86987)','38.84789, -90.86987 (home)']){
+        await search.fill(input);await page.clock.runFor(300);
+      }
+      assert.deepEqual(await page.evaluate(()=>window.geocodeQueries),[]);
+      await search.fill('38.84789, -90.86987');await search.press('Enter');
+      await page.waitForFunction(()=>window.__meteo?.data?.sel.lat===38.85);
+      assert(!new URL(page.url()).searchParams.has('lat'));
+      assert.doesNotMatch(await page.locator('#meta').textContent(),/Grid|38\.84789|90\.86987/);
+      for(const query of ['63101','63101-1234','St. Louis']){
+        await search.fill(query);await page.clock.runFor(300);
+        await expectText(page,'#results',/St\. Louis, Missouri/);
+      }
+      assert.deepEqual(await page.evaluate(()=>window.geocodeQueries),['63101','63101-1234','St. Louis']);
+
+      await page.addInitScript(()=>{
+        const get=Storage.prototype.getItem;
+        Storage.prototype.getItem=function(key){
+          if(key==='lsxLoc'&&location.pathname==='/meteograms')throw new Error('Storage is blocked');
+          return get.call(this,key);
+        };
+      });
+      await page.goto(handoff.href);
+      await expectText(page,'#locationNotice',/Showing the nearby town/);
+      await expectText(page,'#meta',/Lake St\. Louis, MO/);
+      assert.equal(forecasts.at(-1).searchParams.get('latitude'),'38.8');
+      await page.reload();
+      await expectText(page,'#locationNotice',/Showing the nearby town/);
+    });
+    await run('meteogram handoff ignores a stale point when saving the new location fails',config('stale location handoff',{
+      geo:{lat:38.81234,lon:-90.85678},storage:{lsxLoc:{name:'Old private point',lat:38.91,lon:-90.25,precision:'device'}}
+    }),async({page})=>{
+      await page.waitForFunction(()=>current.lat===38.91&&snapSafeSeq===locSeq);
+      await page.evaluate(()=>{
+        const set=Storage.prototype.setItem;
+        Storage.prototype.setItem=function(key,value){
+          if(key==='lsxLoc') throw new Error('Storage write failed');
+          return set.call(this,key,value);
+        };
+      });
+      await openLocationPanel(page);await page.locator('#geoBtn').click();
+      await page.waitForFunction(()=>current.lat===38.81234&&snapSafeSeq===locSeq);
+      assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('lsxLoc')).lat),38.91);
+      const handoff=new URL(await page.locator('#meteogramCard a').getAttribute('href'),page.url());
+      assert.doesNotMatch(handoff.href,/38\.81234|90\.85678|38\.91|90\.25/);
+      const forecasts=await mockMeteogramForecast(page);
+      await page.goto(handoff.href);
+      await expectText(page,'#locationNotice',/Showing the nearby town/);
+      await expectText(page,'#meta',/Lake St\. Louis, MO/);
+      assert.equal(forecasts.at(-1).searchParams.get('latitude'),'38.8');
+      assert.equal(await page.locator('#presets [data-id="Dashboard"]').count(),0);
+
+      const noTown=new URL('/meteograms',page.url());
+      noTown.hash=handoff.hash;
+      await page.goto(noTown.href);
+      await expectText(page,'#locationNotice',/Showing the default station/);
+      await expectText(page,'#meta',/Spirit of St\. Louis Airport/);
+      assert.equal(forecasts.at(-1).searchParams.get('latitude'),'38.6621');
+    });
     await run('storm layout folds the meteogram preview with the 7-day',config('storm meteogram',{alerts:[alert('Tornado Warning',base)]}),async({page})=>{
       await page.waitForFunction(()=>document.documentElement.classList.contains('lsx-active'));
       assert(!await page.locator('#meteogramCard').isVisible(),'A model teaser takes no room during a warning');
@@ -880,7 +1011,7 @@ async function main() {
       assert.equal(await page.locator('#radarCard .map-diagnostics').count(),1,'?debug turns the diagnostics panel on');
     },1440);
     await run('expanded location and briefing controls fit a narrow screen in both themes',config('narrow controls',{
-      search:'?lat=38.81000&lon=-90.86000&place='+encodeURIComponent('A long shared location name '.repeat(4)),weekRain:true
+      search:'?lat=38.81000&lon=-90.86000&kind=city&place='+encodeURIComponent('A long shared location name '.repeat(4)),weekRain:true
     }),async({page})=>{
       await openLocationPanel(page);await page.locator('#locationTools summary').click();await page.locator('#favoriteToggle').click();
       await page.locator('#briefWhy summary').click();
@@ -925,9 +1056,45 @@ async function main() {
     await run('malformed shared coordinates never change the forecast point',config('bad shared',{search:'?lat=NaN&lon=-90.79'}),async({page})=>{
       assert.equal(await page.evaluate(()=>current.lat),38.8);await expectText(page,'#locFeedback',/link is invalid/);
     });
-    await run('geolocation shares a precise point and distinguishes it from city search',config('device point',{geo:{lat:38.81234,lon:-90.85678}}),async({page})=>{
-      assert.equal(await page.evaluate(()=>current.precision),'device');await expectText(page,'#stickyKind',/Geolocated point/);
-      const url=new URL(page.url());assert.equal(url.searchParams.get('lat'),'38.81234');assert.equal(url.searchParams.get('kind'),'point');
+    await run('geolocation defaults to town sharing and keeps exact coordinates out of the address bar',config('device point',{geo:{lat:38.81234,lon:-90.85678},search:'?nbm=0'}),async({page,requests})=>{
+      await page.waitForFunction(()=>current.precision==='device'&&snapSafeSeq===locSeq);
+      await expectText(page,'#stickyKind',/Geolocated point/);
+      const privateAddress=new URL(page.url());
+      assert.equal(privateAddress.search,'?nbm=0');assert.equal(privateAddress.hash,'');
+      assert.deepEqual(await page.evaluate(()=>[current.lat,current.lon]),[38.81234,-90.85678]);
+      const providers=requests.map(url=>new URL(url));
+      assert(providers.some(url=>url.pathname==='/points/38.8123,-90.8568'));
+      for(const host of ['api.open-meteo.com','air-quality-api.open-meteo.com']){
+        assert(providers.some(url=>url.hostname===host&&url.searchParams.get('latitude')==='38.81'&&url.searchParams.get('longitude')==='-90.86'));
+        assert(!providers.some(url=>url.hostname===host&&url.searchParams.get('latitude')==='38.81234'));
+      }
+      await openLocationPanel(page);await page.locator('#locationTools summary').click();
+      const link=page.locator('#locationLink'), town=new URL(await link.inputValue());
+      assert.equal(town.searchParams.get('kind'),'city');assert.equal(town.searchParams.get('lat'),'38.80000');
+      assert.equal(town.searchParams.get('lon'),'-90.79000');
+      await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:()=>Promise.reject(new Error('Clipboard unavailable'))}}));
+      await page.locator('#shareExactLocation').click();await expectText(page,'#locFeedback',/Select and copy the exact/);
+      const exact=new URL(await link.inputValue()), point=new URLSearchParams(exact.hash.slice('#location?'.length));
+      assert.equal(exact.search,'?nbm=0');assert.equal(point.get('lat'),'38.81234');assert.equal(point.get('lon'),'-90.85678');
+      assert.equal(page.url(),privateAddress.href);
+      await page.locator('#shareLocation').click();await expectText(page,'#locFeedback',/Select and copy the town/);
+      assert.equal(await link.inputValue(),town.href);
+      await page.reload();
+      await page.waitForFunction(()=>current.precision==='device'&&snapSafeSeq===locSeq);
+      assert.equal(page.url(),privateAddress.href);
+      // Navigate from a different document so the recipient exercises startup link parsing.
+      await page.goto('about:blank');
+      await page.goto(exact.href);
+      await page.waitForFunction(()=>current.precision==='point'&&snapSafeSeq===locSeq);
+      assert.equal(await page.evaluate(()=>current.lat),38.81234);
+      assert.equal(page.url(),privateAddress.href);
+      await page.goto(privateAddress.href+'&lat=38.81321&lon=-90.86543&place=Old+link&kind=point');
+      await page.waitForFunction(()=>current.name==='Old link'&&snapSafeSeq===locSeq);
+      assert.equal(page.url(),privateAddress.href);
+      assert.equal(new URL(await link.inputValue()).searchParams.get('lat'),'38.80000');
+      await page.evaluate(hash=>{location.hash=hash;},exact.hash);
+      await page.waitForFunction(()=>current.lat===38.81234&&snapSafeSeq===locSeq);
+      assert.equal(page.url(),privateAddress.href);
     });
     await run('late favorite verification cannot overwrite a newer choice',config('favorite race',{
       byId:{'38.8100,-90.8100':config('slow favorite',{delay:350}),'38.8200,-90.8200':config('new favorite',{delay:10})}

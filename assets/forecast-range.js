@@ -237,7 +237,7 @@ var NbmRange=(function(){
     restoreViewFocus(focus);
     if(!result.periods)return;
     if(result.status==='partial')add('p','Partial NBM data: some native windows are missing.',body);
-    add('p','Nearest native GRIB cell '+result.cell.lat.toFixed(3)+', '+result.cell.lon.toFixed(3)+' · '+result.cell.distance.toFixed(2)+' km from the selected location. Each percentile group shares one run, cell and interval. Data older than 24 hours is withheld; coverage is limited to the St. Louis metro region.',body);
+    add('p','Nearest native GRIB cell '+result.cell.lat.toFixed(3)+', '+result.cell.lon.toFixed(3)+'. Each percentile group shares one run, cell and interval. Data older than 24 hours is withheld; coverage is limited to the St. Louis metro region.',body);
     if(pairing.unmatched.length){
       add('h3','Unpaired model windows',body);
       add('p','These windows have no unique matching NWS day/night entry with sufficient overlap. They are not paired comparisons or replacements for missing official temperatures.',body);

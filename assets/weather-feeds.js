@@ -785,10 +785,17 @@ function loadRivers(){
   });
 }
 
+function openMeteoLocationQuery(publicDecimals){
+  // Gridded products can use an approximate point for private locations.
+  var lat=current.lat, lon=current.lon;
+  var decimals=current.precision==="representative"?publicDecimals:2;
+  if(decimals!=null){lat=lat.toFixed(decimals);lon=lon.toFixed(decimals);}
+  return "latitude="+lat+"&longitude="+lon;
+}
 function loadAqi(){
   var fresh=locGuard("aqi");
   var el=document.getElementById("aqi"), card=document.getElementById("aqiCard");
-  var url="https://air-quality-api.open-meteo.com/v1/air-quality?latitude="+current.lat+"&longitude="+current.lon+"&current=us_aqi,pm2_5,pm10&timeformat=unixtime";
+  var url="https://air-quality-api.open-meteo.com/v1/air-quality?"+openMeteoLocationQuery()+"&current=us_aqi,pm2_5,pm10&timeformat=unixtime";
   return getJSON(url,null,locSignal()).then(function(d){
     if(!fresh()) return;   // user moved while this was in flight
     var value=WeatherContracts.airQuality(d,Date.now());
@@ -1446,7 +1453,7 @@ function ensureForecastRecordDates(){
 
 function loadUv(){
   var fresh=locGuard("uv");
-  return getJSON("https://api.open-meteo.com/v1/forecast?latitude="+current.lat+"&longitude="+current.lon
+  return getJSON("https://api.open-meteo.com/v1/forecast?"+openMeteoLocationQuery()
     +"&hourly=uv_index&daily=uv_index_max&forecast_days=7&timezone=America%2FChicago&timeformat=unixtime", null, locSignal()).then(function(d){
     if(!fresh()) return;   // user moved while this was in flight
     var values=WeatherContracts.uv(d,Date.now());

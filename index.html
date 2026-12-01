@@ -195,10 +195,12 @@
     <label for="favoriteSelect">Favorites</label>
     <select id="favoriteSelect"><option value="">Choose a saved location</option></select>
     <button type="button" id="favoriteRemove" disabled>Remove selected favorite</button>
-    <button type="button" id="shareLocation">Copy location link</button>
+    <button type="button" id="shareLocation">Copy town link</button>
+    <button type="button" id="shareExactLocation" hidden>Copy exact location link</button>
   </div>
-  <input id="locationLink" type="url" readonly aria-label="Shareable link for the selected location">
-  <p>City searches use a representative town point. Use My location for more precise warning-polygon checks. Always follow official NWS warnings for your area.</p>
+  <input id="locationLink" type="url" readonly aria-label="Shareable location link">
+  <p id="townShareUnavailable" hidden>Search for a city or town to share its forecast.</p>
+  <p>Town links share a representative point. Anyone with an exact location link can see the selected coordinates. Use My location for more precise warning checks and always follow official NWS warnings.</p>
 </details>
 <div id="locFeedback" role="status" aria-live="polite"></div>
 </header>
@@ -620,16 +622,16 @@
   integrity="sha384-tXYNKOHx4T02jMP7YYCtBxPIv1B5gaA5mcVPBzqMp6d7VzWzxJgI2aWF/nJLrQdS" crossorigin="anonymous"></script>
 <script src="/assets/weather-contracts.js?v=ad8b9553dc77bd53"></script>
 <script src="/assets/weather-core.js?v=b0e6b81064e34144"></script>
-<script src="/assets/weather-feeds.js?v=7b4bf4e803163059"></script>
+<script src="/assets/weather-feeds.js?v=e580ad5aeda90b4e"></script>
 <script src="/assets/forecast-view.js?v=b6dd1f0e63226306"></script>
-<script src="/assets/dashboard-context.js?v=1d27af4d883d28b6"></script>
+<script src="/assets/dashboard-context.js?v=4fd78438b783b987"></script>
 <script src="/assets/model-data.js?v=aa9f38687b71f14d" data-worker-src="/assets/model-worker.js?v=3df9c3b9bd2c3bc4"></script>
-<script src="/assets/forecast-range.js?v=a82b0ec83c823741"></script>
+<script src="/assets/forecast-range.js?v=5f955af677e50c45"></script>
 <script src="/assets/hourly-range.js?v=ee1dec6e184d1f77"></script>
 <script src="/assets/radar-map.js?v=e4fd1e6f037120fd"></script>
 <script src="/assets/station-map.js?v=28a078d94c91ec8b"></script>
 <script src="/assets/map-runtime.js?v=8d7e24a8fb07a11b"></script>
-<script src="/assets/location-controls.js?v=81011e26324b271b"></script>
+<script src="/assets/location-controls.js?v=23b1576ce0f0d74f"></script>
 <script src="/assets/saved-view.js?v=6eab124901607437"></script>
 <script src="/assets/climate-view.js?v=d7b1e797b55b32ce"></script>
 <script src="/assets/dashboard.js?v=81161ba1198721e1"></script>
