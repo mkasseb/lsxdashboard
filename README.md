@@ -34,7 +34,10 @@ The scripts retain explicit load order in `index.html` and share the existing gl
 WeatherBELL-style daily high/low bars and hourly meteograms from Open-Meteo model output (NBM by
 default; GFS, ECMWF, GEM and ICON selectable), with dashed NCEI 1991–2020 normal high/low lines from the same ACIS
 normals feed and nearest-climate-station rule the dashboard uses. It shares the dashboard's theme preference and starts
-at the dashboard's last-chosen location, but loads none of its scripts.
+at the dashboard's last-chosen location. For private points, it uses two decimal places for forecast and climate
+lookups and omits coordinates from the chart, saved image, and address bar. Public town and station links
+are the default sharing options. Copy an exact location link only when you want recipients to have those
+coordinates.
 
 - **No build step.** No bundler, no transpiler, no runtime `package.json`. Edit a plain file and reload.
 - **No API keys.** Every feed was chosen because it is keyless and CORS-open, so the whole thing
@@ -269,10 +272,13 @@ The full design rationale — what each decision replaced, and why — lives in
 - **Official message provenance.** NWS Key Messages preserves NWS St. Louis AFD wording
   and bullet order. “Source and freshness” separates AFD product issuance from explicit section
   time, and identifies the current local NWS forecast fallback when messages cannot be verified.
-- **Visible, shareable locations.** The sticky navigation retains the selected town, the only copy of
-  its name on screen, and opens search; phones fold search and saved locations behind it. Favorites
-  and river pins persist locally; location URLs carry the selected point and override a saved
-  location after LSX validation. City searches use representative points; geolocation is more precise.
+- **Shareable locations.** The sticky navigation shows the selected town and opens search. Phones
+  fold search and saved locations behind it. Favorites and river pins persist locally. Sharing
+  defaults to a representative town point when available. Device and
+  other exact points stay out of the address bar. The explicit exact-link action uses a URL
+  fragment, which the browser reads without sending it to the dashboard host. Shared locations
+  override a saved location after LSX validation. Open-Meteo air quality, UV, and model preview
+  requests use two decimal places for exact points. Local warning polygons use the selected coordinates.
 - **Refresh preserves interaction.** The hourly slider retains its forecast timestamp and focus;
   disclosures keep their open state. Risk explanations support touch and keyboard interaction.
 - **Nothing unverified is printed.** Sample-size gates, missing-day checks, borrowed figures

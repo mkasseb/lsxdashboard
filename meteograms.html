@@ -61,6 +61,9 @@ select:hover,button:hover{border-color:var(--text)}
 .presets{display:flex;gap:6px;flex-wrap:wrap}
 .presets button{font-family:var(--fm);font-size:12px;letter-spacing:.02em;padding:6px 10px}
 .presets button.on{background:var(--text);color:var(--bg);border-color:var(--text)}
+.share-location{margin-top:10px}
+.share-location summary{cursor:pointer}
+.share-location input{width:100%;margin-top:6px}
 #results{position:absolute;top:100%;left:0;right:0;background:var(--panel);border:1px solid var(--border);border-radius:3px;margin:4px 0 0;list-style:none;padding:4px;display:none;z-index:6}
 #results li{padding:9px 10px;border-radius:2px;cursor:pointer}
 #results li:hover,#results li.active{background:var(--panel-2)}
@@ -119,6 +122,15 @@ footer{color:var(--muted);font-size:12px;line-height:1.6;border-top:1px solid va
     <select id="model" aria-label="Forecast model"></select>
     <div class="presets" id="presets"></div>
   </div>
+  <details class="share-location">
+    <summary>Share location</summary>
+    <button type="button" id="shareTown">Copy town or station link</button>
+    <button type="button" id="sharePoint" hidden>Copy exact location link</button>
+    <p id="shareHelp" hidden>Anyone with an exact location link can see the selected coordinates.</p>
+    <p id="townMissing" hidden>Search for a town or choose a station to share a public location.</p>
+    <input id="shareLink" aria-label="Shareable meteogram link" readonly hidden>
+    <span id="shareStatus" role="status"></span>
+  </details>
 </header>
 
 <main>
@@ -212,7 +224,7 @@ const PRESETS = [
   {id:'KSTL', lat:38.7487, lon:-90.3700, name:'St. Louis Lambert Intl (KSTL)'},
   {id:'KCPS', lat:38.5707, lon:-90.1562, name:'St. Louis Downtown (KCPS)'},
   {id:'KCOU', lat:38.8181, lon:-92.2196, name:'Columbia Regional (KCOU)'}
-];
+].map(p => ({...p, publicPoint:true}));
 const HOURLY = 'temperature_2m,dew_point_2m,apparent_temperature,precipitation_probability,precipitation,rain,showers,snowfall,cloud_cover,wind_speed_10m,wind_gusts_10m,wind_direction_10m,pressure_msl';
 const DAILY  = 'temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum,precipitation_probability_max';
 const NS = 'http://www.w3.org/2000/svg';
@@ -221,24 +233,40 @@ const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','
 const DOW = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 
 // ---------- state ----------
-// Start point: a shared URL wins, then the location last chosen on the dashboard (lsxLoc, read
-// only — this page never writes it), then KSUS.
+const POINT_LINK_PREFIX = '#location?';
+function validPoint(lat, lon) {
+  return Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
+}
+// The dashboard saves its public town separately from the exact browser location.
 function dashLoc() {
   try {
     const l = JSON.parse(localStorage.getItem('lsxLoc') || 'null');
-    if (l && typeof l.name === 'string' && isFinite(l.lat) && isFinite(l.lon) && Math.abs(l.lat) <= 90 && Math.abs(l.lon) <= 180)
-      return {id: 'Dashboard', lat: +l.lat, lon: +l.lon, name: l.name.slice(0, 120)};
+    if (!l || typeof l.name !== 'string' || !validPoint(l.lat, l.lon)) return null;
+    const publicPoint = l.precision === 'representative', t = l.town;
+    const town = t?.precision === 'representative' && typeof t.name === 'string' && validPoint(t.lat, t.lon)
+      ? {lat:t.lat, lon:t.lon, name:t.name.slice(0, 120), publicPoint:true} : null;
+    return {id:'Dashboard', lat:l.lat, lon:l.lon, name:publicPoint ? l.name.slice(0, 120) : town?.name || 'Selected point', publicPoint, town};
   } catch (e) {}
   return null;
 }
 const DASH = dashLoc();
 if (DASH) PRESETS.unshift(DASH);
+function sharedPoint() {
+  const exact = location.hash.startsWith(POINT_LINK_PREFIX);
+  const p = new URLSearchParams(exact ? location.hash.slice(POINT_LINK_PREFIX.length) : location.search);
+  if (!p.get('lat')?.trim() || !p.get('lon')?.trim()) return null;
+  const lat = Number(p.get('lat')), lon = Number(p.get('lon'));
+  if (!validPoint(lat, lon)) return null;
+  const preset = PRESETS.find(x => x.publicPoint && x.lat === lat && x.lon === lon);
+  if (!exact && preset) return preset;
+  const publicPoint = !exact && p.get('kind') === 'city';
+  return {lat, lon, publicPoint, name:publicPoint ? (p.get('name') || 'Shared town').slice(0, 120) : 'Selected point'};
+}
 const params = new URLSearchParams(location.search);
-const pLat = parseFloat(params.get('lat')), pLon = parseFloat(params.get('lon'));
-const start = isFinite(pLat) && isFinite(pLon) ? {lat: pLat, lon: pLon, name: params.get('name') || `${pLat.toFixed(4)}, ${pLon.toFixed(4)}`} : (DASH || PRESETS[0]);
+const remembered = history.state?.meteoPoint;
 let state = {
-  lat: start.lat, lon: start.lon, name: start.name,
-  model: MODELS[params.get('model')] ? params.get('model') : 'ncep_nbm_conus'
+  point: sharedPoint() || (validPoint(remembered?.lat, remembered?.lon) ? remembered : null) || DASH || PRESETS[0],
+  model: Object.hasOwn(MODELS, params.get('model')) ? params.get('model') : 'ncep_nbm_conus'
 };
 let DATA = null, INIT = null, panels = [];
 
@@ -258,14 +286,63 @@ PRESETS.forEach(p => {
 function markPreset() {
   pre.querySelectorAll('button').forEach(b => {
     const p = PRESETS.find(x => x.id === b.dataset.id);
-    b.classList.toggle('on', Math.abs(p.lat - state.lat) < 1e-3 && Math.abs(p.lon - state.lon) < 1e-3);
+    b.classList.toggle('on', Math.abs(p.lat - state.point.lat) < 1e-3 && Math.abs(p.lon - state.point.lon) < 1e-3);
   });
 }
-function setLoc(p) { state.lat = +p.lat; state.lon = +p.lon; state.name = p.name; load(); }
-function syncURL() {
-  const u = new URLSearchParams({lat: state.lat.toFixed(4), lon: state.lon.toFixed(4), name: state.name, model: state.model});
-  try { history.replaceState(null, '', '?' + u); } catch (e) {}
+function setLoc(p) { state.point = p; load(); }
+function locationLink(point) {
+  const url = new URL(location.pathname, location.origin);
+  url.searchParams.set('model', state.model);
+  if (!point) return url.href;
+  if (point.publicPoint) {
+    url.searchParams.set('lat', point.lat.toFixed(4));
+    url.searchParams.set('lon', point.lon.toFixed(4));
+    url.searchParams.set('name', point.name);
+    url.searchParams.set('kind', 'city');
+  } else {
+    url.hash = POINT_LINK_PREFIX + new URLSearchParams({lat:point.lat.toFixed(5), lon:point.lon.toFixed(5)});
+  }
+  return url.href;
 }
+const shareLink = $('#shareLink'), shareStatus = $('#shareStatus');
+let shareSequence = 0;
+function townPoint() { return state.point.publicPoint ? state.point : state.point.town; }
+function syncLocation() {
+  const point = state.point, town = townPoint();
+  try { history.replaceState({meteoPoint:point.publicPoint ? null : point}, '', locationLink(point.publicPoint ? point : null)); } catch (e) {}
+  shareSequence++;
+  shareLink.value = town ? locationLink(town) : '';
+  shareLink.hidden = !town;
+  shareStatus.textContent = '';
+  $('#shareTown').disabled = !town;
+  $('#townMissing').hidden = !!town;
+  $('#sharePoint').hidden = $('#shareHelp').hidden = !!point.publicPoint;
+}
+async function copyLink(point) {
+  if (!point) return;
+  const url = locationLink(point), sequence = ++shareSequence, town = townPoint();
+  shareLink.value = town ? locationLink(town) : '';
+  shareLink.hidden = !town;
+  try {
+    await navigator.clipboard.writeText(url);
+    if (sequence === shareSequence) shareStatus.textContent = point.publicPoint ? 'Public location link copied.' : 'Exact location link copied.';
+  } catch (e) {
+    if (sequence !== shareSequence) return;
+    shareLink.value = url;
+    shareLink.hidden = false;
+    shareLink.focus();
+    shareLink.select();
+    shareStatus.textContent = point.publicPoint ? 'Select and copy the public location link.' : 'Select and copy the exact location link.';
+  }
+}
+$('#shareTown').onclick = () => copyLink(townPoint());
+$('#sharePoint').onclick = () => { if (!state.point.publicPoint) copyLink(state.point); };
+window.addEventListener('hashchange', () => {
+  if (!location.hash.startsWith(POINT_LINK_PREFIX)) return;
+  const point = sharedPoint();
+  if (point) setLoc(point);
+  else syncLocation();
+});
 
 // search
 const q = $('#q'), res = $('#results');
@@ -296,12 +373,15 @@ async function search() {
   const s = q.value.trim();
   if (!s) return hideHits();
   const ll = s.match(/^\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*$/);
-  if (ll) { hits = [{lat:+ll[1], lon:+ll[2], name:`${(+ll[1]).toFixed(4)}, ${(+ll[2]).toFixed(4)}`, sub:'Coordinates'}]; act = 0; drawHits(); return true; }
+  if (ll) {
+    hits = validPoint(+ll[1], +ll[2]) ? [{lat:+ll[1], lon:+ll[2], name:'Selected point', sub:'Coordinates'}] : [];
+    act = hits.length ? 0 : -1; drawHits(); return !!hits.length;
+  }
   try {
     const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(s)}&count=7&language=en&format=json`);
     const j = await r.json();
     if (my !== sgen) return false;
-    hits = (j.results || []).map(x => ({lat:x.latitude, lon:x.longitude,
+    hits = (j.results || []).filter(x => validPoint(x.latitude, x.longitude)).map(x => ({lat:x.latitude, lon:x.longitude, publicPoint:true,
       name: [x.name, x.admin1].filter(Boolean).join(', '),
       sub: [x.admin2, x.country_code, x.elevation != null ? Math.round(x.elevation * 3.28084) + ' ft' : ''].filter(Boolean).join(' · ')}));
     act = hits.length ? 0 : -1; drawHits();
@@ -433,12 +513,14 @@ function metaInit(meta) {
 // dashboard's locGuard()/fresh() enforce).
 let gen = 0, ctrl = null;
 async function load() {
-  syncURL(); markPreset();
+  syncLocation(); markPreset();
   const my = ++gen;
   if (ctrl) ctrl.abort();
   ctrl = new AbortController();
   const signal = ctrl.signal;
-  const sel = {lat: state.lat, lon: state.lon, name: state.name, model: state.model};
+  const {lat, lon, name, publicPoint} = state.point;
+  // The same approximate point drives both the forecast and climate normals lookups.
+  const sel = {lat:publicPoint ? lat : +lat.toFixed(2), lon:publicPoint ? lon : +lon.toFixed(2), name, publicPoint, model:state.model};
   const m = MODELS[sel.model];
   $('#meta').textContent = `Loading ${m.name}…`;
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${sel.lat}&longitude=${sel.lon}` +
@@ -520,7 +602,8 @@ function renderMeta() {
   const D = DATA, m = MODELS[D.sel.model];
   const ns = D.lat >= 0 ? 'N' : 'S', ew = D.lon >= 0 ? 'E' : 'W';
   const init = INIT ? ` · Init <b>${String(INIT.getUTCHours()).padStart(2, '0')}Z ${INIT.getUTCDate()} ${MON[INIT.getUTCMonth()]}</b>` : '';
-  $('#meta').innerHTML = `<b>${esc(D.sel.name)}</b> · ${esc(m.name)}${init} · Grid ${Math.abs(D.lat).toFixed(4)}°${ns}, ${Math.abs(D.lon).toFixed(4)}°${ew}, ${Math.round(D.elev * 3.28084)} ft · ${esc(D.tzAbbr || D.tz)}`;
+  const grid = D.sel.publicPoint ? ` · Grid ${Math.abs(D.lat).toFixed(4)}°${ns}, ${Math.abs(D.lon).toFixed(4)}°${ew}, ${Math.round(D.elev * 3.28084)} ft` : '';
+  $('#meta').innerHTML = `<b>${esc(D.sel.name)}</b> · ${esc(m.name)}${init}${grid} · ${esc(D.tzAbbr || D.tz)}`;
 }
 function render() {
   const D = DATA, m = MODELS[D.sel.model];
@@ -968,7 +1051,7 @@ async function renderSnapshot(snap) {
   return new Promise((res, rej) => cv.toBlob(b => b ? res(b) : rej(new Error('PNG encode failed')), 'image/png'));
 }
 function exportName(card) {
-  const sel = DATA.sel, preset = PRESETS.find(p => Math.abs(p.lat - sel.lat) < 1e-3 && Math.abs(p.lon - sel.lon) < 1e-3 && p.id !== 'Dashboard');
+  const sel = DATA.sel, preset = sel.publicPoint && PRESETS.find(p => Math.abs(p.lat - sel.lat) < 1e-3 && Math.abs(p.lon - sel.lon) < 1e-3 && p.id !== 'Dashboard');
   const place = (preset ? preset.id : sel.name.split(',')[0]).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const chart = card.querySelector('div[id] > svg').parentNode.id;
   const run = INIT ? `${INIT.toISOString().slice(0, 10)}-${String(INIT.getUTCHours()).padStart(2, '0')}Z` : new Date().toISOString().slice(0, 10);

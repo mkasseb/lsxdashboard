@@ -80,7 +80,7 @@ function meteogramDays(d){
 }
 function loadMeteogramPreview(){
   var fresh=locGuard("meteogram");
-  return getJSON(MGP_URL+"&latitude="+(+current.lat).toFixed(4)+"&longitude="+(+current.lon).toFixed(4),null,locSignal()).then(function(d){
+  return getJSON(MGP_URL+"&"+openMeteoLocationQuery(4),null,locSignal()).then(function(d){
     if(!fresh()) return;
     var days=meteogramDays(d);
     if(days.length<3) throw new Error("NBM daily guidance unavailable");

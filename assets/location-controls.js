@@ -1,9 +1,15 @@
 /* ============ LOCATION (geolocation / search / presets, persisted) ============ */
 var LOC_KEY="lsxLoc";
 var FAVORITES_KEY="lsxFavorites_v1";
+var POINT_LINK_PREFIX="#location?";
+var shareableTown=null;
 
-
-function saveLoc(l){ try{ localStorage.setItem(LOC_KEY,JSON.stringify(validLocation(l))); }catch(e){} }
+function saveLoc(l){
+  var saved=validLocation(l);
+  if(!saved) return;
+  if(l===current&&saved.precision!=="representative"&&shareableTown) saved.town=shareableTown;
+  try{ localStorage.setItem(LOC_KEY,JSON.stringify(saved)); }catch(e){}
+}
 function readLoc(){ try{ return validLocation(JSON.parse(localStorage.getItem(LOC_KEY)||"null")); }catch(e){ return null; } }
 function readFavorites(){
   try{ var v=JSON.parse(localStorage.getItem(FAVORITES_KEY)||"[]");return Array.isArray(v)?v.map(validLocation).filter(Boolean).slice(0,20):[]; }catch(e){ return []; }
@@ -11,11 +17,31 @@ function readFavorites(){
 var favoriteLocations=readFavorites();
 function saveFavorites(){ try{ localStorage.setItem(FAVORITES_KEY,JSON.stringify(favoriteLocations)); }catch(e){} }
 
-function locationURL(l){
+function withoutLocationParams(){
   var u=new URL(location.href);
-  u.searchParams.set("lat",l.lat.toFixed(5));u.searchParams.set("lon",l.lon.toFixed(5));u.searchParams.set("place",l.name);
-  u.searchParams.set("kind",l.precision==="representative"?"city":"point");u.hash="";
+  ["lat","lon","place","kind"].forEach(function(key){u.searchParams.delete(key);});
+  if(u.hash.startsWith(POINT_LINK_PREFIX)) u.hash="";
+  return u;
+}
+function locationURL(l){
+  var u=withoutLocationParams(), town=l.precision==="representative";
+  var params=town?u.searchParams:new URLSearchParams();
+  params.set("lat",l.lat.toFixed(5));params.set("lon",l.lon.toFixed(5));params.set("place",l.name);
+  params.set("kind",town?"city":"point");
+  // Fragments are read by the browser and omitted from requests to the dashboard host.
+  u.hash=town?"":POINT_LINK_PREFIX+params.toString();
   return u.href;
+}
+function relativeTown(pt){
+  var relative=pt&&pt.properties&&pt.properties.relativeLocation;
+  var p=relative&&relative.properties, g=relative&&relative.geometry;
+  var coordinates=g&&g.type==="Point"&&g.coordinates;
+  var name=p&&p.city&&p.state?cleanPlace(p.city+", "+p.state):"";
+  if(!name||!Array.isArray(coordinates)) return null;
+  return validLocation({name:name,lat:coordinates[1],lon:coordinates[0],precision:"representative"});
+}
+function updateLocationURL(url){
+  if(url!==location.href){try{history.replaceState(history.state,"",url);}catch(e){}}
 }
 function locationFeedback(text){ var el=document.getElementById("locFeedback");if(el) el.textContent=text; }
 function syncLocationTools(){
@@ -28,7 +54,14 @@ function syncLocationTools(){
     select.value=favoriteLocations.some(function(l){return locationKey(l)===chosen;})?chosen:"";
     document.getElementById("favoriteRemove").disabled=!select.value;
   }
-  var link=document.getElementById("locationLink");if(link) link.value=locationURL(current);
+  var link=document.getElementById("locationLink");
+  if(link){
+    link.value=shareableTown?locationURL(shareableTown):"";
+    link.hidden=!shareableTown;
+    document.getElementById("shareLocation").disabled=!shareableTown;
+    document.getElementById("shareExactLocation").hidden=current.precision==="representative";
+    document.getElementById("townShareUnavailable").hidden=!!shareableTown;
+  }
 }
 function chooseVerifiedLocation(loc,opts){
   var sequence=locSeq, geo=++geoSeq;
@@ -40,7 +73,7 @@ function chooseVerifiedLocation(loc,opts){
     if(cwa!=="LSX"){
       locationFeedback("This point is outside the St. Louis (LSX) forecast area. The current location was kept.");return false;
     }
-    setLocation(loc,opts||{save:true});locationFeedback("Forecast location: "+loc.name+".");return true;
+    setLocation(loc,opts||{save:true},relativeTown(pt));locationFeedback("Forecast location: "+loc.name+".");return true;
   }).catch(function(){if(sequence===locSeq&&geo===geoSeq) locationFeedback("Couldn't verify this location. Try again when weather services are available.");return false;});
 }
 var TITLE_BASE="LSX Dashboard";
@@ -64,11 +97,10 @@ function updateLocNow(){
   var mg=meteogramURL(current);
   [].forEach.call(document.querySelectorAll("[data-meteogram-link]"),function(a){ a.href=mg; });
 }
-/* The meteogram page reads lat/lon/name from its query string, so every link to it opens on the
-   place already chosen here instead of making the visitor search a second time. */
+/* Meteograms read private dashboard selections from local storage. Public town points can go in the link. */
 function meteogramURL(loc){
-  if(!loc||!isFinite(+loc.lat)||!isFinite(+loc.lon)) return "/meteograms";
-  return "/meteograms?"+new URLSearchParams({lat:(+loc.lat).toFixed(4),lon:(+loc.lon).toFixed(4),name:(loc.name||"").replace(" (home)","")});
+  if(loc.precision!=="representative") return "/meteograms";
+  return "/meteograms?"+new URLSearchParams({lat:loc.lat.toFixed(4),lon:loc.lon.toFixed(4),name:loc.name,kind:"city"});
 }
 
 
@@ -155,18 +187,19 @@ function clearLocationUI(){
   drawMcdPolygons();   // lastMcds was just reset; take the old place's outline off the map with it
   if(typeof scheduleMasonry==="function") scheduleMasonry();
 }
-function setLocation(loc,opts){
+function setLocation(loc,opts,town){
   opts=opts||{};
   geoSeq++;                       // a search selection supersedes geolocation still resolving
   var g=++locSeq;              // anything already in flight for the old place is now stale
   if(locAbort) locAbort.abort();          // …so stop paying for it
   locAbort=new AbortController();         // this generation's fetches hang off a fresh signal
   current=loc;
+  shareableTown=loc.precision==="representative"?loc:town||null;
   resetLocationState();
   clearLocationUI();
   updateLocNow();
   if(opts.save) saveLoc(loc);
-  if(opts.url!==false){ try{ history.replaceState(null,"",locationURL(loc)); }catch(e){} }
+  if(opts.url!==false) updateLocationURL(loc.precision==="representative"?locationURL(loc):withoutLocationParams().href);
   var keys=feedTasks(true);stampSched(keys);
   var jobs=keys.map(runFeed);
   loadRadar();      // discovers a missing station itself, and retries on later cycles
@@ -207,7 +240,7 @@ function useMyLocation(explicit){
          second request. The literal stays as the fallback when the field is missing. */
       var rl=pt&&pt.properties&&pt.properties.relativeLocation&&pt.properties.relativeLocation.properties;
       var nm=rl&&rl.city?rl.city+(rl.state?", "+rl.state:""):"My Location";
-      setLocation({name:nm,lat:lat,lon:lon,station:null,precision:"device"},{save:true});
+      setLocation({name:nm,lat:lat,lon:lon,station:null,precision:"device"},{save:true},relativeTown(pt));
     }).catch(function(e){
       if(isAbort(e)||!active()) return;
       if(explicit) alert("Couldn't verify that your location is inside the St. Louis (LSX) forecast area. Your current dashboard location was kept.");
@@ -645,11 +678,31 @@ function initLocationUI(){
     var key=document.getElementById("favoriteSelect").value;
     favoriteLocations=favoriteLocations.filter(function(l){return locationKey(l)!==key;});saveFavorites();syncLocationTools();locationFeedback("Favorite removed.");
   });
-  document.getElementById("shareLocation").addEventListener("click",function(){
-    var link=document.getElementById("locationLink"), url=locationURL(current);link.value=url;
-    function manual(){link.focus();link.select();locationFeedback("Select and copy the location link.");}
-    if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(function(){locationFeedback("Location link copied.");}).catch(manual);
+  var copySequence=0;
+  function copyLocationLink(loc){
+    if(!loc) return;
+    var link=document.getElementById("locationLink"), url=locationURL(loc), generation=locSeq, copy=++copySequence;
+    var kind=loc.precision==="representative"?"town":"exact";
+    link.value=shareableTown?locationURL(shareableTown):"";
+    link.hidden=!shareableTown;
+    function manual(){
+      if(generation!==locSeq||copy!==copySequence) return;
+      link.value=url;link.hidden=false;link.focus();link.select();
+      locationFeedback("Select and copy the "+kind+" location link.");
+    }
+    if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(function(){
+      if(generation===locSeq&&copy===copySequence) locationFeedback(kind==="town"?"Town link copied.":"Exact location link copied.");
+    }).catch(manual);
     else manual();
+  }
+  document.getElementById("shareLocation").addEventListener("click",function(){
+    copyLocationLink(shareableTown);
+  });
+  document.getElementById("shareExactLocation").addEventListener("click",function(){
+    if(current.precision!=="representative") copyLocationLink(current);
+  });
+  window.addEventListener("hashchange",function(){
+    if(location.hash.startsWith(POINT_LINK_PREFIX)) openSharedLocation();
   });
   inp.addEventListener("input",function(){
     hideSug();   // Old results and pending replies stop belonging to the edited query immediately.
@@ -675,14 +728,25 @@ function initLocationUI(){
   });
   inp.addEventListener("blur",function(){ setTimeout(hideSug,250); });
 }
+function openSharedLocation(){
+  var pointLink=location.hash.startsWith(POINT_LINK_PREFIX);
+  var params=new URLSearchParams(pointLink?location.hash.slice(POINT_LINK_PREFIX.length):location.search);
+  if(pointLink) params.set("kind","point");
+  var shared=sharedLocation(params);
+  var hasLocation=pointLink||params.has("lat")||params.has("lon");
+  if(hasLocation&&(!shared||shared.precision!=="representative")) updateLocationURL(withoutLocationParams().href);
+  if(shared){chooseVerifiedLocation(shared,{save:true});return true;}
+  if(hasLocation) locationFeedback("The shared location link is invalid. Showing your saved or default location.");
+  return false;
+}
 function initLocation(){
-  var saved=readLoc(), shared=sharedLocation(location.search);
-  if(shared){updateLocNow();chooseVerifiedLocation(shared,{save:true});return;}
-  if(new URLSearchParams(location.search).has("lat")||new URLSearchParams(location.search).has("lon")) locationFeedback("The shared location link is invalid. Showing your saved or default location.");
+  shareableTown=current;
   updateLocNow();                 // shows the default preset while we ask
+  if(openSharedLocation()) return;
+  var saved=readLoc();
   // Stored coordinates need the same LSX check as a shared link or favorite. Keep the
   // known local default (including snapshot/alert scope) until verification succeeds;
   // chooseVerifiedLocation also discards replies superseded by another selection.
-  if(saved){chooseVerifiedLocation(saved,{save:false});return;}
+  if(saved){chooseVerifiedLocation(saved,{save:true});return;}
   useMyLocation(false);           // silent attempt; falls back to default if denied
 }
