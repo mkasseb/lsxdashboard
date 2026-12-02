@@ -807,7 +807,7 @@ async function main() {
       await page.evaluate(()=>loadCurrent());await page.locator('#current .cc-temp').waitFor();
       assert.equal(await page.locator('#ccTake .glance-lead').count(),0,'A repaint cannot restore a takeaway its forecast no longer supports');
     });
-    await run('a slow observation does not hold back the forecast takeaway',config('takeaway slow obs'),async session=>{
+    await run('a slow observation does not hold back the forecast takeaway',config('takeaway slow obs',{delayedRain:true}),async session=>{
       const {page}=session;
       let release;const held=new Promise(r=>release=r);
       await page.route('**/observations/latest',async r=>{await held;await r.fulfill({status:503,json:{}});});
@@ -819,7 +819,7 @@ async function main() {
       assert.equal(await page.locator('#ccTake').count(),1,'One slot after the reading lands');
       assert(await page.locator('#ccTake .glance-lead').isVisible());
     });
-    for(const width of [900,1280])await run('the takeaway fits the narrow storm-layout Now card '+width,config('takeaway storm narrow',{alerts:[alert('Severe Thunderstorm Warning',base)]}),async({page})=>{
+    for(const width of [900,1280])await run('the takeaway fits the narrow storm-layout Now card '+width,config('takeaway storm narrow',{pop:90,condition:'Thunderstorms',alerts:[alert('Severe Thunderstorm Warning',base)]}),async({page})=>{
       await page.waitForFunction(()=>document.documentElement.classList.contains('lsx-active'));
       await page.locator('#ccTake .glance-headline').waitFor();
       const g=await page.evaluate(()=>{const card=document.getElementById('currentCard').getBoundingClientRect(),lead=document.querySelector('#ccTake .glance-lead'),l=lead.getBoundingClientRect(),t=document.querySelector('#current .cc-temp').getBoundingClientRect(),h=lead.querySelector('.glance-headline');
@@ -828,7 +828,7 @@ async function main() {
       assert(g.leadRight<=g.cardRight+1&&g.overflow<=1,'The takeaway stays inside the Now card: '+JSON.stringify(g));
       assert(g.below,'In a narrow Now card the takeaway wraps under the reading');
     },width);
-    await run('an overdue hourly check withdraws the takeaway on the next repaint',config('takeaway overdue'),async session=>{
+    await run('an overdue hourly check withdraws the takeaway on the next repaint',config('takeaway overdue',{delayedRain:true}),async session=>{
       const {page}=session;
       await page.locator('#ccTake .glance-headline').waitFor();
       // Hourly stops answering; its last check ages past the hourly feed's limit.
@@ -838,7 +838,7 @@ async function main() {
       assert.equal(await page.evaluate(()=>feedState(feedChecks.hourly,Date.now(),FEEDS.hourly.age)),'stale');
       assert.equal(await page.locator('#ccTake .glance-lead').count(),0,'A stale forecast cannot keep its takeaway beside the temperature');
     });
-    await run('a location change clears the old place takeaway',config('takeaway reset'),async session=>{
+    await run('a location change clears the old place takeaway',config('takeaway reset',{delayedRain:true}),async session=>{
       const {page}=session;
       await page.locator('#ccTake .glance-headline').waitFor();
       session.change(config('takeaway reset new place',{hourlyHang:true}));
@@ -1628,7 +1628,7 @@ async function main() {
       assert.equal(await page.evaluate(()=>lastWarnFeats.length),0);assert.equal(await page.evaluate(()=>callLocalAlert),null);
       await expectText(page,'#alertUpdateNote',/No unexpired previously verified alerts remain/);
     });
-    await run('fullscreen radar contains focus and restores the page',config('fullscreen keyboard'),async({page})=>{
+    await run('fullscreen radar contains focus and restores the page',config('fullscreen keyboard',{delayedRain:true}),async({page})=>{
       await page.locator('#rsFull').click();
       assert.equal(await page.locator('#radarCard').getAttribute('aria-modal'),'true');
       assert(await page.locator('header').evaluate(el=>el.inert));

@@ -6,12 +6,13 @@
 const assert=require('node:assert/strict'),playwright=require('playwright');
 const {open,config,setBrowser}=require('./weather-stress-tests');
 const engine=process.env.WEATHER_BROWSER||'chromium';
-async function card(p){
-  await p.locator('#ccTake .glance-lead').waitFor();
+async function card(p, showLead=true){
+  await p.locator('#glance .glance-list li').first().waitFor({state:"attached"});
+  if(showLead) await p.locator('#ccTake .glance-lead').waitFor();
   return p.evaluate(()=>({
-    lead:document.querySelector('#ccTake .glance-headline').textContent,
+    lead:document.querySelector('#ccTake .glance-headline')?.textContent,
     leadInCard:document.querySelectorAll('#glance .glance-lead').length,
-    tone:[...document.querySelector('#ccTake .glance-lead').classList].find(c=>c.startsWith('tone-')),
+    tone:[...(document.querySelector('#ccTake .glance-lead')?.classList||[])].find(c=>c.startsWith('tone-')),
     rows:document.querySelectorAll('#glance .glance-list li').length,
     shown:[...document.querySelectorAll('#glance .glance-list li')].filter(li=>li.offsetParent).length,
     rainShown:[...document.querySelectorAll('#glance .glance-list li')].some(li=>li.offsetParent&&/Dry today/.test(li.textContent)),
@@ -26,9 +27,11 @@ async function card(p){
     // in the week) that has enough rows to collapse.
     let s=await open(config('Glance phone quiet'),390),p=s.page;
     try{
-      const c=await card(p);
-      const first=await p.evaluate(()=>{const a=document.querySelector('#ccTake .glance-lead').getBoundingClientRect(),t=document.querySelector('#current .cc-temp').getBoundingClientRect();return {underReading:a.top>=t.bottom-1,onFirstScreen:a.bottom<=innerHeight};});
-      assert(first.underReading&&first.onFirstScreen,'phone puts the takeaway under the reading on the first screen: '+JSON.stringify(first));
+      const c=await card(p,false);
+      await p.locator('#current .cc-temp').waitFor();
+      assert.equal(c.lead,undefined,'a quiet day leaves the Now slot empty');
+      assert(await p.locator('#ccTake').isHidden(),'the empty slot takes no room');
+      assert(c.rainShown,'Your day still answers the rain question');
       assert(c.rows<=2,'quiet scenario has at most two rows');
       assert.equal(await p.locator('#ccTake .glance-action').count(),0,'an empty action produces no paragraph');
       assert.deepEqual([c.shown,c.button],[c.rows,null],'two rows show without a toggle');
@@ -37,6 +40,8 @@ async function card(p){
     s=await open(config('Glance phone',{uv:11,weekRain:true,rh:40,aqi:35}),390);p=s.page;
     try{
       let c=await card(p);
+      const first=await p.evaluate(()=>{const a=document.querySelector('#ccTake .glance-lead').getBoundingClientRect(),t=document.querySelector('#current .cc-temp').getBoundingClientRect();return {underReading:a.top>=t.bottom-1,onFirstScreen:a.bottom<=innerHeight};});
+      assert(first.underReading&&first.onFirstScreen,'phone puts a notable takeaway under the reading on the first screen: '+JSON.stringify(first));
       assert(c.rows>=3,'busy phone scenario has rows to collapse (got '+c.rows+')');
       assert.equal(c.shown,1,'phone shows exactly one support row');
       assert(c.rainShown,'the kept phone row answers the rain question');
@@ -55,7 +60,7 @@ async function card(p){
       console.log('PASS glance phone collapse and toggle');
     }finally{await s.context.close();}
 
-    s=await open(config('Glance desktop'),1440);p=s.page;
+    s=await open(config('Glance desktop',{delayedRain:true}),1440);p=s.page;
     try{
       const c=await card(p);
       assert.equal(c.shown,c.rows,'desktop shows every row');
@@ -93,19 +98,20 @@ async function card(p){
       await p.evaluate(()=>loadCurrent());
       assert.match(await p.locator('#current .cc-feels').textContent(),/34°/);
       const lead=await p.locator('#ccTake').textContent();
-      assert.match(lead,/Chilly start, mild afternoon.*34° now → 66° by 2pm/);
-      assert.doesNotMatch(lead,/Cold morning|8am/);
-      const advice=await p.locator('#ccTake .glance-action').textContent();
+      assert.equal(lead,'','ordinary warming leaves no Now takeaway');
+      const rows=await p.locator('#glance .glance-list li').allTextContents();
+      const trend=rows.find(r=>r.startsWith('Temperature trend'));
+      assert.match(trend,/Chilly start, mild afternoon.*34° now → 66° by 2pm/);
+      assert.doesNotMatch(trend,/Cold morning|8am/);
+      const advice=rows.find(r=>r.startsWith('Wear'));
       assert.match(advice,/Warm jacket until ~12pm, then light jacket or sweater/);
       assert.doesNotMatch(advice,/9am|short sleeves/i);
-      const rows=await p.locator('#glance .glance-list li').allTextContents();
       assert.equal(rows.filter(r=>r.startsWith('Rain')).length,1);
       assert.match(rows.find(r=>r.startsWith('Rain')),/Dry today/);
       assert.match(rows.at(-1),/^Later.*Rain possible Saturday night.*46%/);
       assert.equal(await p.locator('#glanceScope').textContent(),'Next 24 hours');
-      assert(!rows.some(r=>r.startsWith('Wear')),'temperature lead includes Wear advice');
       await p.evaluate(()=>{heroNow.observation.raw.properties.timestamp='2026-11-18T05:00:00-06:00';renderTheCall();});
-      assert.doesNotMatch(await p.locator('#ccTake').textContent(),/34° now/,'stale observations cannot drive the lead');
+      assert.doesNotMatch(await p.locator('#glance').textContent(),/34° now/,'stale observations cannot drive the trend row');
       assert.deepEqual(s.errors,[]);
       console.log('PASS glance uses the fresh station reading and shows Rain and Later');
     }finally{await s.context.close();}

@@ -113,7 +113,8 @@ const SUBJECT = new Function(`
   ${lift(/^function bottomLineUrgentStormAlert\(alert,candidate\)\{[\s\S]*?^\}/m, 'bottomLineUrgentStormAlert()')}
   ${lift(/^function bottomLineAlertHeadline\(candidate,outdoor,alert\)\{[\s\S]*?^\}/m, 'bottomLineAlertHeadline()')}
   ${lift(/^function bottomLineWindowAction\(candidate,outdoor\)\{[\s\S]*?^\}/m, 'bottomLineWindowAction()')}
-  ${lift(/^function buildBottomLine\(candidates,localAlert\)\{[\s\S]*?^\}/m, 'buildBottomLine()')}
+  ${lift(/^function bottomLineTakeawayEligible\(candidate\)\{[\s\S]*?^\}/m, 'bottomLineTakeawayEligible()')}
+  ${lift(/^function buildBottomLine\(candidates,localAlert,preferTakeaway\)\{[\s\S]*?^\}/m, 'buildBottomLine()')}
   ${lift(/^function glanceWear\(H,opts\)\{[\s\S]*?^\}/m, 'glanceWear()')}
   ${lift(/^var T_RAMP=.*$/m, 'T_RAMP')}
   ${lift(/^function tRamp\(t\)\{[\s\S]*?^\}/m, 'tRamp()')}
@@ -137,7 +138,7 @@ const SUBJECT = new Function(`
            OUTLOOK_CFG, outlookVerdict, precipChance, bottomLineHours, bottomLineHourlyCandidates, bottomLineWeekCandidates, freezeSeason, freezeIsNews,
            currentObservationFresh, stationMiles, gridInterval, gridSeries, gridAmount, gridGustAt,
            precipEventSummary, forecastWindowHours, spcUtcTime, spcOutlookPeriod, spcThreatProbability, spcThreatText,
-           bottomLineLocalAlert, bottomLineAlertMatch, buildBottomLine, glanceWear, tRamp,
+           bottomLineLocalAlert, bottomLineAlertMatch, buildBottomLine, bottomLineTakeawayEligible, glanceWear, tRamp,
            extractAFD, parseMcd, mcdValidEnd, geomTouchesEnv, watchBoundary, chaikinRing };
 `)();
 
@@ -709,7 +710,7 @@ check('saved HTML cannot restore stale current readings, risk or briefing',
   check('slight risk tomorrow speaks', V(C.spc, -1, 2), {
     priority: 80, icon: 'storm', topic: 'storm', label: 'Severe outlook',
     headline: 'Severe storms possible tomorrow', detail: 'Slight Risk 2/5',
-    action: 'Review your severe-weather plan and keep alerts enabled.', tone: 'warning', context: false
+    action: 'Review your severe-weather plan and keep alerts enabled.', tone: 'warning', context: false, notable: true
   });
 
   // Non-hazards stay quiet: no outlook at all, and SPC's "General Storms" (thunder without
@@ -721,19 +722,19 @@ check('saved HTML cannot restore stale current readings, risk or briefing',
   check('the stronger day wins', V(C.spc, 3, 2), {
     priority: 90, icon: 'storm', topic: 'storm', label: 'Severe outlook',
     headline: 'Severe storms likely today', detail: 'Enhanced Risk 3/5',
-    action: 'Review your severe-weather plan and keep alerts enabled.', tone: 'danger', context: false
+    action: 'Review your severe-weather plan and keep alerts enabled.', tone: 'danger', context: false, notable: true
   });
   check('a tie merges the days', V(C.ero, 2, 2), {
     priority: 79, icon: 'flood', topic: 'flood', label: 'Flood outlook',
     headline: 'Flash flooding possible today and tomorrow', detail: 'Slight Risk 2/4',
-    action: 'Avoid flood-prone roads if heavy rain develops.', tone: 'warning', context: false
+    action: 'Avoid flood-prone roads if heavy rain develops.', tone: 'warning', context: false, notable: true
   });
 
   // Fire categories already name themselves — no "(Critical 2/3)" saying it twice.
   check('fire skips the category tag', V(C.fire, 0, 2), {
     priority: 82, icon: 'fire', topic: 'fire', label: 'Fire outlook',
     headline: 'Critical fire weather tomorrow', detail: '2/3',
-    action: 'Avoid outdoor burning and anything that could spark.', tone: 'warning', context: false
+    action: 'Avoid outdoor burning and anything that could spark.', tone: 'warning', context: false, notable: true
   });
 
   // Winter (WSSI Overall Impact): rank 0 is "Winter Weather Area" — snow on the map, nothing to
@@ -743,7 +744,7 @@ check('saved HTML cannot restore stale current readings, risk or briefing',
   check('a major winter storm tomorrow speaks', V(C.wssi, 0, 3), {
     priority: 96, icon: 'snow', topic: 'winter', label: 'Winter outlook',
     headline: 'Major winter storm impacts tomorrow', detail: '3/4',
-    action: 'Build extra time into travel plans.', tone: 'danger', context: false
+    action: 'Build extra time into travel plans.', tone: 'danger', context: false, notable: true
   });
   check('major winter outranks the wintry-mix candidate', V(C.wssi, 3, 0).priority > 93, true);
 
@@ -752,7 +753,7 @@ check('saved HTML cannot restore stale current readings, risk or briefing',
   check('high flood risk lands', V(C.ero, -1, 4), {
     priority: 98, icon: 'flood', topic: 'flood', label: 'Flood outlook',
     headline: 'Widespread flash flooding expected tomorrow', detail: 'High Risk 4/4',
-    action: 'Avoid flood-prone roads if heavy rain develops.', tone: 'danger', context: false
+    action: 'Avoid flood-prone roads if heavy rain develops.', tone: 'danger', context: false, notable: true
   });
 
   // Missing inputs must not throw or invent a verdict.
@@ -880,6 +881,24 @@ check('saved HTML cannot restore stale current readings, risk or briefing',
     SUBJECT.bottomLineWeekCandidates(freezeNight, new Date('2026-11-24T12:00:00-06:00'), null, {low: 34}).some(c => c.topic === 'cold'), true);
   H = hours(NOW, 12, i => ({t: i === 0 ? 72 : (i === 6 ? 45 : 65), fl: i === 0 ? 72 : (i === 6 ? 45 : 65)}));
   check('a real temperature crash becomes one trend candidate', topic(weather(H), 'cold').headline, 'Sharp temperature drop');
+  const eligible = SUBJECT.bottomLineTakeawayEligible;
+  const coolOvernight = hours(EVE, 14, i => ({t:Math.max(44,63-i*2)}));
+  const gradual = topic(weather(coolOvernight, {now:EVE}), 'cold');
+  check('a gradual fall remains a Your day candidate, not a Now takeaway',
+    [gradual.headline,eligible(gradual)], ['Temperatures falling',false]);
+  check('an abrupt cooling step earns the Now slot', eligible(topic(weather(H),'cold')), true);
+  for(const [pops,expected] of [[[50],false],[[70,70],true],[[50,50,50],true],[[70,null,70],false]]){
+    const wet=hours(NOW,12,i=>({pop:i<pops.length?pops[i]:0}));
+    check('Now rain window '+JSON.stringify(pops), eligible(topic(weather(wet),'precip')),expected);
+  }
+  const fair=weather(hours(NOW,12));
+  check('no routine fair-weather candidate earns the takeaway',fair.some(eligible),false);
+  const prolongedRain=weather(hours(NOW,12,i=>({pop:i<3?45:0})));
+  const routineBeforeRain={topic:'warming',priority:70,headline:'Routine warming',tone:'neutral'};
+  check('Now can promote a lower-ranked notable candidate without changing the briefing model',
+    [SUBJECT.buildBottomLine([routineBeforeRain,...prolongedRain]).lead.topic,
+     SUBJECT.buildBottomLine([routineBeforeRain,...prolongedRain],null,true).lead.topic],
+    ['warming','precip']);
   const MIDNIGHT = new Date(2026, 7, 14, 0);
   const B = SUBJECT.buildBottomLine;
   const coolDay = hours(MIDNIGHT, 14, i => ({t:i===6?40:48,fl:i===6?40:48}));
