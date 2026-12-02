@@ -280,7 +280,7 @@
     <div id="glance" aria-live="polite"><div class="loading">Reading the forecast…</div></div>
     <details class="disclosure" id="glanceWhy">
       <summary>How this is worked out</summary>
-      <p>The dashboard uses the NWS hourly forecast, active local alerts, UV, air quality and SPC/WPC outlooks to pick the Now takeaway. A fresh station reading supplies the current hour's temperature and feels-like. Timing estimates look ahead, skipping hours that started more than 30 minutes ago. Cold mornings are judged against local normals and the date's historical lows when available. Without those, the cold-morning cue starts at 35°F.</p>
+      <p>The dashboard uses the NWS hourly forecast, active local alerts, UV, air quality and SPC/WPC outlooks to pick the Now takeaway when there is notable weather. Routine conditions stay in Your day. A fresh station reading supplies the current hour's temperature and feels-like. Timing estimates look ahead, skipping hours that started more than 30 minutes ago. Cold mornings are judged against local normals and the date's historical lows when available. Without those, the cold-morning cue starts at 35°F.</p>
       <p>Your day includes a rain answer for the available hours in the next 24 hours. A single Later row can summarize the seven-day forecast beyond that window. Clothing advice follows changes in feels-like between 7 AM and 10 PM over the next 15 hours. The summary needs at least six usable hourly periods, and clothing advice needs at least three in its window. Official warnings above and NWS Key Messages take precedence.</p>
     </details>
   </section>
@@ -621,7 +621,7 @@
 <script type="application/json" data-map-src="https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js"
   integrity="sha384-tXYNKOHx4T02jMP7YYCtBxPIv1B5gaA5mcVPBzqMp6d7VzWzxJgI2aWF/nJLrQdS" crossorigin="anonymous"></script>
 <script src="/assets/weather-contracts.js?v=ad8b9553dc77bd53"></script>
-<script src="/assets/weather-core.js?v=b0e6b81064e34144"></script>
+<script src="/assets/weather-core.js?v=277d05ce3b1b9bc1"></script>
 <script src="/assets/weather-feeds.js?v=e580ad5aeda90b4e"></script>
 <script src="/assets/forecast-view.js?v=b6dd1f0e63226306"></script>
 <script src="/assets/dashboard-context.js?v=4fd78438b783b987"></script>
@@ -634,6 +634,6 @@
 <script src="/assets/location-controls.js?v=23b1576ce0f0d74f"></script>
 <script src="/assets/saved-view.js?v=6eab124901607437"></script>
 <script src="/assets/climate-view.js?v=d7b1e797b55b32ce"></script>
-<script src="/assets/dashboard.js?v=81161ba1198721e1"></script>
+<script src="/assets/dashboard.js?v=abbe5f3a3640d766"></script>
 </body>
 </html>

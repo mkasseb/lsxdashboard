@@ -1720,17 +1720,17 @@ function renderGlance(H,hourlyReady,candidates,opts){
     var all=candidates.slice(), cutoff=H[H.length-1].end;
     if(smart.weekDays&&smart.weekDays.length)
       all=all.concat(bottomLineWeekCandidates(smart.weekDays,cutoff,smart.hourlyAll,opts.freezeSeason));
-    var model=buildBottomLine(all,callLocalAlert), wear=glanceWear(H,opts);
+    var model=buildBottomLine(all,callLocalAlert,true), wear=glanceWear(H,opts);
     renderGlance._model=model;
     if(!model.lead){
       // buildBottomLine withholds everything during an emergency it cannot match to forecast
       // evidence. The alert card above is the message; this card must not compete with it.
       html='<p class="glance-empty">An emergency alert is active here. Follow the alert above and official instructions.</p>';
     }else{
-      var L=model.lead, action=L.action;
-      var mergeWear=wear&&glanceTemperatureFamilies[L.topic]&&!L.alertAware;
+      var L=model.lead, action=L.action, showLead=bottomLineTakeawayEligible(L);
+      var mergeWear=showLead&&wear&&glanceTemperatureFamilies[L.topic]&&!L.alertAware;
       if(mergeWear) action=(action?action+" ":"")+wear.advice;
-      leadHtml='<div class="glance-lead tone-'+esc(L.tone)+'">'
+      if(showLead) leadHtml='<div class="glance-lead tone-'+esc(L.tone)+'">'
         +'<span class="glance-lead-ico">'+glanceIcon(L.icon)+'</span>'
         +'<div><p class="glance-label">'+esc(L.label)+'</p>'
         +'<p class="glance-headline">'+esc(L.headline)+'</p>'
@@ -1741,6 +1741,7 @@ function renderGlance(H,hourlyReady,candidates,opts){
       var rows=model.supports.slice();
       var rain=candidates.filter(function(c){ return c.topic==="precip"&&c.horizon==="hourly"; })[0];
       // Rain answers a standing question even if it leads or falls outside the support limit.
+      if(!showLead&&!(rain&&L.topic==="precip"&&L.horizon==="hourly")) rows.unshift(L);
       if(rain&&rows.indexOf(rain)<0) rows.unshift(rain);
       var hasLater=rows.length>0&&rows[rows.length-1].horizon==="week";
       if(wear&&!mergeWear&&!L.alertAware) rows.splice(Math.min(rows.length-(hasLater?1:0),2),0,wear);

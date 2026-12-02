@@ -700,14 +700,14 @@ function outlookVerdict(cfg,l0,l1){
   var tag=(cfg.cat[lv]?cfg.cat[lv]+" ":"")+lv+"/"+cfg.den;
   return {priority:cfg.pri[lv], icon:cfg.ico, topic:cfg.topic, label:cfg.label,
           headline:cfg.txt[lv]+" "+day, detail:tag, action:cfg.action,
-          tone:lv>=3?"danger":"warning", context:false};
+          tone:lv>=3?"danger":"warning", context:false, notable:lv>=2};
 }
 
 function bottomCandidate(pri,ico,topic,label,headline,detail,action,tone,context,opts){
   opts=opts||{};
   return {priority:pri,icon:ico,topic:topic,label:label,headline:headline,
           detail:detail||"",action:action||"",tone:tone||"neutral",context:!!context,
-          supportRank:opts.supportRank,mergeAction:opts.mergeAction||"",
+          supportRank:opts.supportRank,notable:opts.notable,mergeAction:opts.mergeAction||"",
           windowLabel:opts.windowLabel||"",windowEnd:opts.windowEnd||"",
           alertFamilies:opts.alertFamilies||[],horizon:opts.horizon||"hourly"};
 }
@@ -805,7 +805,12 @@ function bottomLineHourlyCandidates(H,opts){
     if(wet0<0&&H[i].pop>=40) wet0=i;
     if(wet0>=0&&wetEnd<0&&i>wet0&&H[i].pop!=null&&H[i].pop<30) wetEnd=i;
   }
+  var wetRun=0, highChanceRun=0, notableRain=false;
   for(i=(wet0<0?n:wet0);i<(wetEnd>wet0?wetEnd:n);i++){
+    if(i>wet0&&H[i].d-H[i-1].d!==3600000) wetRun=highChanceRun=0;
+    wetRun=H[i].pop>=40?wetRun+1:0;
+    highChanceRun=H[i].pop>=70?highChanceRun+1:0;
+    if(wetRun>=3||highChanceRun>=2) notableRain=true;
     if(H[i].pop>=30&&H[i].thund) hasThunder=true;
     if(H[i].pop>=30&&H[i].wint) hasWintry=true;
   }
@@ -836,7 +841,7 @@ function bottomLineHourlyCandidates(H,opts){
       else if(hasWintry) push(93,"snow","precip","Travel weather","Snow or wintry mix",span+more,
         "Allow extra travel time and watch for slick roads.","danger",false,{supportRank:0});
       else push(60,"rain","precip","Rain timing","Rain likely",span+more,
-        "Plan around the wet window.","warning",false,{supportRank:0});
+        "Plan around the wet window.","warning",false,{supportRank:0,notable:notableRain});
     }
   }
 
@@ -920,10 +925,25 @@ function bottomLineHourlyCandidates(H,opts){
   else if(cold==="freezing"&&news(mMin)) push(85,"cold","cold","Cold",
     (mMin<=24?"Hard freeze":"Below freezing")+freezeWhen(morning),
     "Low "+mMin+"°.",mMin<=24?hardFreezeAction:freezeAction,freezeTone(mMin));
-  else if(cold==="falling") push(66,"trend-down","cold","Temperature trend","Sharp temperature drop",
-    "Falling "+(nowT-cMin)+"° to "+cMin+"° by "+when(trough.d)+".","","warning");
+  else if(cold==="falling"){
+    // A daytime high compared with tomorrow's low is not itself a rapid drop.
+    // Look for a fall of 18°F within four hours of consecutive forecast readings.
+    var falling=timedExtremes.filter(function(h){return h.d<=trough.d;}), rapid=null;
+    for(var j=1;j<falling.length&&!rapid;j++){
+      for(var k=j-1;k>=0&&falling[j].d-falling[k].d<=4*3600000;k--){
+        if(falling[k+1].d-falling[k].d!==3600000) break;
+        if(falling[k].t!=null&&falling[j].t!=null&&falling[k].t-falling[j].t>=18){
+          rapid={from:falling[k],to:falling[j]}; break;
+        }
+      }
+    }
+    push(66,"trend-down","cold","Temperature trend",rapid?"Sharp temperature drop":"Temperatures falling",
+      rapid?"From "+rapid.from.t+"° "+near(rapid.from.d)+" to "+rapid.to.t+"° by "+when(rapid.to.d)+"."
+           :"Falling "+(nowT-cMin)+"° to "+cMin+"° by "+when(trough.d)+".",
+      "","warning",false,{notable:!!rapid});
+  }
   else if(cold==="cold"&&!frost&&!firstFreeze) push(unusual?56:48,"cold","cold","Temperature","Cold morning",
-    mMin+"° "+near(morning.d)+coldDetail+".","","neutral");
+    mMin+"° "+near(morning.d)+coldDetail+".","","neutral",false,{notable:unusual===true});
   if(frost&&!firstFreeze&&!observedFreeze&&news(32)) push(80,"cold","frost","Frost","Frost possible",
     "On windshields and roofs "+near(frost.d)+".","","warning");
 
@@ -946,7 +966,7 @@ function bottomLineHourlyCandidates(H,opts){
       "UV "+uvR+"; unprotected skin may burn in about "+Math.max(5,Math.round(200/uvR))+" minutes.",
       "Use shade, protective clothing, and sunscreen.","danger");
     else if(uvR>=8) push(62,"uv","uv","Sun exposure","Very high UV near "+uvAt,
-      "UV index around "+uvR+".","Use sun protection for outdoor plans.","warning");
+      "UV index around "+uvR+".","Use sun protection for outdoor plans.","warning",false,{notable:false});
   }
   if(opts.aqi!=null&&opts.aqi>100){
     var air=aqiInfo(opts.aqi);
@@ -1219,7 +1239,14 @@ function bottomLineWindowAction(candidate,outdoor){
   return outdoor.mergeAction||"";
 }
 
-function buildBottomLine(candidates,localAlert){
+// This gate is for the Now slot, not the briefing's useful routine rows.
+function bottomLineTakeawayEligible(candidate){
+  return !!candidate&&candidate.horizon!=="week"&&!candidate.context
+    &&(candidate.alertAware||(candidate.notable==null
+      ?candidate.tone==="warning"||candidate.tone==="danger":candidate.notable));
+}
+
+function buildBottomLine(candidates,localAlert,preferTakeaway){
   var shelterWarning=localAlert&&(localAlert.level==="warning"||localAlert.level==="emergency")
     &&/tornado|thunderstorm|flash flood|winter|ice storm|blizzard|dust/i.test(localAlert.event||"");
   var exposureAlert=localAlert&&/smoke|fog|air quality|dust/i.test(localAlert.event||"");
@@ -1238,7 +1265,7 @@ function buildBottomLine(candidates,localAlert){
   var later=unique.filter(function(c){ return c.horizon==="week"; })[0];
   var today=unique.filter(function(c){ return c.horizon!=="week"; });
   var actionable=today.filter(function(c){ return !c.context; });
-  var sourceLead=actionable[0]||null;
+  var sourceLead=(preferTakeaway&&actionable.filter(bottomLineTakeawayEligible)[0])||actionable[0]||null;
   /* A local warning or emergency is more consequential than the generic priority table. When
      hourly/outlook evidence contains the same hazard, translate THAT candidate as the lead even
      if an unrelated condition has a numerically higher score. Watches and advisories stay in the
