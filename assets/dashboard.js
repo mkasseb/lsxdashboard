@@ -246,6 +246,16 @@ document.getElementById("hourlyOptions").addEventListener("click",function(ev){
   var b=ev.target.closest("button[data-hours]"); if(!b||b.disabled) return;
   hourlyHours=Number(b.getAttribute("data-hours")); renderHourly24._cursor=0; renderHourly24._selectedTime=null; renderHourly24();
 });
+function hourlyWindLabel(h){
+  var speed=String(h.windSpeed||"").trim();
+  if(/^calm$/i.test(speed)||/^0\s*mph$/i.test(speed)) return "Calm";
+  // Preserve NWS ranges rather than displaying the top of the range as a single speed.
+  var mph=/^(\d{1,3})(?:\s*(?:to|[-–])\s*(\d{1,3}))?\s*mph$/i.exec(speed);
+  if(!mph) return "";
+  var dir=String(h.windDirection||"").trim().toUpperCase();
+  var compass=/^(?:N|NNE|NE|ENE|E|ESE|SE|SSE|S|SSW|SW|WSW|W|WNW|NW|NNW|VRB)$/.test(dir);
+  return (compass?dir+" ":"")+mph[1]+(mph[2]?"–"+mph[2]:"")+" mph";
+}
 function renderHourly24(hrs){
   var el=document.getElementById("hourly24"); if(!el) return;
   var restoreFocus=document.activeElement&&document.activeElement.id==="hourlyCursor";
@@ -258,7 +268,7 @@ function renderHourly24(hrs){
   }
   var nbmPoints=typeof NbmHourly!=="undefined"?NbmHourly.presentation(hrs,hourlyHours,Date.now()):[];
   var n=hrs.length, i;
-  var hi=-999, lo=999, peak=0, popMissing=false, popKnown=false, temps=[], pops=[], feels=[], maxDiv=0;
+  var hi=-999, lo=999, peak=0, popMissing=false, popKnown=false, temps=[], pops=[], feels=[], windLabels=[], gusts=[], thunder=[], peakGust=-1, maxDiv=0;
   for(i=0;i<n;i++){
     var t=hrs[i].temperature; temps.push(t); if(t>hi)hi=t; if(t<lo)lo=t;
     var v=precipChance(hrs[i].probabilityOfPrecipitation);
@@ -266,6 +276,11 @@ function renderHourly24(hrs){
     var hrh=(hrs[i].relativeHumidity&&hrs[i].relativeHumidity.value!=null)?hrs[i].relativeHumidity.value:null;
     var fl=feelsLikeF(t,hrh,parseMph(hrs[i].windSpeed)); feels.push(fl);
     if(fl!=null&&Math.abs(fl-t)>maxDiv) maxDiv=Math.abs(fl-t);
+    windLabels.push(hourlyWindLabel(hrs[i]));
+    var gust=gridGustAt(forecastGrid.gusts,Date.parse(hrs[i].startTime));
+    gusts.push(gust);
+    if(gust>=30&&(peakGust<0||gust>gusts[peakGust])) peakGust=i;
+    thunder.push(/thunder|t-?storm/i.test(hrs[i].shortForecast||""));
   }
   var showFeels = maxDiv>=3;   // ghost curve only when it meaningfully diverges
   var sum='<div class="h24-sum">'
@@ -276,12 +291,15 @@ function renderHourly24(hrs){
 
   // ---- geometry (full container width; 1200 fallback pre-layout) ----
   var W=el.clientWidth||1200, narrow=W<=680;
-  var H=narrow?190:236, padL=16, padR=16, innerW=W-padL-padR, denom=Math.max(1,n-1), slot=innerW/Math.max(1,hourlyHours-1);
+  var H=narrow?190:236, padL=16, padR=16, innerW=W-padL-padR, slot=innerW/Math.max(1,hourlyHours-1);
   var windowStart=Math.floor(Date.now()/3600000)*3600000;
   function contiguous(i){ return i>0&&Date.parse(hrs[i].startTime)-Date.parse(hrs[i-1].startTime)===3600000; }
   var iconPx=narrow?22:28, iconY=25;
   var curveTop=iconY+iconPx+(narrow?18:24), baseY=H-58, barBase=H-26, barMax=narrow?26:34, timeY=H-8;
   var step = slot>=48?1 : slot>=30?2 : slot>=20?3 : slot>=12?6 : 12;
+  var hasThunder=thunder.some(Boolean);
+  if(hasThunder){ H+=13; timeY+=13; }
+  var windY=timeY+16, gustY=windY;
   var scLo=lo, scHi=hi;
   if(showFeels){ for(i=0;i<n;i++){ if(feels[i]!=null){ if(feels[i]<scLo)scLo=feels[i]; if(feels[i]>scHi)scHi=feels[i]; } } }
   nbmPoints.forEach(function(p){if(p){scLo=Math.min(scLo,p.p25);scHi=Math.max(scHi,p.p75);}});
@@ -355,7 +373,16 @@ function renderHourly24(hrs){
   }
 
   // icons, temp labels, time labels (density-stepped)
-  var icons="", tlabels="", times="", dates="", lastDate="";
+  var icons="", tlabels="", times="", dates="", winds="", lastDate="", lastWindRight=-Infinity;
+  function clockLabel(d){
+    return d.toLocaleTimeString("en-US",{timeZone:"America/Chicago",hour:"numeric"}).replace(" ","").toLowerCase();
+  }
+  // Labels normally sit directly under their ticks. Inset just the edge labels to keep them
+  // inside the chart; longer ranges and tighter time windows may need to skip a tick.
+  function rowLabel(x,txt,maxWidth){
+    var width=Math.min(maxWidth,txt.length*6.2);
+    return {x:Math.min(W-3-width/2,Math.max(3+width/2,x)),width:width};
+  }
   for(i=0;i<n;i++){
     var wall=nwsWallTime(hrs[i].startTime), dateKey=wall?wall.key:"";
     if(dateKey&&dateKey!==lastDate){
@@ -373,8 +400,42 @@ function renderHourly24(hrs){
     var hx=X(i), hh=hrs[i], d=new Date(hh.startTime);
     icons+='<image class="h24-ic" href="'+ICON_BASE+wxName(hh.shortForecast,hh.isDaytime)+'.svg" x="'+(hx-iconPx/2).toFixed(1)+'" y="'+iconY+'" width="'+iconPx+'" height="'+iconPx+'"/>';
     tlabels+='<text '+tvAttr(temps[i],"h24-tl")+' x="'+hx.toFixed(1)+'" y="'+(Y(temps[i])-9).toFixed(1)+'" text-anchor="middle">'+temps[i]+'°</text>';
-    var lbl=d.toLocaleTimeString("en-US", {timeZone:"America/Chicago",hour:"numeric"}).replace(" ","").toLowerCase();
+    var lbl=clockLabel(d);
     times+='<text class="h24-time'+(Date.parse(hrs[i].startTime)===windowStart?" is-now":"")+'" x="'+hx.toFixed(1)+'" y="'+timeY+'" text-anchor="middle">'+lbl+'</text>';
+    if(windLabels[i]){
+      var pos=rowLabel(hx,windLabels[i],95);
+      if(pos.x-pos.width/2>=lastWindRight+8){
+        winds+='<text class="h24-wind" x="'+pos.x.toFixed(1)+'" y="'+windY+'" text-anchor="middle">'+esc(windLabels[i])+'</text>';
+        lastWindRight=pos.x+pos.width/2;
+      }
+    }
+  }
+  if(winds){ H+=16; gustY+=15; }
+  var gustLabel="";
+  if(peakGust>=0){
+    var gustAt=new Date(hrs[peakGust].startTime);
+    var gustDay=hourlyHours>24?gustAt.toLocaleDateString("en-US",{timeZone:"America/Chicago",weekday:"short"})+" ":"";
+    var gustText="Peak gust "+Math.round(gusts[peakGust])+" mph · "+gustDay+clockLabel(gustAt);
+    var gx=rowLabel(X(peakGust),gustText,170).x;
+    gustLabel='<text class="h24-gust" x="'+gx.toFixed(1)+'" y="'+gustY+'" text-anchor="middle">'+esc(gustText)+'</text>';
+    H+=15;
+  }
+
+  // Use every forecast hour, not only the sampled icons above. A run ends at a dry/nonstorm
+  // hour or a missing hour. The bolt identifies the forecast condition, not detected lightning.
+  var storms="", lastBolt=-Infinity;
+  for(i=0;i<n;i++){
+    if(!thunder[i]) continue;
+    var first=i;
+    while(i+1<n&&thunder[i+1]&&contiguous(i+1)) i++;
+    var x0=Math.max(3,X(first)-slot/2), x1=Math.min(W-3,X(i)+slot/2);
+    var boltX=X(first), sy=barBase+7;
+    storms+='<g class="h24-thunder"><line x1="'+x0.toFixed(1)+'" x2="'+x1.toFixed(1)+'" y1="'+sy+'" y2="'+sy+'" stroke-width="2" stroke-linecap="round"/>';
+    if(boltX-lastBolt>=11){
+      storms+='<path class="h24-bolt" d="M-1.5 -5 L4 -5 L1 -1 L4 -1 L-2.5 5 L-1 1 L-4 1 Z" transform="translate('+boltX.toFixed(1)+' '+sy+')"/>';
+      lastBolt=boltX;
+    }
+    storms+='</g>';
   }
 
   // now marker
@@ -388,7 +449,7 @@ function renderHourly24(hrs){
   var tracker='<line class="h24-track" x1="-99" y1="'+(curveTop-14)+'" x2="-99" y2="'+(barBase+2)+'" stroke="var(--accent)" stroke-width="1" opacity="0"/>'
     +'<circle class="h24-trackdot" cx="-99" cy="-99" r="4" fill="var(--accent)" opacity="0"/>';
 
-  var svg='<svg class="h24-svg" viewBox="0 0 '+W+' '+H+'" width="'+W+'" height="'+H+'" role="img" aria-label="'+hourlyHours+' hour NWS forecast: temperature curve, precipitation chance bars and shaded nights. '+(nbmBand?'Shaded NBM model range: the middle 50% of modeled outcomes, from native NBM P25–P75. ':'')+'Hourly details follow the chart.">'
+  var svg='<svg class="h24-svg" viewBox="0 0 '+W+' '+H+'" width="'+W+'" height="'+H+'" role="img" aria-label="'+hourlyHours+' hour NWS forecast: temperature curve, precipitation chance bars and shaded nights. '+(winds?'Wind speed and direction at selected ticks. ':'')+(peakGust>=0?esc(gustText)+'. ':'')+(hasThunder?'Lightning symbols mark forecast thunderstorms. ':'')+(nbmBand?'Shaded NBM model range: the middle 50% of modeled outcomes, from native NBM P25–P75. ':'')+'Hourly details follow the chart.">'
     +'<defs><linearGradient id="h24g" x1="0" y1="0" x2="1" y2="0">'+grad+'</linearGradient>'
     +'<linearGradient id="h24a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="'+tCol(hi)+'" stop-opacity=".16"/><stop offset="1" stop-color="'+tCol(lo)+'" stop-opacity="0"/></linearGradient></defs>'
     +bands
@@ -396,7 +457,7 @@ function renderHourly24(hrs){
     +(nbmBand||'<path d="'+area+'" fill="url(#h24a)"/>')
     +feelsPath
     +'<path class="h24-line" d="'+line+'" fill="none" stroke="url(#h24g)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'
-    +bars+icons+tlabels+times+dates+nowMark+tracker
+    +bars+icons+tlabels+times+dates+nowMark+tracker+storms+winds+gustLabel
     +'</svg>';
 
   var coverage=n<hourlyHours?'Only '+n+' forecast hours are available in this window; gaps have no forecast data. ':'';
@@ -404,7 +465,7 @@ function renderHourly24(hrs){
     +'<div class="h24-wrap" data-hours="'+hourlyHours+'">'+svg+'<div class="h24-tip" id="h24tip"></div></div>'
     +'<input class="h24-cursor" id="hourlyCursor" type="range" min="0" max="'+(n-1)+'" value="0" step="1" aria-label="Forecast hour">'
     +'<div class="h24-detail" id="hourlyDetail" role="status" aria-live="polite"></div>'
-    +'<div class="h24-note">'+coverage+'Move across the chart or use the slider for hourly detail. NWS point forecast; gusts from the NWS forecast grid.</div>';
+    +'<div class="h24-note">'+coverage+'Move across the chart or use the slider for hourly detail. NWS point forecast; gusts from the NWS forecast grid.'+(hasThunder?' Lightning marks forecast thunderstorms.':'')+'</div>';
   syncHourlyControls();
 
   // ---- hover / touch readout ----
@@ -412,7 +473,7 @@ function renderHourly24(hrs){
   var trk=el.querySelector(".h24-track"), tdot=el.querySelector(".h24-trackdot");
   var cursor=el.querySelector(".h24-cursor"), detail=el.querySelector(".h24-detail");
   function describeHour(idx){
-    var h=hrs[idx], gust=gridGustAt(forecastGrid.gusts,Date.parse(h.startTime)), wind=((h.windDirection||"")+" "+(h.windSpeed||"")).trim();
+    var h=hrs[idx], gust=gusts[idx], wind=((h.windDirection||"")+" "+(h.windSpeed||"")).trim();
     return '<b>'+esc(forecastClock(Date.parse(h.startTime)))+'</b><span><b '+tvAttr(temps[idx])+'>'+temps[idx]+'°</b>'
       +(feels[idx]!=null?' \u00b7 feels '+feels[idx]+'°':'')+'</span>'
       +'<span>'+(pops[idx]==null?'Rain chance unavailable':'Rain '+pops[idx]+'%')+'</span>'

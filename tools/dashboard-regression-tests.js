@@ -126,6 +126,67 @@ async function main() {
         assert.equal(await p.locator('#precipEvents .precip-note').count(),0,'A verified dry forecast needs one sentence');
       }
     });
+    await run('hourly wind and thunder fit all ranges and include unsampled hours', async p => {
+      await p.evaluate(()=>{
+        const data=smart.hourlyAll.map((h,i)=>({...h,
+          windDirection:i===0?'SE':i%2?'NNW':'ESE',
+          windSpeed:i===0?'8 mph':i===6?'Calm':i===12?null:'10 to 15 mph',
+          shortForecast:[1,2,4,29].includes(i)?'Rain and Thunderstorms':'Partly Cloudy'}));
+        const start=Date.parse(data[0].startTime), hour=3600000;
+        forecastGrid.gusts=[
+          {start,end:start+hour,value:29},
+          {start:start+hour,end:start+2*hour,value:36},
+          {start:start+29*hour,end:start+30*hour,value:42}
+        ];
+        renderHourly24(data.filter((_,i)=>i!==3));
+      });
+      for(const width of [320,390,1440]){
+        await p.setViewportSize({width,height:900});await p.clock.runFor(400);
+        for(const hours of [24,48,72]){
+          await p.locator('#hourlyOptions [data-hours="'+hours+'"]').click();
+          const svg=p.locator('#hourly24 .h24-svg');
+          assert.match(await svg.getAttribute('aria-label'),/Wind speed and direction.*Lightning symbols mark forecast thunderstorms/);
+          assert.equal(await svg.locator('.h24-thunder').count(),hours===24?2:3,'Missing hour splits the thunder span');
+          assert(await svg.locator('.h24-bolt').count()>0,'Thunder appears even between sampled weather icons');
+          assert.match(await svg.locator('.h24-gust').textContent(),hours===24?/Peak gust 36 mph/:/Peak gust 42 mph · [A-Z][a-z]{2}/);
+          const winds=await svg.locator('.h24-wind').allTextContents();
+          assert.equal(winds[0],'SE 8 mph');
+          assert(winds.some(label=>/10–15 mph/.test(label)),'Sustained ranges are preserved');
+          assert(!winds.some(label=>/null|undefined/i.test(label)));
+          const fits=await svg.evaluate(el=>{
+            const width=el.viewBox.baseVal.width, height=el.viewBox.baseVal.height;
+            const winds=[...el.querySelectorAll('.h24-wind')].map(e=>e.getBBox());
+            const gust=el.querySelector('.h24-gust').getBBox();
+            return [...winds,gust].every(r=>r.x>=1&&r.x+r.width<=width-1&&r.y+r.height<=height)
+              &&winds.every((r,i)=>i===0||r.x>winds[i-1].x+winds[i-1].width)
+              &&document.documentElement.scrollWidth<=innerWidth+1;
+          });
+          assert(fits,`wind labels fit at ${width}px across ${hours} hours`);
+          const slider=p.locator('#hourlyCursor'); await slider.focus(); await slider.press('ArrowRight');
+          assert.match(await p.locator('#hourlyDetail').innerText(),/Wind NNW 10 to 15 mph.*Gusts 36 mph.*Thunderstorms/s);
+        }
+      }
+    });
+    await run('hourly chart leaves quiet and unavailable weather unmarked', async p => {
+      await p.evaluate(()=>{
+        const data=smart.hourlyAll.map(h=>({...h,windDirection:null,windSpeed:null,shortForecast:'Rain Showers'}));
+        const start=Date.parse(data[0].startTime);
+        forecastGrid.gusts=[{start,end:start+3600000,value:29}];
+        renderHourly24(data);
+      });
+      const svg=p.locator('#hourly24 .h24-svg');
+      assert.equal(await svg.locator('.h24-wind,.h24-gust,.h24-thunder').count(),0);
+      assert.match(await p.locator('#hourlyDetail').innerText(),/Wind unavailable.*Gusts 29 mph/s);
+      assert.doesNotMatch(await svg.getAttribute('aria-label'),/Lightning|Peak gust|Wind speed/);
+      await p.evaluate(()=>{
+        const data=smart.hourlyAll.map(h=>({...h,windDirection:'N',windSpeed:'0 mph',shortForecast:'Rain Showers'}));
+        forecastGrid.gusts=[];
+        renderHourly24(data);
+      });
+      assert((await svg.locator('.h24-wind').allTextContents()).every(label=>label==='Calm'));
+      assert(await svg.locator('.h24-wind').count()>0);
+      assert.match(await p.locator('#hourlyDetail').innerText(),/Gusts unavailable/);
+    });
     await run('source disclosures keep overdue partial saved and failed weather visible', async p => {
       assert.equal(await p.locator('#fresh-current').isVisible(),false);
       assert.equal(await p.locator('#currentCard .feed-sources').count(),0,'Cards carry no per-card source disclosure');

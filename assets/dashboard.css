@@ -1310,6 +1310,10 @@
   .h24-svg .h24-time{font-size:11px;font-weight:700;fill:var(--muted)}
   .h24-svg .h24-time.is-now{fill:var(--accent)}
   .h24-svg .h24-poplbl{font-size:10px;font-weight:700}
+  .h24-svg .h24-wind,.h24-svg .h24-gust{font-size:10px;fill:var(--muted);font-variant-numeric:tabular-nums}
+  .h24-svg .h24-gust{font-weight:700}
+  .h24-svg .h24-thunder line{stroke:var(--ex-yellow)}
+  .h24-svg .h24-bolt{fill:var(--ex-yellow);stroke:var(--bg);stroke-width:.7px}
   .h24-tip{position:absolute;top:2px;display:none;pointer-events:none;background:var(--bg);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border:1px solid var(--border);
     border-radius:var(--r-md);padding:7px 11px;font-size:var(--fs-sm);white-space:nowrap;box-shadow:var(--shadow);z-index:5}
   .hourly-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
