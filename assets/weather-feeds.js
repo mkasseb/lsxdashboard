@@ -49,7 +49,7 @@ var FEEDS={
   story:{label:"Weather Story",card:"storyCard",load:"loadStory",every:30*60000,age:90*60000},
   rainfall:{label:"Observed rainfall",card:"rainCard",load:"loadRainfall",every:60*60000,age:3*3600000,local:true,reset:{rain:"Checking observed rainfall…"}},
   winter:{label:"Winter guidance",card:"winterCard",load:"loadWinter",every:60*60000,age:3*3600000,local:true,reset:{winter:"Checking WPC winter guidance…"}},
-  meteogram:{load:"loadMeteogramPreview",every:60*60000,local:true,tracked:false,failure:"loader-owned",reset:{mgpChart:"Loading model guidance…",mgpSummary:""}},
+  meteogram:{load:"loadMeteogramPreview",every:60*60000,local:true,tracked:false,failure:"loader-owned",reset:{mgpChart:"Checking extended guidance…"}},
   qpf:{load:"loadQpf",every:60*60000,local:true,tracked:false,failure:"loader-owned",reset:{qpf7:""}},
   radar:{load:"refreshRadarLayer",every:4*60000,tracked:false,failure:"loader-owned"},
   satellite:{load:"refreshSatLayer",every:10*60000,tracked:false,failure:"loader-owned"},
@@ -134,6 +134,7 @@ function loadForecast(){
     climate.fcHiDate=null; climate.fcLoDate=null;
     daily.innerHTML='<div class="empty">Forecast unavailable. <a href="https://forecast.weather.gov/MapClick.php?lat='+current.lat+'&lon='+current.lon+'" target="_blank" rel="noopener">Open NWS forecast ↗</a></div>';
     if(typeof NbmRange!=="undefined") NbmRange.forecast([]);
+    if(typeof renderMeteogramPreview==="function") renderMeteogramPreview();
     renderHeroToday(); renderVsNormal(); renderContext();
   }
   return pointsFor(current.lat,current.lon).then(function(pt){

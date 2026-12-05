@@ -57,24 +57,37 @@ function initContextView(){
   Object.keys(cards).forEach(function(id){observer.observe(document.getElementById(id));});
 }
 
-/* ---- Meteogram preview ----
-   A thumbnail of the NBM daily highs and lows that /meteograms draws in full, so the link is a
-   picture rather than a word half the audience can't define. It is the same Open-Meteo model the
-   page opens on, never the NWS numbers the 7-day beside it already shows. Deferred like the
-   context feeds: nothing is requested until the card nears the screen, and the location registry
-   then re-runs it for each new place. The deferredFeeds literal itself is left alone because the
-   stress harness rewrites that exact line. */
+/* Extended NBM uses the existing deferred daily temperature feed, not the NWS or QMD ranges. */
 deferredFeeds.meteogram=false;
 var mgpData=null, mgpSeq=-1, mgpState="waiting";   // mgpSeq: the location generation mgpData belongs to
-var MGP_URL="https://api.open-meteo.com/v1/forecast?daily=temperature_2m_max,temperature_2m_min"
+var MGP_URL="https://api.open-meteo.com/v1/forecast?daily=temperature_2m_max,temperature_2m_min,weather_code"
   +"&models=ncep_nbm_conus&forecast_days=10&temperature_unit=fahrenheit&timezone=America%2FChicago";
+// Open-Meteo derives a daily WMO code from the NBM fields. Keep it separate from NWS text
+// and don't imply a whole day of precipitation or convert a missing code to clear skies.
+function extendedNbmCondition(code){
+  if(!Number.isInteger(code)) return "";
+  switch(code){
+    case 0: return "Sunny";
+    case 1: return "Mostly sunny";
+    case 2: return "Partly cloudy";
+    case 3: return "Overcast";
+    case 45: case 48: return "Fog possible";
+    case 51: case 53: case 55: return "Drizzle possible";
+    case 56: case 57: return "Freezing drizzle possible";
+    case 61: case 63: case 65: case 80: case 81: case 82: return "Rain possible";
+    case 66: case 67: return "Freezing rain possible";
+    case 71: case 73: case 75: case 77: case 85: case 86: return "Snow possible";
+    case 95: case 96: case 99: return "Thunderstorms possible";
+    default: return "";
+  }
+}
 function meteogramDays(d){
   var dl=d&&d.daily, out=[];
   if(!dl||!Array.isArray(dl.time)||!Array.isArray(dl.temperature_2m_max)||!Array.isArray(dl.temperature_2m_min)) return out;
   dl.time.forEach(function(t,i){
     var hi=dl.temperature_2m_max[i], lo=dl.temperature_2m_min[i];
-    if(typeof t==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(t)&&isFinite(hi)&&isFinite(lo)&&hi!==null&&lo!==null&&hi>=lo&&hi<140&&lo>-60)
-      out.push({date:t,hi:Math.round(hi),lo:Math.round(lo)});
+    if(typeof t==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(t)&&Number.isFinite(hi)&&Number.isFinite(lo)&&hi>=lo&&hi<140&&lo>-60)
+      out.push({date:t,hi:Math.round(hi),lo:Math.round(lo),condition:extendedNbmCondition(Array.isArray(dl.weather_code)?dl.weather_code[i]:null)});
   });
   return out;
 }
@@ -83,60 +96,64 @@ function loadMeteogramPreview(){
   return getJSON(MGP_URL+"&"+openMeteoLocationQuery(4),null,locSignal()).then(function(d){
     if(!fresh()) return;
     var days=meteogramDays(d);
-    if(days.length<3) throw new Error("NBM daily guidance unavailable");
+    if(!days.length) throw new Error("NBM daily guidance unavailable");
     mgpData=days; mgpSeq=locSeq; mgpState="ready"; renderMeteogramPreview();
   }).catch(function(e){
     if(isAbort(e)||!fresh()) return;
-    mgpData=null; mgpState="unavailable"; renderMeteogramPreview();
+    mgpData=null; mgpSeq=locSeq; mgpState="unavailable"; renderMeteogramPreview();
   });
 }
-function renderMeteogramPreview(){
-  var box=document.getElementById("mgpChart"), sum=document.getElementById("mgpSummary");
-  if(!box) return;
-  // A resize or rotation can call this while a new place is loading. Data cached for an earlier
-  // place is never repainted under the new place's link; the registry reset already cleared the box.
-  if(mgpData&&mgpSeq!==locSeq){ mgpData=null; mgpState="waiting"; return; }
-  if(!mgpData){
-    if(mgpState==="unavailable"){ box.innerHTML='<div class="loading">Model preview unavailable right now. The meteograms page may still load.</div>'; if(sum) sum.textContent=""; }
-    return;
+// Date-only calendar arithmetic must not depend on the viewer's timezone or DST.
+function extendedNbmDate(date,offset){
+  var t=new Date(date+"T12:00:00Z");
+  if(!Number.isFinite(t.getTime())||t.toISOString().slice(0,10)!==date) return null;
+  t.setUTCDate(t.getUTCDate()+offset);
+  return t.toISOString().slice(0,10);
+}
+function extendedNbmDays(official,model,today){
+  // Never fill official dates or use the model as a fallback for a missing/short NWS forecast.
+  if(official.length!==7||official.some(function(date,i){return date!==extendedNbmDate(today,i);})) return [];
+  var byDate=new Map(model.map(function(day){return [day.date,day];})), out=[];
+  for(var i=7;i<10;i++){
+    var day=byDate.get(extendedNbmDate(today,i));
+    if(!day) break;  // no fabricated temperatures or skipped dates in the handoff
+    out.push(day);
   }
-  var days=mgpData, n=days.length, W=Math.max(box.clientWidth||0,280), H=W<480?128:140;
-  var M={l:2,r:2,t:18,b:22}, pw=W-M.l-M.r, ph=H-M.t-M.b;
-  var his=days.map(function(d){return d.hi;}), los=days.map(function(d){return d.lo;});
-  var top=Math.max.apply(null,his)+3, base=Math.floor((Math.min.apply(null,los)-10)/5)*5;
-  function y(v){ return M.t+ph*(1-(v-base)/(top-base)); }
-  var slot=pw/n, bwH=Math.min(slot*.66,44), bwL=bwH*.72, fs=slot<34?10:11, tight=slot<38;
-  var today=ctxTodayKey(), DOW=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"], svg=[];
-  svg.push('<svg viewBox="0 0 '+W+' '+H+'" width="100%" height="'+H+'" focusable="false">');
-  days.forEach(function(d,i){
-    var cx=M.l+slot*(i+.5), yb=y(base), yh=y(d.hi), yl=y(d.lo);
-    var dow=DOW[new Date(d.date+"T12:00:00Z").getUTCDay()], label=d.date===today?"Today":(tight?dow.slice(0,2):dow);
-    svg.push('<rect class="mgp-hi" x="'+(cx-bwH/2).toFixed(1)+'" y="'+yh.toFixed(1)+'" width="'+bwH.toFixed(1)+'" height="'+(yb-yh).toFixed(1)+'" rx="2"/>');
-    svg.push('<rect class="mgp-lo" x="'+(cx-bwL/2).toFixed(1)+'" y="'+yl.toFixed(1)+'" width="'+bwL.toFixed(1)+'" height="'+(yb-yl).toFixed(1)+'" rx="2"/>');
-    svg.push('<text class="mgp-v" x="'+cx.toFixed(1)+'" y="'+(yh-5).toFixed(1)+'" font-size="'+fs+'">'+d.hi+'</text>');
-    // The coldest night has the shortest blue bar, and its number matters most: when it can't fit
-    // inside, it sits just above the bar on the yellow, in dark text that reads in both themes.
-    var inside=yb-yl>fs+6;
-    svg.push('<text class="'+(inside?'mgp-vl':'mgp-vo')+'" x="'+cx.toFixed(1)+'" y="'+(inside?yl+fs+3:yl-4).toFixed(1)+'" font-size="'+fs+'">'+d.lo+'</text>');
-    svg.push('<text class="mgp-d'+(d.date===today?' mgp-today':'')+'" x="'+cx.toFixed(1)+'" y="'+(H-6)+'" font-size="'+fs+'">'+label+'</text>');
-  });
-  svg.push('</svg>');
-  box.innerHTML=svg.join("");
-  if(sum) sum.textContent="NBM model guidance for the next "+n+" days: highs "+Math.min.apply(null,his)+"° to "+Math.max.apply(null,his)+"°, lows "+Math.min.apply(null,los)+"° to "+Math.max.apply(null,los)+"°.";
+  return out;
+}
+function renderMeteogramPreview(){
+  var box=document.getElementById("mgpChart"); if(!box) return;
+  var rows=[].slice.call(document.querySelectorAll("#daily .day-item"));
+  var official=rows.map(function(row){return row.dataset.forecastDate;});
+  var days=mgpSeq===locSeq&&mgpData?extendedNbmDays(official,mgpData,ctxTodayKey()):[];
+  var fmt=new Intl.DateTimeFormat("en-US",{weekday:"short",month:"numeric",day:"numeric",timeZone:"UTC"});
+  var markup;
+  if(days.length){
+    markup='<ul class="extended-nbm-days" role="list">'+days.map(function(day){
+      return '<li class="extended-nbm-day" data-nbm-date="'+day.date+'"><span class="extended-nbm-daylabel"><time datetime="'+day.date+'">'+fmt.format(new Date(day.date+"T12:00:00Z"))+'</time>'
+        +'<span class="extended-nbm-condition">'+(day.condition||"Conditions unavailable")+'</span></span>'
+        +(day.condition?'<span class="extended-nbm-icon">'+wxImg(day.condition,true,24)+'</span>':"")
+        +dailyTempBar(day.lo,day.hi)
+        +'<span class="dt"><span '+tvAttr(day.hi)+'><span class="tl" aria-hidden="true">H</span><span class="sr">High </span>'+day.hi+'°</span>'
+        +'<span '+tvAttr(day.lo,"lo")+'><span class="tl" aria-hidden="true">L</span><span class="sr">Low </span>'+day.lo+'°</span></span></li>';
+    }).join("")+'</ul>';
+  }else{
+    var message=!deferredFeeds.meteogram?"Extended guidance loads as you scroll here…":
+      mgpSeq===locSeq?"Extended NBM guidance is unavailable right now.":"Checking extended guidance…";
+    markup='<p class="extended-nbm-note">'+message+'</p>';
+  }
+  if(box._markup!==markup||!box.firstElementChild||days.length!==box.querySelectorAll("li").length){
+    box.innerHTML=markup; box._markup=markup;
+  }
+  scaleDailyTempBars(document.querySelectorAll("#daily .tfill, #mgpChart .tfill"));
 }
 function initMeteogramPreview(){
   var card=document.getElementById("meteogramCard"); if(!card) return;
-  var box=document.getElementById("mgpChart"), lastW=0, queued=false;
-  // Repaint on the next frame, never inside the observer callback: swapping the SVG there changes
-  // layout mid-delivery, which WebKit reports as "ResizeObserver loop completed with undelivered
-  // notifications" (a page error the browser suites fail on).
-  if(window.ResizeObserver) new ResizeObserver(function(){
-    if(queued) return; queued=true;
-    requestAnimationFrame(function(){
-      queued=false;
-      var w=box.clientWidth; if(Math.abs(w-lastW)<8) return; lastW=w; if(mgpData) renderMeteogramPreview();
-    });
-  }).observe(box);
+  var key="lsx.extendedNbm.collapsed";
+  try{ if(localStorage.getItem(key)==="1") card.open=false; }catch(e){}
+  card.addEventListener("toggle",function(){
+    try{ localStorage.setItem(key,card.open?"0":"1"); }catch(e){}
+  });
   if(!('IntersectionObserver' in window)){ requestContext("meteogram"); return; }
   var io=new IntersectionObserver(function(entries){
     if(entries.some(function(e){return e.isIntersecting;})){ io.disconnect(); requestContext("meteogram"); }

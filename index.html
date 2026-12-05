@@ -57,7 +57,7 @@
 <link rel="preload" href="/assets/fonts/barlow-condensed-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/ibm-plex-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/ibm-plex-mono-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/dashboard.css?v=4d6686ed669160a9">
+<link rel="stylesheet" href="/assets/dashboard.css?v=2a693ea863f539b6">
 </head>
 <body>
 <!-- First focusable thing on the page, and deliberately ahead of the sprite so it stays that way.
@@ -412,17 +412,12 @@
         <p class="record-station" id="forecastRecordStation">Daily records: station data unavailable</p>
         <div id="forecastRecordSourceBody">Station records load when this section approaches.</div>
       </details>
-    </section>
-<!-- A picture of the model guidance sells /meteograms better than its name does. The NBM daily
-     request waits until the card nears the screen (FEEDS.meteogram, deferred). The whole chart is
-     the link and opens the meteograms on the selected place. -->
-<section class="card mgp-card" id="meteogramCard" aria-labelledby="mgpTitle">
-      <div class="mgp-head"><h2 id="mgpTitle">Model guidance</h2><span class="mgp-scope">NBM · next 10 days</span></div>
-      <p class="sr" id="mgpSummary"></p>
-      <a class="mgp-link" href="/meteograms" data-meteogram-link>
-        <div class="mgp-chart" id="mgpChart" aria-hidden="true"><div class="loading">Model guidance loads as you scroll here…</div></div>
-        <span class="mgp-cta"><svg class="ic" aria-hidden="true"><use href="#i-stats"/></svg>Hourly meteograms · NBM, GFS, ECMWF &amp; more <span aria-hidden="true">→</span></span>
-      </a>
+      <details class="extended-nbm" id="meteogramCard" open>
+        <summary class="extended-nbm-head"><span class="extended-nbm-title">Extended NBM</span><span class="extended-nbm-source">Model guidance</span><span class="extended-nbm-chevron" aria-hidden="true">▸</span></summary>
+        <p class="extended-nbm-note">Beyond the official NWS forecast. Conditions and temperatures are less certain this far out.</p>
+        <div id="mgpChart" role="status"><p class="extended-nbm-note">Extended guidance loads as you scroll here…</p></div>
+        <a class="source-link mgp-cta" href="/meteograms" data-meteogram-link><svg class="ic" aria-hidden="true"><use href="#i-stats"/></svg>More model details <span aria-hidden="true">→</span></a>
+      </details>
     </section>
 </div>
 <!-- One row from today to next season, filled by setOutlook() in dashboard-context.js from the
@@ -622,9 +617,9 @@
   integrity="sha384-tXYNKOHx4T02jMP7YYCtBxPIv1B5gaA5mcVPBzqMp6d7VzWzxJgI2aWF/nJLrQdS" crossorigin="anonymous"></script>
 <script src="/assets/weather-contracts.js?v=ad8b9553dc77bd53"></script>
 <script src="/assets/weather-core.js?v=277d05ce3b1b9bc1"></script>
-<script src="/assets/weather-feeds.js?v=e580ad5aeda90b4e"></script>
-<script src="/assets/forecast-view.js?v=b6dd1f0e63226306"></script>
-<script src="/assets/dashboard-context.js?v=4fd78438b783b987"></script>
+<script src="/assets/weather-feeds.js?v=faa6367ddacb6d95"></script>
+<script src="/assets/forecast-view.js?v=0440d8ca635a225b"></script>
+<script src="/assets/dashboard-context.js?v=7bbf5291a649a1ee"></script>
 <script src="/assets/model-data.js?v=aa9f38687b71f14d" data-worker-src="/assets/model-worker.js?v=3df9c3b9bd2c3bc4"></script>
 <script src="/assets/forecast-range.js?v=5f955af677e50c45"></script>
 <script src="/assets/hourly-range.js?v=ee1dec6e184d1f77"></script>

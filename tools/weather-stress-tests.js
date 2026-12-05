@@ -49,6 +49,17 @@ function feeds(c, id='0') {
   const daily=Array.from({length:14},(_,i)=>{
     const p=clone(periods[i*12]);p.name=i===0?'Today':i%2?'Tonight':'Thursday';p.detailedForecast='Scenario '+c.name;p.endTime=stamp(start+(i+1)*12*H);return p;
   });
+  if(c.extendedSample){
+    const days=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+    const high=[58,63,46,48,48,49,54], low=[50,32,25,25,29,30,35];
+    daily.forEach((p,i)=>{
+      const day=i>>1, name=days[new Date(p.startTime.slice(0,10)+'T12:00:00Z').getUTCDay()];
+      p.name=i===0?'Today':i===1?'Tonight':name+(i%2?' Night':'');
+      p.temperature=(i%2?low:high)[day];
+      p.shortForecast=['Cloudy','Rain','Sunny','Sunny','Sunny','Mostly Sunny','Sunny'][day];
+      p.probabilityOfPrecipitation.value=[100,90,0,0,0,0,0][day];
+    });
+  }
   if(c.weekRain){daily[6].name='Saturday';daily[6].shortForecast='Thunderstorms';daily[6].probabilityOfPrecipitation.value=80;}
   if(c.hourlyGap) periods.splice(6,1);
   if(c.leadingGap)periods.splice(0,4);
@@ -193,10 +204,9 @@ async function open(c, width=390) {
     if(u.hostname==='mesonet.agron.iastate.edu')return c.reportsDown?reply({error:'storm reports outage'},503):reply({type:'FeatureCollection',features:(c.reports||[]).map(([typetext,minutes,lat,lon,magnitude,city,wfo='LSX'],i)=>({id:String(i),type:'Feature',properties:{wfo,typetext,magnitude:magnitude??'',unit:typetext==='HAIL'?'INCH':null,city,county:'St. Charles',st:'MO',source:'Trained Spotter',remark:'',valid:new Date(c.now-minutes*60000).toISOString(),lat,lon},geometry:{type:'Point',coordinates:[lon,lat]}}))});
     if(u.hostname==='air-quality-api.open-meteo.com'&&c.aqi!=null) return reply({current:{us_aqi:c.aqi,time:c.aqiMissingTime?undefined:(c.now-(c.aqiAgeHours||0)*H)/1000,pm2_5:75,pm10:90}});
     if(u.hostname==='api.open-meteo.com'&&u.searchParams.get('models')==='ncep_nbm_conus'){
-      // Synthetic NBM daily guidance for the meteogram preview card: a cold snap, so the coldest
-      // night's blue bar is too short to hold its own label.
+      // Synthetic NBM daily guidance, with fair, rain and snow signals in the extension.
       if(c.meteogramDown)return reply({error:true,reason:'simulated NBM outage'},503);
-      return reply({daily:{time:Array.from({length:10},(_,i)=>stamp(c.now+i*24*H).slice(0,10)),temperature_2m_max:[74,60,47,42,44,46,48,52,53,55],temperature_2m_min:[47,38,30,23,24,22,23,29,29,32]}});
+      return reply({daily:{time:Array.from({length:10},(_,i)=>stamp(c.now+i*24*H).slice(0,10)),temperature_2m_max:[74,60,47,42,44,46,48,52,53,55],temperature_2m_min:[47,38,30,23,24,22,23,29,29,32],weather_code:c.nbmCodes||[0,3,1,1,0,2,3,1,61,71]}});
     }
     if(u.hostname==='api.open-meteo.com'&&c.uv!=null) return reply({hourly:{time:[c.now/1000,(c.now+H)/1000],uv_index:[c.uv,c.uv+1]},daily:{time:Array.from({length:7},(_,i)=>stamp(c.now+i*24*H).slice(0,10)),uv_index_max:Array(7).fill(c.uv+1)}});
     if(u.hostname==='api.water.noaa.gov'&&c.river){
@@ -600,35 +610,112 @@ async function main() {
       await page.evaluate(()=>Promise.all([loadForecast(),loadAlerts()]));
       assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('radar-calm')),false,'An alert outage keeps the full radar');
     },390);
-    await run('meteogram preview waits for its card, then links the chart to this place',config('meteogram preview'),async({page})=>{
+    await run('Extended NBM waits for its section and follows the seven official dates',config('meteogram preview'),async({page})=>{
       const nbm=[];page.on('request',r=>{const u=new URL(r.url());if(u.hostname==='api.open-meteo.com'&&u.searchParams.get('models')==='ncep_nbm_conus')nbm.push(u);});
       await page.waitForTimeout(300);
       assert.equal(await page.evaluate(()=>deferredFeeds.meteogram),false,'No model request before the card nears the screen');
       assert.equal(nbm.length,0);
       await page.locator('#meteogramCard').scrollIntoViewIfNeeded();
-      await page.waitForFunction(()=>document.querySelectorAll('#mgpChart .mgp-hi').length===10);
+      await page.waitForFunction(()=>document.querySelectorAll('#mgpChart li').length===3);
       assert.equal(nbm.length,1,'One small daily request');
       assert.equal(nbm[0].searchParams.get('latitude'),'38.8000');
-      await expectText(page,'#mgpSummary',/^NBM model guidance for the next 10 days: highs 42° to 74°, lows 22° to 47°\.$/);
+      assert(nbm[0].searchParams.get('daily').split(',').includes('weather_code'));
+      assert.deepEqual(await page.locator('#mgpChart .extended-nbm-condition').allTextContents(),['Mostly sunny','Rain possible','Snow possible']);
+      const extension=page.locator('#meteogramCard'), toggle=extension.locator('summary');
+      assert(await extension.evaluate(e=>e.open));
+      await toggle.focus();
+      await page.keyboard.press('Space');
+      assert(await extension.evaluate(e=>!e.open));
+      assert(!await page.locator('#mgpChart').isVisible());
+      assert(await page.locator('#daily .day-item').first().isVisible());
+      await page.waitForFunction(()=>localStorage.getItem('lsx.extendedNbm.collapsed')==='1');
+      await page.keyboard.press('Enter');
+      assert(await extension.evaluate(e=>e.open));
+      const seen=await page.evaluate(()=>({
+        official:[...document.querySelectorAll('#daily [data-forecast-date]')].map(r=>r.dataset.forecastDate),
+        extension:[...document.querySelectorAll('#mgpChart li')].map(r=>r.dataset.nbmDate),
+        values:[...document.querySelectorAll('#mgpChart li')].map(r=>Array.from(r.querySelector('.dt').children,x=>x.innerText))
+      }));
+      assert.equal(seen.official.length,7);
+      const next=new Date(seen.official.at(-1)+'T12:00:00Z');next.setUTCDate(next.getUTCDate()+1);
+      assert.equal(seen.extension[0],next.toISOString().slice(0,10));
+      assert(seen.extension.every(date=>!seen.official.includes(date)));
+      assert.match(seen.values[0][0],/52°/);
+      assert.match(seen.values[0][1],/29°/);
+      assert.equal(await page.locator('#forecastCard #meteogramCard').count(),1);
+      const bars=await page.evaluate(()=>[...document.querySelectorAll('#daily .tfill,#mgpChart .tfill')].map(b=>({
+        lo:+b.dataset.tempMin,hi:+b.dataset.tempMax,start:parseFloat(b.style.left),width:parseFloat(b.style.width),
+        gradient:b.style.background, hidden:b.parentElement.getAttribute('aria-hidden'),
+        bounds:[b.parentElement.offsetLeft,b.parentElement.clientWidth]
+      })));
+      assert.equal(bars.length,10);
+      const min=Math.min(...bars.map(b=>b.lo)),max=Math.max(...bars.map(b=>b.hi));
+      for(const b of bars){
+        const width=Math.max(4,100*(b.hi-b.lo)/(max-min));
+        assert(Math.abs(b.width-width)<.011);
+        assert(Math.abs(b.start-Math.min(100-width,100*(b.lo-min)/(max-min)))<.011);
+        assert.match(b.gradient,/^linear-gradient/);
+        assert.equal(b.hidden,'true');
+        assert.deepEqual(b.bounds,bars[0].bounds,'Official and model tracks align');
+      }
       assert.match(await page.locator('#meteogramCard a').getAttribute('href'),/^\/meteograms\?lat=38\.8000&lon=-90\.7900&name=Lake\+St\.\+Louis/);
-      assert.equal(await page.locator('#mgpChart').getAttribute('aria-hidden'),'true','The chart is decoration; the summary carries the numbers');
-      assert.equal(await page.locator('#mgpChart .mgp-vl, #mgpChart .mgp-vo').count(),10,'Every low keeps its number, the shortest bar included');
+      assert.equal(await page.locator('#mgpChart').getAttribute('role'),'status');
+      assert.equal(await page.locator('#mgpChart .dt .lo').count(),3);
       assert((await page.locator('#meteogramCard .mgp-cta').boundingBox()).height>=44-0.001,'44px link target');
       // A new place re-runs the feed and re-points the link without another scroll. A resize while
       // its request is in flight must not repaint the previous place's bars under the new link.
       const stale=await page.evaluate(()=>{setLocation({name:'Wentzville, MO',lat:38.81,lon:-90.86,station:null,precision:'representative'},{save:false});
-        renderMeteogramPreview();return {svg:!!document.querySelector('#mgpChart svg'),summary:document.getElementById('mgpSummary').textContent};});
-      assert.deepEqual(stale,{svg:false,summary:''},'No stale bars or summary while the new place loads');
+        renderMeteogramPreview();return document.querySelectorAll('#mgpChart li').length;});
+      assert.equal(stale,0,'No stale days while the new place loads');
       await page.waitForFunction(()=>document.querySelector('#meteogramCard a').getAttribute('href').includes('lat=38.8100'));
-      await page.waitForFunction(()=>document.querySelectorAll('#mgpChart .mgp-hi').length===10);
+      await page.waitForFunction(()=>document.querySelectorAll('#mgpChart li').length===3);
       assert.equal(nbm.at(-1).searchParams.get('latitude'),'38.8100');
     });
-    await run('meteogram preview outage says so instead of drawing',config('meteogram outage',{meteogramDown:true}),async({page})=>{
+    await run('Extended NBM rejects an NWS gap and stops at the first missing model date',config('extension calendar'),async({page})=>{
+      const rows=await page.evaluate(()=>{
+        const today='2026-12-26', official=Array.from({length:7},(_,i)=>extendedNbmDate(today,i));
+        const model=['2027-01-02','2027-01-03','2027-01-04'].map(date=>({date,hi:42,lo:25}));
+        return {
+          next:extendedNbmDays(official,model,today).map(x=>x.date),
+          short:extendedNbmDays(official.slice(0,6),model,today),
+          firstMissing:extendedNbmDays(official,model.slice(1),today),
+          laterMissing:extendedNbmDays(official,[model[0],model[2]],today).map(x=>x.date)
+        };
+      });
+      assert.deepEqual(rows,{next:['2027-01-02','2027-01-03','2027-01-04'],short:[],firstMissing:[],laterMissing:['2027-01-02']});
+    });
+    await run('Extended NBM keeps temperatures when model weather codes are missing',config('missing NBM conditions',{nbmCodes:[0,0,0,0,0,0,0,null,0,999]}),async({page})=>{
+      await page.locator('#meteogramCard').scrollIntoViewIfNeeded();
+      await page.waitForFunction(()=>document.querySelectorAll('#mgpChart li').length===3);
+      assert.deepEqual(await page.locator('#mgpChart .extended-nbm-condition').allTextContents(),['Conditions unavailable','Sunny','Conditions unavailable']);
+      assert.equal(await page.locator('#mgpChart .extended-nbm-icon').count(),1);
+      assert.equal(await page.locator('#mgpChart .tfill').count(),3);
+    });
+    await run('Extended NBM remembers a collapsed section after reload',config('extension preference'),async({page})=>{
+      const extension=page.locator('#meteogramCard'), toggle=extension.locator('summary');
+      await toggle.click();
+      await page.waitForFunction(()=>localStorage.getItem('lsx.extendedNbm.collapsed')==='1');
+      await page.reload({waitUntil:'domcontentloaded'});
+      await page.waitForFunction(()=>typeof refreshInFlight!=='undefined'&&refreshInFlight===null);
+      assert.equal(await extension.evaluate(e=>e.open),false);
+      assert(await page.locator('#daily .day-item').first().isVisible());
+      await toggle.click();
+      await page.waitForFunction(()=>document.querySelectorAll('#mgpChart li').length===3);
+      assert(await page.locator('#mgpChart').isVisible());
+    },1440);
+    await run('Extended NBM never replaces an unavailable official forecast',config('official outage with NBM',{dailyDown:true}),async({page})=>{
+      await page.locator('#meteogramCard').scrollIntoViewIfNeeded();
+      await page.waitForFunction(()=>mgpState==='ready');
+      await expectText(page,'#daily',/Forecast unavailable/);
+      await expectText(page,'#mgpChart',/Extended NBM guidance is unavailable/);
+      assert.equal(await page.locator('#mgpChart li').count(),0);
+    });
+    await run('Extended NBM outage leaves the official forecast in place',config('meteogram outage',{meteogramDown:true}),async({page})=>{
       await page.locator('#meteogramCard').scrollIntoViewIfNeeded();
       await page.waitForFunction(()=>mgpState==='unavailable');
-      await expectText(page,'#mgpChart',/Model preview unavailable right now/);
-      assert.equal(await page.locator('#mgpChart svg').count(),0,'An outage never draws stale or empty bars');
-      assert.equal(await page.locator('#mgpSummary').textContent(),'');
+      await expectText(page,'#mgpChart',/Extended NBM guidance is unavailable/);
+      assert.equal(await page.locator('#mgpChart li').count(),0);
+      assert.equal(await page.locator('#daily .day-item').count(),7);
       assert.match(await page.locator('#meteogramCard a').getAttribute('href'),/^\/meteograms\?/,'The link still works');
     });
     await run('meteograms keep private points out of URLs and exported charts',config('private meteogram',{geo:{lat:38.81234,lon:-90.85678}}),async({page,requests})=>{
@@ -639,7 +726,7 @@ async function main() {
       assert.match(handoff.hash,/^#dashboard=[\da-f-]+$/);
       assert.doesNotMatch(handoff.href,/38\.81234|90\.85678/);
       await page.locator('#meteogramCard').scrollIntoViewIfNeeded();
-      await page.waitForFunction(()=>document.querySelectorAll('#mgpChart .mgp-hi').length===10);
+      await page.waitForFunction(()=>document.querySelectorAll('#mgpChart li').length===3);
       const previewRequest=requests.map(url=>new URL(url)).find(url=>url.searchParams.get('models')==='ncep_nbm_conus');
       assert.equal(previewRequest.searchParams.get('latitude'),'38.81');
       assert.equal(previewRequest.searchParams.get('longitude'),'-90.86');
