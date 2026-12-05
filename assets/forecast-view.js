@@ -1,3 +1,20 @@
+/* Both daily sources use the same temperature ramp and horizontal scale. These bars are
+   decorative; the high/low next to each bar also names the values for screen readers. */
+function dailyTempBar(a,b){
+  return '<span class="tbar" aria-hidden="true"><span class="tfill" data-temp-min="'+Math.min(a,b)+'" data-temp-max="'+Math.max(a,b)+'"></span></span>';
+}
+function scaleDailyTempBars(bars){
+  if(!bars.length) return;
+  var ranges=Array.from(bars,function(bar){return {bar:bar,lo:Number(bar.dataset.tempMin),hi:Number(bar.dataset.tempMax)};});
+  var min=Math.min.apply(null,ranges.map(function(r){return r.lo;}));
+  var max=Math.max.apply(null,ranges.map(function(r){return r.hi;}));
+  var span=Math.max(1,max-min);
+  ranges.forEach(function(r){
+    var width=Math.max(4,(r.hi-r.lo)*100/span);
+    var left=Math.min(100-width,(r.lo-min)*100/span);
+    r.bar.style.cssText="left:"+left.toFixed(2)+"%;width:"+width.toFixed(2)+"%;background:"+tGrad(r.lo,r.hi);
+  });
+}
 /* Daily forecast presentation. Validated source payloads are explicit inputs; no fetching here. */
 function renderDailyForecast(f,h){
   var daily=document.getElementById("daily");
@@ -18,13 +35,6 @@ if(typeof NbmRange!=="undefined"&&NbmRange.deferPaint(function(){renderDailyFore
 smart.weekDays=weekDays;
 smart.days=days;
 renderHeroToday(); // today's high/low is now known — fill the hero's range bar
-// Week-wide temp range for bar scaling
-var wMin=999, wMax=-999;
-days.forEach(function(d){
-  if(d.day) { wMax=Math.max(wMax,d.day.temperature); wMin=Math.min(wMin,d.day.temperature); }
-  if(d.night){ wMax=Math.max(wMax,d.night.temperature); wMin=Math.min(wMin,d.night.temperature); }
-});
-var range=Math.max(1,wMax-wMin);
 // Cache today's forecast hi/lo for the Climate-vs-Normal card
 if(days[0]){
   if(typeof climate!=="undefined"){
@@ -77,6 +87,7 @@ loadForecast._paint=function(){
     if(it.contains(document.activeElement)){focused=i;focusDate=it.dataset.forecastDate;}
   });
   daily.innerHTML=paintDays();
+  if(typeof renderMeteogramPreview==="function") renderMeteogramPreview();
   var items=daily.querySelectorAll(".day-item");
   if(typeof NbmRange!=="undefined") NbmRange.forecast(days);
   renderForecastRecords(true);
@@ -97,8 +108,6 @@ loadForecast._paint=function(){
 function paintDays(){ return days.map(function(d){
   var fact=factsFor(d), hi=fact.hi, lo=fact.lo;
   var a=(lo!=null?lo:hi), b=(hi!=null?hi:lo);
-  var left=((Math.min(a,b)-wMin)/range)*100, width=Math.max(4,(Math.abs(b-a)/range)*100);
-  var grad=tGrad(a,b);
   var pop=fact.pop, popText=summaryPopText(pop), main=fact.main, wind=fact.wind;
   var mMonth=fact.month, mDay=fact.dayOfMonth, _dk=fact.key, hrec=fact.hrec, rh=fact.rh;
   var hotImpact=forecastImpact(fact.feelsHigh,hi!=null?hi:(main?main.temperature:null));
@@ -135,7 +144,7 @@ function paintDays(){ return days.map(function(d){
       +'<div class="dp">'+(popText?ic("drop")
         +'<span class="sr">Precipitation '+(popText.charAt(0)==="~"?"about ":"")+popText.replace("~","")+'</span>'
         +'<span aria-hidden="true">'+popText+'</span>':"&nbsp;")+'</div>'
-      +'<div class="tbar"><div class="tfill" style="left:'+left.toFixed(1)+'%;width:'+width.toFixed(1)+'%;background:'+grad+'"></div></div>'
+      +dailyTempBar(a,b)
       // The visible H/L survives colour-vision differences and makes the conventional
       // high-first order explicit. The clipped words keep the same clarity for a reader.
       +'<div class="dt'+(((hi==null&&lo!=null)||(hi!=null&&lo==null&&!noNight))?' only-one':'')+'">'

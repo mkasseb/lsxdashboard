@@ -721,7 +721,7 @@
   .sr{position:absolute;width:1px;height:1px;margin:0;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
   .daily{display:flex;flex-direction:column;gap:8px}
   .day-item{background:var(--inset);border:1px solid var(--border);border-radius:var(--r-md);overflow:hidden}
-  .day{display:grid;grid-template-columns:minmax(52px,72px) 26px 52px minmax(26px,1fr) 66px 12px;align-items:center;gap:6px;
+  :is(.day,.extended-nbm-day){display:grid;grid-template-columns:minmax(52px,72px) 26px 52px minmax(26px,1fr) 66px 12px;align-items:center;gap:6px;
     width:100%;text-align:left;background:transparent;border:0;color:var(--text);
     padding:9px 12px;min-height:56px;cursor:pointer;font-family:inherit}
   .day:hover{background:var(--chip)}
@@ -744,18 +744,18 @@
   .day .dp{font-size:var(--fs-xs);color:var(--accent);text-align:center;font-variant-numeric:tabular-nums;min-width:0}
   .tbar{position:relative;height:7px;border-radius:4px;background:var(--chip);min-width:0}
   .tbar .tfill{position:absolute;top:0;bottom:0;border-radius:4px;min-width:8px}
-  .day .dt{display:grid;grid-template-columns:1fr 1fr;gap:3px;align-items:center;
+  :is(.day,.extended-nbm-day) .dt{display:grid;grid-template-columns:1fr 1fr;gap:3px;align-items:center;
     font-weight:700;font-variant-numeric:tabular-nums;font-size:var(--fs-sm);white-space:nowrap;text-align:right}
-  .day .dt.only-one{grid-template-columns:1fr;justify-items:end}
-  .day .dt span{display:inline-flex;align-items:baseline;justify-content:flex-end;gap:2px}
-  .day .dt .lo{font-weight:600}
-  .day .dt .tl{font-size:var(--fs-2xs);font-weight:800;color:var(--muted)}
+  :is(.day,.extended-nbm-day) .dt.only-one{grid-template-columns:1fr;justify-items:end}
+  :is(.day,.extended-nbm-day) .dt span{display:inline-flex;align-items:baseline;justify-content:flex-end;gap:2px}
+  :is(.day,.extended-nbm-day) .dt .lo{font-weight:600}
+  :is(.day,.extended-nbm-day) .dt .tl{font-size:var(--fs-2xs);font-weight:800;color:var(--muted)}
   /* The missing-low dash on a day-only row — only reachable when the feed itself runs short of
      seven whole days (see the pairing loop). Sits in the .lo slot with the .lo spacing so the
      high doesn't shift left and read as the row's only number being a low. Muted + help cursor
      per the ccGap convention: the gap is NWS's, and the title (plus the .sr twin, for readers
      who can't hover) says so. */
-  .day .dt .dt-na{font-weight:600;margin-right:5px;color:var(--muted);cursor:help}
+  :is(.day,.extended-nbm-day) .dt .dt-na{font-weight:600;margin-right:5px;color:var(--muted);cursor:help}
   .day .chev{font-size:var(--fs-sm);color:var(--muted);text-align:center;transition:transform .2s}
   .day-item.open .chev{transform:rotate(180deg)}
   .day-detail{display:none;padding:0 12px 12px;border-top:1px solid var(--border)}
@@ -1552,7 +1552,7 @@
     .clock .time{font-size:var(--fs-lg)}
     /* A droplet plus the longest compact label ("~90%" / "100%") needs about 50px at the 12px
        type floor. The old 34px track let it paint across the temperature rail on every wet row. */
-    .day{grid-template-columns:68px 24px 52px minmax(38px,1fr) 64px 12px;gap:5px;padding:9px 10px}
+    :is(.day,.extended-nbm-day){grid-template-columns:68px 24px 52px minmax(38px,1fr) 64px 12px;gap:5px;padding:9px 10px}
     /* Risk matrix: stack day label above its 3 pills so nothing collides */
     .spc-row{grid-template-columns:1fr 1fr 1fr;gap:5px 5px;padding:9px 0}
     .spc-row .spc-day{grid-column:1 / -1;font-size:12px;margin-bottom:1px}
@@ -1589,11 +1589,11 @@
      rail share the remaining room and trim the chrome. The tighter icon gap keeps "~90%" inside
      its own 48px track instead of borrowing from the rail's gap. */
   @media(max-width:380px){
-    .day{grid-template-columns:minmax(52px,1.15fr) 22px 48px minmax(26px,1fr) 58px 10px;
+    :is(.day,.extended-nbm-day){grid-template-columns:minmax(52px,1.15fr) 22px 48px minmax(26px,1fr) 58px 10px;
       gap:4px;padding:9px 8px}
     :root[data-theme="light"] .day .di{width:26px;height:26px}
     .day .dp{gap:2px}
-    .day .dt{gap:2px;font-size:var(--fs-xs)}
+    :is(.day,.extended-nbm-day) .dt{gap:2px;font-size:var(--fs-xs)}
   }
   footer a{color:inherit;text-decoration:underline;text-underline-offset:2px}
 
@@ -1693,8 +1693,8 @@ body:not(.radar-full) #radarCard .imgwrap{aspect-ratio:1/1;max-height:600px}
 #radarCard .frame{min-height:0}
 #radarCard .map-unavailable #radar{background:var(--panel-2)}
 .daily{gap:0}.day-item{border:0;border-bottom:1px solid var(--border);border-radius:0;background:none}
-.day-item:last-child{border-bottom:0}.day{padding:10px 0;min-height:58px;grid-template-columns:minmax(90px,1.3fr) 32px 52px minmax(38px,1fr) 78px 12px;gap:10px}
-.day .dn{font-size:14px}.day .dcond{font-size:12px}.day .dt{font-size:14px}.day-detail{padding:0 0 12px}
+.day-item:last-child{border-bottom:0}:is(.day,.extended-nbm-day){padding:10px 0;min-height:58px;grid-template-columns:minmax(90px,1.3fr) 32px 52px minmax(38px,1fr) 78px 12px;gap:10px}
+.day .dn{font-size:14px}.day .dcond{font-size:12px}:is(.day,.extended-nbm-day) .dt{font-size:14px}.day-detail{padding:0 0 12px}
 .railhead{margin:8px 0 0}.rail-t{font-size:22px}
 .masonry .card h2{font-size:18px}.masonry .card{padding:18px}
 .r-now-label{font-size:12px;font-weight:500;color:var(--muted);margin-right:5px}
@@ -1718,16 +1718,16 @@ body:not(.radar-full) #radarCard .imgwrap{aspect-ratio:1/1;max-height:600px}
   .card{padding:16px}.redesign-grid,.planning-grid,.top-band,.nws-band{gap:12px}
   .now-stack>.card{padding:16px}.cc-temp{font-size:64px}.cc-grid{gap:4px 10px}
   .cc-item .v{font-size:15px}.card h2,#radarCard .rs-head h2{font-size:20px}
-  .bl-headline{font-size:24px}.day{grid-template-columns:minmax(65px,1fr) 24px 48px minmax(22px,.7fr) 70px 10px;gap:6px;padding:10px 0}
-  .day .dn,.day .dt{font-size:13px}.day .di .wxi{width:26px;height:26px}
+  .bl-headline{font-size:24px}:is(.day,.extended-nbm-day){grid-template-columns:minmax(65px,1fr) 24px 48px minmax(22px,.7fr) 70px 10px;gap:6px;padding:10px 0}
+  .day .dn,:is(.day,.extended-nbm-day) .dt{font-size:13px}.day .di .wxi{width:26px;height:26px}
   .hourly-options button{padding:8px 10px}.rs-right{flex-wrap:wrap}
   body:not(.radar-full) #radarCard .imgwrap{aspect-ratio:1.2}
 }
 @media(max-width:360px){
   .top .locNow{flex-basis:150px}.header-right{flex-basis:100%;justify-content:flex-end}
   .cc-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .day{grid-template-columns:minmax(50px,1fr) 22px 44px minmax(14px,.5fr) 62px 10px;gap:4px}
-  .day .dt{font-size:12px}.hourly-options{margin-left:0}
+  :is(.day,.extended-nbm-day){grid-template-columns:minmax(50px,1fr) 22px 44px minmax(14px,.5fr) 62px 10px;gap:4px}
+  :is(.day,.extended-nbm-day) .dt{font-size:12px}.hourly-options{margin-left:0}
 }
 /* Keep complete observations and source ages compact without hiding any values. */
 body{transition:none}
@@ -1767,7 +1767,7 @@ body{transition:none}
 
 /* Hourly precedes seven-day; on desktop they share one row. */
 .hourly-title-desktop,.forecast-primary-source{display:none}
-#forecastCard .day{min-height:44px;padding-block:6px}
+#forecastCard :is(.day,.extended-nbm-day){min-height:44px;padding-block:6px}
 /* Records need an unambiguous visible calendar date. If name + date do not fit on one
    line, keep the date on its own line while the holiday/day name can still truncate. */
 .daily.no-dnd .dn{white-space:normal}
@@ -1777,7 +1777,7 @@ body{transition:none}
   .hourly-title-mobile{display:none}.hourly-title-desktop{display:inline}
   .forecast-primary-source{display:inline;font-size:12px;font-weight:400;color:var(--muted)}
   #forecastCard h2{margin-bottom:8px}
-  #forecastCard .day{padding-block:7px;grid-template-columns:minmax(90px,1.2fr) 28px 52px minmax(40px,1fr) 78px 12px;gap:8px}
+  #forecastCard :is(.day,.extended-nbm-day){padding-block:7px;grid-template-columns:minmax(90px,1.2fr) 28px 52px minmax(40px,1fr) 78px 12px;gap:8px}
   #forecastCard .nbm-inline,#forecastCard .nbm-unavailable{padding:0 0 5px}
   /* Radar shares the first screen with Now, so its viewport is a fixed height: a forecast or
      feed changing size elsewhere can never resize or blank a working map. */
@@ -1796,7 +1796,7 @@ body{transition:none}
   body:not(.radar-full) .top-band #radarCard #radar:has([data-retry-maps]){position:relative;inset:auto;height:auto}
 }
 @media(min-width:1001px) and (max-width:1240px){
-  #forecastCard .day{grid-template-columns:minmax(86px,1.2fr) 28px 48px minmax(32px,1fr) 74px 12px;gap:7px}
+  #forecastCard :is(.day,.extended-nbm-day){grid-template-columns:minmax(86px,1.2fr) 28px 48px minmax(32px,1fr) 74px 12px;gap:7px}
 }
 /* Keep gauge identity, Now and forecast prose readable even in a narrow desktop context card.
    DOM/source values and the separate pin button remain unchanged. */
@@ -1848,31 +1848,26 @@ a.cpc-item:hover{border-color:var(--accent)}
 .mg-link{font-size:var(--fs-sm);gap:6px}
 .jump a.jump-out{color:var(--accent);gap:6px;font-weight:600}
 .jump a.jump-out:hover,.jump a.jump-out:focus-visible{color:var(--accent)}
-/* Meteogram preview card. Bar colours follow /meteograms (warm highs, blue lows) so the thumbnail
-   looks like the page it opens. The chart is decoration inside one link; #mgpSummary carries the
-   numbers for screen readers. Under 1001px the planning grid is one column and the card simply
-   follows the 7-day; above it, Hourly spans both rows and the card fills the space under 7-day. */
-:root{--mgp-hi:#e9cf6a;--mgp-lo:#4a6fc7}
-:root[data-theme="light"]{--mgp-hi:#f0d36a;--mgp-lo:#3d63c4}
-@media(min-width:1001px){.planning-grid>#h24Card{grid-row:span 2}.planning-grid>#meteogramCard{grid-column:2}}
-.mgp-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:8px}
-.mgp-head h2{margin:0}
-.mgp-scope{font-family:var(--fm);font-size:var(--fs-xs);color:var(--muted)}
-.mgp-link{display:block;color:inherit;text-decoration:none;border-radius:var(--r-md)}
-.mgp-link:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
-.mgp-chart{min-height:128px;display:flex;align-items:center}
-.mgp-chart svg{display:block}
-.mgp-hi{fill:var(--mgp-hi);stroke:color-mix(in srgb,var(--mgp-hi) 60%,#000);stroke-width:.75}
-.mgp-lo{fill:var(--mgp-lo)}
-.mgp-v,.mgp-vl,.mgp-vo,.mgp-d{font-family:var(--fm);text-anchor:middle}
-.mgp-v{fill:var(--text);font-weight:600}
-.mgp-vl{fill:#fff;font-weight:600}
-.mgp-vo{fill:#1b1d21;font-weight:600}
-.mgp-d{fill:var(--muted)}.mgp-today{fill:var(--text);font-weight:700}
-.mgp-cta{display:inline-flex;align-items:center;gap:6px;min-height:44px;color:var(--accent);font-size:var(--fs-sm);
-  text-decoration:underline;text-underline-offset:3px}
-.mgp-link:hover .mgp-hi,.mgp-link:focus-visible .mgp-hi{filter:brightness(1.08)}
-.lsx-active:not(.show-forecast) #meteogramCard{display:none}
+/* One day list, with a distinct source break before the model-only extension. */
+.extended-nbm{margin-top:18px;padding-top:14px;border-top:1px solid var(--border)}
+.extended-nbm-head{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;list-style:none}
+.extended-nbm-head::-webkit-details-marker{display:none}
+.extended-nbm-head:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
+.extended-nbm-title{font:600 var(--fs-xl)/1.1 var(--fd);letter-spacing:.015em}
+.extended-nbm-source{margin-left:auto;font-family:var(--fm);font-size:var(--fs-xs);color:var(--muted)}
+.extended-nbm-chevron{color:var(--muted)}
+.extended-nbm[open] .extended-nbm-chevron{transform:rotate(90deg)}
+.extended-nbm-note{margin:5px 0 8px;color:var(--muted);font-size:var(--fs-sm)}
+.extended-nbm-days{padding:0;margin:0;list-style:none}
+.extended-nbm-days .extended-nbm-day{cursor:default;border-bottom:1px solid var(--border)}
+.extended-nbm-daylabel{grid-column:1;min-width:0}
+.extended-nbm-day time{display:block;font:600 var(--fs-lead)/1.1 var(--fd);letter-spacing:.015em}
+.extended-nbm-condition{display:block;color:var(--muted);font-size:var(--fs-sm);line-height:1.15;margin-top:3px}
+.extended-nbm-icon{display:flex;grid-column:2;justify-content:center}
+.extended-nbm-day .tbar{grid-column:4}
+.extended-nbm-day .dt{grid-column:5}
+#forecastCard .tbar .tfill{min-width:0}
+.mgp-cta{font-size:var(--fs-sm)}
 /* Phones keep every section link on one bar with nothing scrolled out of sight (the 390px contract
    in weather-stress-tests). The word would push the bar past that, so it goes icon-only there and
    keeps its name for screen readers; the Hourly and 7-Day cards still spell the link out. */
@@ -2015,12 +2010,12 @@ header .locsearch #locSearch{background:var(--panel)}
 
 /* --- Numerals, clocks and source lines are set in mono --- */
 .feed-status,.imgcap,.radar-time,.radar-ctl .rc-t,.nws-message-meta,.hourly-forecast-source,
-.day .dt,.day .dnd,.rlink .rval,.h24-pill b,.resource-note,.brief-author,.stn{
+:is(.day,.extended-nbm-day) .dt,.day .dnd,.rlink .rval,.h24-pill b,.resource-note,.brief-author,.stn{
   font-family:var(--fm);font-variant-numeric:normal}
 .feed-status,.imgcap,.nws-message-meta,.hourly-forecast-source,.resource-note,.brief-author{letter-spacing:-.01em}
 .day .dn{font-family:var(--fd);font-size:20px;font-weight:600;letter-spacing:.015em;line-height:1.1}
 .day .dnd,.daily.no-dnd .dnd{font-family:var(--fm);font-weight:400;letter-spacing:0;text-transform:none}
-.day .dt{font-weight:500;letter-spacing:-.02em}
+:is(.day,.extended-nbm-day) .dt{font-weight:500;letter-spacing:-.02em}
 .rlink .rval{font-weight:500}
 @media(max-width:680px){.day .dn{font-size:17px}}
 
