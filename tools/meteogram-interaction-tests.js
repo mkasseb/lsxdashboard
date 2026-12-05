@@ -85,7 +85,16 @@ async function run() {
    await p.locator('#mgVariable').selectOption('precipitation');await p.waitForFunction(()=>document.querySelector('#mgCompareTitle').textContent.includes('precipitation')&&!document.querySelector('#mgCompareGrid').hidden);
    await p.locator('#presets [data-id="KSTL"]').click(); await p.waitForFunction(()=>document.querySelector('#mgLocation').textContent.includes('Lambert')&&!document.querySelector('#mgCompareGrid').hidden);
    assert(requests.some(r=>r.searchParams.get('latitude')==='38.7487'&&r.searchParams.get('timeformat')==='unixtime'));
-   const over=await p.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth,items:[...document.querySelectorAll('body *')].map(e=>[e.id||e.className?.baseVal||e.className,e.getBoundingClientRect().right]).filter(([n,r])=>r>innerWidth+1).slice(-25)}));assert(over.scroll<=over.width+1,JSON.stringify(over));assert.deepEqual(errors,[]);
+   const over=await p.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth,items:[...document.querySelectorAll('body *')].map(e=>[e.id||e.className?.baseVal||e.className,e.getBoundingClientRect().right]).filter(([n,r])=>r>innerWidth+1).slice(-25)}));assert(over.scroll<=over.width+1,JSON.stringify(over));
+   if(width<=390){
+    const edges=await p.locator('.mg-selectors select').evaluateAll(es=>es.map(e=>[e.getBoundingClientRect().left,e.getBoundingClientRect().right]));
+    assert(edges.every(([l,r])=>l>=0&&r<=width),'Comparison controls fit without clipping');
+    const rail=p.locator('#mgDays'), last=rail.locator('button').last();
+    await last.scrollIntoViewIfNeeded();
+    assert(await last.evaluate(e=>{const box=e.getBoundingClientRect();return box.left>=0&&box.right<=innerWidth;}),'The last date is accessible by scrolling its own rail');
+    assert.equal(await p.evaluate(()=>window.scrollX),0,'Only the date rail scrolls horizontally');
+   }
+assert.deepEqual(errors,[]);
    if(process.env.METEOGRAM_SCREENSHOTS){await p.screenshot({path:process.env.METEOGRAM_SCREENSHOTS+'/mg-compare-'+width+'.png',fullPage:true});await p.locator('#mgExploreTab').click();await p.screenshot({path:process.env.METEOGRAM_SCREENSHOTS+'/mg-explore-'+width+'.png',fullPage:true});}
    console.log('PASS '+engine+' '+width+'px timeline, pin, keyboard, range, details, shared comparison, and location');
    }finally{await context.close();}
