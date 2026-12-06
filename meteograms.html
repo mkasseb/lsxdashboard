@@ -120,7 +120,7 @@ header{max-width:1220px}main,footer{max-width:1220px}
 .mg-range button[aria-pressed="true"],.mg-day[aria-pressed="true"]{background:var(--mg-select);border-color:var(--mg-accent)}
 .mg-days{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(74px,1fr);gap:5px;min-width:0;overflow-x:auto;padding:3px 3px 6px;margin:0 0 9px;scrollbar-width:thin}
 .mg-day{min-width:0;border-radius:6px;text-align:left;display:grid;gap:2px;background:var(--panel);padding:6px 8px;line-height:1.2}
-.mg-day strong{white-space:nowrap}.mg-day span{white-space:nowrap;font-size:11px}.mg-day em{font:11px var(--fm);font-style:normal;color:var(--muted)}
+.mg-day strong{white-space:nowrap}.mg-day.mg-compare-day{text-align:center;align-content:center}.mg-day span{white-space:nowrap;font-size:11px}.mg-day em{font:11px var(--fm);font-style:normal;color:var(--muted)}
 .mg-day .mg-hi{color:var(--mg-air)}.mg-day .mg-lo{color:var(--mg-other)}
 .mg-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(235px,280px);gap:12px;align-items:start}
 .mg-charts,.mg-charts>*{min-width:0}.mg-side{grid-column:2;grid-row:1;position:sticky;top:12px}.mg-charts{grid-column:1;grid-row:1}
@@ -766,20 +766,27 @@ function renderTimeline(){
   const start=h?.time[0], end=h?.time.at(-1);
   $('#mgWindow').textContent=start?fmtHour(start)+' → '+fmtHour(end)+' · '+(h.epoch?zoneAt(h.epoch[0],tz):(DATA?.tzAbbr||tz)):'';
   document.querySelectorAll('[data-mg-range]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mgRange===view.range)));
-  const strip=$('#mgDays'); if(!DATA){strip.replaceChildren();return;}
-  const source=view.mode==='compare'?comp.data?.h:DATA.h;
-  const focused=strip.contains(document.activeElement)?document.activeElement.dataset.date:null;
+  const strip=$('#mgDays'), compare=view.mode==='compare';
+  const source=compare?comp.data?.h:DATA?.h;
   const dates=new Set((source?.time||[]).map(t=>t.slice(0,10)));
-  const d=DATA.d, active=h?.time[view.pin]?.slice(0,10);
-  const scroll=strip.scrollLeft;
-  strip.replaceChildren(...d.time.map((t,i)=>{
-    const dt=parseDay(t),pop=d.precipitation_probability_max?.[i],p=d.precipitation_sum?.[i],snow=d.snowfall_sum?.[i];
-    const b=document.createElement('button');b.type='button';b.className='mg-day';b.dataset.date=t;b.disabled=!dates.has(t);
-    const hi=asValue(d.temperature_2m_max[i],v=>r1(v)+'°'), lo=asValue(d.temperature_2m_min[i],v=>r1(v)+'°');
-    const label=DOW[dt.getDay()]+' '+dt.getDate();
-    b.setAttribute('aria-pressed',String(t===active));b.setAttribute('aria-label',label+', '+MODELS[DATA.sel.model].short+' high '+hi+', low '+lo+', jump to hourly guidance');
-    b.innerHTML='<strong>'+label+'</strong><span><b class="mg-hi">'+hi+'</b> <b class="mg-lo">'+lo+'</b></span>'+
-      '<em>'+(snow>=0.1?'Snow':validNumber(pop)?r1(pop)+'% precip':p>=0.01?qpf(p)+' precip':'')+'</em>';
+  const d=DATA?.d, days=compare?[...dates]:(d?.time||[]);
+  const focused=strip.contains(document.activeElement)?document.activeElement.dataset.date:null;
+  const active=h?.time[view.pin]?.slice(0,10), scroll=strip.scrollLeft;
+  strip.setAttribute('aria-label',compare?'Jump to a shared model date':'Jump to a forecast day');
+  strip.replaceChildren(...days.map((t,i)=>{
+    const dt=parseDay(t), label=DOW[dt.getDay()]+' '+dt.getDate();
+    const b=document.createElement('button');b.type='button';b.className=compare?'mg-day mg-compare-day':'mg-day';
+    b.dataset.date=t;b.disabled=!dates.has(t);b.setAttribute('aria-pressed',String(t===active));
+    if(compare){
+      b.setAttribute('aria-label','Compare '+label+' '+MON[dt.getMonth()]);
+      const title=document.createElement('strong');title.textContent=label;b.append(title);
+    }else{
+      const pop=d.precipitation_probability_max?.[i],p=d.precipitation_sum?.[i],snow=d.snowfall_sum?.[i];
+      const hi=asValue(d.temperature_2m_max[i],v=>r1(v)+'°'), lo=asValue(d.temperature_2m_min[i],v=>r1(v)+'°');
+      b.setAttribute('aria-label',label+', '+MODELS[DATA.sel.model].short+' high '+hi+', low '+lo+', jump to hourly guidance');
+      b.innerHTML='<strong>'+label+'</strong><span><b class="mg-hi">'+hi+'</b> <b class="mg-lo">'+lo+'</b></span>'+
+        '<em>'+(snow>=0.1?'Snow':validNumber(pop)?r1(pop)+'% precip':p>=0.01?qpf(p)+' precip':'')+'</em>';
+    }
     b.onclick=()=>{view.day=t;view.range='48';view.pin=0;paintActive()};
     return b;
   }));
@@ -836,6 +843,7 @@ function paintActive(){
   panels=[];
   if(view.mode==='compare'){
     const d=comp.data, grid=$('#mgCompareGrid');
+    if(d&&view.day&&!d.h.time.some(t=>t.startsWith(view.day+'T'))){view.day=null;view.pin=0;}
     HOURS=d?cutHours(d.h,d.tz):null;
     const f=COMPARE_FIELDS[$('#mgVariable').value];
     const vals=HOURS?nn([...HOURS.a,...HOURS.b]):[];

@@ -8,7 +8,7 @@ const origin='https://lsx-meteogram-fixture.invalid';
 const loc='2026-12-05T00:00:00Z';
 function fixture(url, cfg) {
  const key=url.searchParams.get('hourly'),model=url.searchParams.get('models'),compare=url.searchParams.get('timeformat')==='unixtime';
- const isOther=model==='ecmwf_ifs025', n=cfg.one?1:compare&&isOther?130:240;
+ const isOther=model==='ecmwf_ifs025', n=cfg.one?1:compare?(model==='icon_seamless'?5*24:(cfg.compareHours||[240,130])[Number(isOther)]):(cfg.exploreDays||10)*24;
  const epochs=Array.from({length:n},(_,i)=>start+i*hour).filter((_,i)=>!compare||!isOther||i!==14);
  const time=compare?epochs:epochs.map(t=>new Date(t*1000-6*3600000).toISOString().slice(0,16));
  const hourly={time};
@@ -22,7 +22,7 @@ function fixture(url, cfg) {
    if(field==='pressure_msl')return 1014;
    return 12;
  });
- const dtime=Array.from({length:cfg.one?1:10},(_,i)=>new Date(Date.parse(loc)+i*86400000).toISOString().slice(0,10));
+ const dtime=Array.from({length:cfg.one?1:cfg.exploreDays||10},(_,i)=>new Date(Date.parse(loc)+i*86400000).toISOString().slice(0,10));
  const daily={time:dtime};
  for(const field of (url.searchParams.get('daily')||'').split(',').filter(Boolean))daily[field]=dtime.map((_,i)=>field.endsWith('_max')?55:field.endsWith('_min')?35:i?.02:0);
  return {timezone:'America/Chicago',timezone_abbreviation:'CST',latitude:38.67,longitude:-90.65,elevation:175,hourly,daily};
@@ -43,13 +43,14 @@ async function open(browser,width,cfg={}){
      requests.push(u);
      const comparison=u.searchParams.has('timeformat');
      if(comparison&&cfg.delay&&u.searchParams.get('hourly')==='temperature_2m')await new Promise(res=>setTimeout(res,400));
-     if(comparison&&cfg.fail)return r.fulfill({status:503,json:{error:true}});
+     if((comparison&&cfg.fail)||(!comparison&&cfg.exploreDown))return r.fulfill({status:503,json:{error:true}});
      return r.fulfill({json:fixture(u,cfg)}).catch(()=>{});
    }
    return r.fulfill({status:503,json:{error:true}});
  });
  await page.goto(origin+'/meteograms');
- await page.locator('#temp svg').waitFor();
+ if(cfg.exploreDown)await page.waitForFunction(()=>document.querySelector('#mgPinTime').textContent==='Guidance unavailable');
+ else await page.locator('#temp svg').waitFor();
  return {context,page,errors,requests};
 }
 async function run() {
@@ -98,6 +99,39 @@ assert.deepEqual(errors,[]);
    if(process.env.METEOGRAM_SCREENSHOTS){await p.screenshot({path:process.env.METEOGRAM_SCREENSHOTS+'/mg-compare-'+width+'.png',fullPage:true});await p.locator('#mgExploreTab').click();await p.screenshot({path:process.env.METEOGRAM_SCREENSHOTS+'/mg-explore-'+width+'.png',fullPage:true});}
    console.log('PASS '+engine+' '+width+'px timeline, pin, keyboard, range, details, shared comparison, and location');
    }finally{await context.close();}
+ }
+ for(const cfg of [
+  {exploreDays:7,compareHours:[16*24,15*24],sharedDays:15},
+  {exploreDays:16,compareHours:[7*24,9*24],sharedDays:7},
+  {exploreDown:true,compareHours:[4*24,6*24],sharedDays:4},
+ ]){
+  const {context,page:p,errors}=await open(browser,390,cfg);
+  try{
+   const rail=p.locator('#mgDays'), cards=rail.locator('button');
+   assert.equal(await cards.count(),cfg.exploreDown?0:cfg.exploreDays);
+   await p.locator('#mgCompareTab').click();
+   await p.locator('#mgCompareChart svg').waitFor();
+   assert.equal(await cards.count(),cfg.sharedDays,'Date rail shows all and only shared comparison dates');
+   assert.equal(await cards.locator('.mg-hi,.mg-lo').count(),0,'No Explore temperatures in Compare');
+   assert.equal(await rail.locator('button:disabled').count(),0);
+   await cards.last().click();
+   const date=5+cfg.sharedDays-1;
+   assert.match(await p.locator('#mgCompareTime').innerText(),new RegExp(date+' Dec · 12 AM'));
+   assert.equal(await cards.last().getAttribute('aria-pressed'),'true');
+   if(cfg.exploreDays===7){
+    await p.locator('#mgSecondary').selectOption('icon_seamless');
+    await p.waitForFunction(()=>document.querySelector('#mgCompareStatus').textContent.includes('ICON'));
+    // Model changes can move the end of the comparison range. Do not fall back to the
+    // old selected date if the new pair does not have that day.
+    assert.equal(await cards.count(),5);
+    assert.equal(await rail.locator('button[aria-pressed="true"]').getAttribute('data-date'),'2026-12-05');
+   }
+   await p.locator('#mgExploreTab').click();
+   assert.equal(await cards.count(),cfg.exploreDown?0:cfg.exploreDays);
+   assert.equal(await cards.locator('.mg-hi').count(),cfg.exploreDown?0:cfg.exploreDays);
+   assert.deepEqual(errors,[]);
+   console.log('PASS '+engine+' comparison dates with Explore '+(cfg.exploreDown?'unavailable':cfg.exploreDays+' days')+' and '+cfg.sharedDays+' shared days');
+  }finally{await context.close();}
  }
  for(const cfg of [{one:true},{fail:true},{delay:true}]){
    const {context,page:p,errors}=await open(browser,390,cfg);
