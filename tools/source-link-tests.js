@@ -151,6 +151,11 @@ async function main(){
   try{
    await cached.page.waitForFunction(()=>snapRestored);
    await resources(cached.page);
+   // Only CPC is held on its saved response. The other outlook requests can finish
+   // during the link audit and fold a calm card after contracts() opened the others.
+   // Wait for their own refresh, keeping the saved CPC links under test.
+   await cached.page.waitForFunction(()=>['hazards','drought'].every(key=>
+    ['ready','partial'].includes(feedChecks[key].status)&&!feedChecks[key].saved));
    await contracts(cached.page);
    assert.equal(await cached.page.evaluate(()=>feedChecks.cpc.saved),true);
    await cached.releaseCpc();
