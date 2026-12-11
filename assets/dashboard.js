@@ -63,7 +63,14 @@ function freshnessCheck(){
   var footDot=document.getElementById("sourcesDot"); if(footDot) footDot.setAttribute("data-state",state);
   var alert=feedChecks.alerts, alertState=feedState(alert,now,FEEDS.alerts.age);
   var notice=summary+". Alerts: "+({ready:"checked",partial:"some data unavailable",stale:"check overdue",saved:"saved and unverified",loading:"checking",unavailable:"unavailable"}[alertState]||"unavailable")+(alert.successAt?", last successful check "+weatherTime(alert.successAt,{weekday:"short",hour:"numeric",minute:"2-digit"})+" CT":"")+".";
-  if(btn){ btn.title=notice; btn.setAttribute("aria-label","Refresh weather data. "+notice); }
+  // A partial refresh can have many clocks. Name the specific check that succeeded.
+  var check=document.getElementById("nowCheck"), reading=feedChecks.current;
+  if(check){
+    var ok=feedState(reading,now,FEEDS.current.age)==="ready";
+    var checked=ok?"Station checked "+weatherTime(reading.successAt,{hour:"numeric",minute:"2-digit"})+" CT":"";
+    if(check.textContent!==checked) check.textContent=checked;
+  }
+  if(btn) btn.title=notice;   // Visible action and check time name the button. The title describes feed health.
   var footer=document.getElementById("lastUpdate");
   if(footer) footer.textContent=summary+(lastAttempt?" · last full refresh attempted "+weatherTime(lastAttempt,{weekday:"short",hour:"numeric",minute:"2-digit"})+" CT":"")+". All weather times are Central Time (CT).";
   if(typeof resolveSnapBar==="function") resolveSnapBar();
@@ -72,7 +79,8 @@ function freshnessCheck(){
   if(typeof syncActiveMode==="function"&&!freshnessCheck._inActive){ freshnessCheck._inActive=true; try{ syncActiveMode(); }finally{ freshnessCheck._inActive=false; } }
   if(typeof syncRadarCalm==="function") syncRadarCalm();   // after the storm layout, which wins
   if(typeof syncStoryClock==="function") syncStoryClock();   // Weather Story graphics start and end on time
-  if(renderTheCall._comfortAllowed!=null&&renderTheCall._comfortAllowed!==briefingComfortAllowed()) renderTheCall();
+  if(renderTheCall._comfortAllowed!=null&&(renderTheCall._comfortAllowed!==briefingComfortAllowed()
+    ||renderGlance._stamp!==glanceStamp(now))) renderTheCall(true);
   renderNwsMessages();
 }
 
@@ -1761,11 +1769,26 @@ function paintNowTakeaway(){
     paintNowTakeaway._slot=el; paintNowTakeaway._html=html;
   }
 }
+// Revisit time-sensitive copy even when no new forecast arrives (sleep, outage, hour rollover).
+function glanceStamp(now){
+  return [Math.floor(now/3600000),locSeq,activeState.active].concat(["hourly","daily","alerts"].map(function(k){
+    return feedState(feedChecks[k],now,FEEDS[k].age);
+  })).join("|");
+}
+function paintDayAhead(H,now){
+  var line=document.getElementById("dayAhead"), label=document.getElementById("dayAheadText");
+  var ready=["hourly","alerts"].every(function(k){return feedState(feedChecks[k],now,FEEDS[k].age)==="ready";});
+  var text=ready&&!callLocalAlert&&!activeState.active?dayAheadText(H,now):"";
+  if(label.textContent!==text) label.textContent=text;
+  line.hidden=!text;
+}
 function renderGlance(H,hourlyReady,candidates,opts){
   var box=document.getElementById("glance"), card=document.getElementById("glanceCard");
   if(!box||!card) return;
   var now=Date.now(), statusEl=document.getElementById("glanceStatus"), notes=[];
   var hourlyState=feedState(feedChecks.hourly,now,FEEDS.hourly.age);
+  renderGlance._stamp=glanceStamp(now);
+  paintDayAhead(H,now);
   if(feedState(feedChecks.alerts,now,FEEDS.alerts.age)!=="ready")
     notes.push("Alert status is unverified. Check official NWS warnings.");
   var html, leadHtml="";
@@ -2003,26 +2026,34 @@ function initTheme(){
 }
 
 /* ============ INIT ============ */
-var JUMP_CUE_SLACK=8;
-function initJumpCue(){
-  var nav=document.getElementById("jumpNav");
-  function sync(){
-    // An edge button covers 44px of the last link. When only a sliver overflows (font metrics
-    // differ by a few pixels between engines) it would sit over a link that scrolling cannot
-    // uncover, so it appears only once more than a link's padding is actually hidden.
-    var remaining=nav.scrollWidth-nav.clientWidth, slack=JUMP_CUE_SLACK;
-    nav.classList.toggle("more-left",remaining>slack&&nav.scrollLeft>1);
-    nav.classList.toggle("more-right",remaining>slack&&nav.scrollLeft<remaining-1);
+function initSectionMenu(){
+  var nav=document.getElementById("jumpNav"), more=document.getElementById("jumpMore");
+  var extra=document.getElementById("jumpExtra"), compact=matchMedia("(max-width:1150px)");
+  function setOpen(open,focus){
+    more.setAttribute("aria-expanded",String(open));
+    if(focus) more.focus({preventScroll:true});
   }
-  var reduce=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)");
-  function move(toEnd){ nav.scrollTo({left:toEnd?nav.scrollWidth:0,behavior:reduce&&reduce.matches?"auto":"smooth"}); }
-  document.querySelector(".jump-prev").addEventListener("click",function(){ move(false); });
-  document.querySelector(".jump-next").addEventListener("click",function(){ move(true); });
-  nav.addEventListener("scroll",sync,{passive:true});
-  window.addEventListener("resize",sync);
-  sync();
+  more.addEventListener("click",function(){setOpen(more.getAttribute("aria-expanded")!=="true");});
+  nav.addEventListener("keydown",function(e){
+    if(e.key==="Escape"&&more.getAttribute("aria-expanded")==="true"){
+      e.preventDefault(); setOpen(false,true);
+    }
+  });
+  document.addEventListener("click",function(e){
+    if(!compact.matches||more.contains(e.target)) return;
+    if(!nav.contains(e.target)||e.target.closest("a")) setOpen(false,extra.contains(document.activeElement));
+  });
+  document.addEventListener("focusin",function(e){if(!nav.contains(e.target)) setOpen(false);});
+  function resize(){
+    var focused=document.activeElement;
+    setOpen(compact.matches&&extra.contains(focused));
+    if(!compact.matches&&focused===more) extra.querySelector("a").focus({preventScroll:true});
+  }
+  if(compact.addEventListener) compact.addEventListener("change",resize); else compact.addListener(resize);
+  nav.classList.add("menu-ready");
+  resize();
 }
-initJumpCue();
+initSectionMenu();
 initTheme();
 initLocationUI();
 initLocation();

@@ -241,7 +241,11 @@ The full design rationale — what each decision replaced, and why — lives in
   elsewhere; neither speaks for the other.
 - **Colour is scarce.** Saturated colour means severity, links are blue; that is the whole budget.
   Type carries the hierarchy through the `--fs-*`/`--r-*`/`--sp-*` scales.
+- **Quick navigation.** Alerts, Now, Radar, Hourly and 7-Day remain visible on a phone. More
+  opens NWS, Rivers, Climate and Meteograms. Tap the town to change location or open saved places.
+  The refresh button shows the most recent successful station check while it is current.
 - **The page is ordered by what a visitor came for.** Alerts and active mesoscale discussions,
+  a short forecast when six consecutive hours and alert coverage are verified,
   then Now (with Your day's one-line takeaway beside the temperature) and Your day beside radar, then hourly beside the seven-day forecast, then
   NWS Key Messages beside the forecast discussion, then local context. Phones read the same order
   in one column. Plain CSS grid places these bands; only the context pack is packed by script.

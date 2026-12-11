@@ -45,6 +45,8 @@ const SUBJECT = new Function(`
   ${TIME_HELPERS}
   function feedUpdate(){}
   ${lift(/^function rangeMark\(lo,hi,now\)\{[\s\S]*?^\}/m, 'rangeMark()')}
+  ${lift(/^function observationScale\(row,temp\)\{[\s\S]*?^\}/m, 'observationScale()')}
+  ${lift(/^function dayAheadText\(H,now\)\{[\s\S]*?^\}/m, 'dayAheadText()')}
   ${lift(/^function rangeRow\(d0,d1,now\)\{[\s\S]*?^\}/m, 'rangeRow()')}
   ${lift(/^function alertParas\(txt\)\{[\s\S]*?^\}/m, 'alertParas()')}
   ${lift(/^var LEVELS=\{[\s\S]*?^\};/m, 'LEVELS')}
@@ -130,7 +132,7 @@ const SUBJECT = new Function(`
   ${lift(/^function cpcParse\(d\)\{[\s\S]*?^\}/m, 'cpcParse()')}
   ${lift(/^function cpcPill\(kind,r\)\{[\s\S]*?^\}/m, 'cpcPill()')}
   ${lift(/^function textOn\(bg\)\{[\s\S]*?^\}/m, 'textOn()')}
-  return { weatherParts, weatherTime, calendarDate, weatherDay, feedState, climPeriods, sunTimes, cpcParse, cpcPill, rangeMark, rangeRow, alertLevel, isTakeCover, cardCmp, strongestHit, alertScope, scopeAttr,
+  return { weatherParts, weatherTime, calendarDate, weatherDay, feedState, climPeriods, sunTimes, cpcParse, cpcPill, rangeMark, rangeRow, observationScale, dayAheadText, alertLevel, isTakeCover, cardCmp, strongestHit, alertScope, scopeAttr,
            FAMILY_CFG, coldVerdict, parseMph, heatIndexF, windChillF, feelsLikeF,
            compactDayName, compactCondition, precipChanceLabel, summaryPop, forecastImpact,
            summaryPopText, pairForecastPeriods, nwsWallTime, hourlyByDate, hrWord,
@@ -324,6 +326,26 @@ check('saved HTML cannot restore stale current readings, risk or briefing',
     const v = R.apply(null, args);
     check(`rangeMark(${args}) is not NaN`, v === null || Number.isFinite(v), true);
   }
+}
+
+{
+  const scale=(lo,hi,temp)=>SUBJECT.observationScale(SUBJECT.rangeRow({night:{temperature:lo},day:{temperature:hi}},null,temp),temp);
+  const high=scale(44,58,61),low=scale(44,58,39),front=scale(62,48,70);
+  check('outlying station above high gets room beyond the NWS fill',high.delta===3&&high.mark>1-high.right&&high.mark<1,true);
+  check('outlying station below low gets room before the NWS fill',low.delta===-5&&low.mark<low.left&&low.mark>0,true);
+  check('descending forecast keeps its direction',front.delta===8&&front.mark<front.left&&front.mark>0,true);
+  check('identical endpoints can still show an outside observation',scale(50,50,55).mark,5/6);
+  check('no observation cannot add a station comparison',scale(44,58,null),{left:0,right:0,mark:null,delta:0});
+  check('in-range reading keeps the whole bar',scale(44,58,51),{left:0,right:0,mark:0.5,delta:0});
+  const now=Date.parse("2026-12-11T21:23:00-06:00"),start=Math.floor(now/3600000)*3600000;
+  const hours=Array.from({length:6},(_,i)=>({d:new Date(start+i*3600000),end:new Date(start+(i+1)*3600000),t:41-i,pop:10}));
+  check('summary carries Central day across midnight',SUBJECT.dayAheadText(hours,now),'36° at 2am tomorrow · Under 20% chance of precipitation through 3am tomorrow.');
+  hours[2].pop=65;
+  check('near-term peak uses its own hour',SUBJECT.dayAheadText(hours,now).includes('65% chance of precipitation at 11pm'),true);
+  hours[3].pop=null;
+  check('missing chance suppresses the summary',SUBJECT.dayAheadText(hours,now),'');
+  hours[3]=hours[4];
+  check('missing hour suppresses the summary',SUBJECT.dayAheadText(hours,now),'');
 }
 
 /* ============ rangeRow ============ */
