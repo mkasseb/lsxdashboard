@@ -34,4 +34,29 @@ for(const response of recording.responses){
 const newRay='0123456789abcdef',stamp=Buffer.from('1791520900').toString('base64'),tag=recording.bootstrapTemplate.replace('{{RAY}}',newRay).replace('{{STAMP}}',stamp);
 const varied=Buffer.from(expected.toString().replace('</body>',tag+'</body>'));
 assert(applicationHtml(varied,newRay+'-SJC').bytes.equals(expected));count++;
-console.log('PASS '+count+' strict hosted HTML checks: three real captures, dynamic metadata, preserved raw bytes, and unexpected app/bootstrap differences');
+// The December artifact preserved the response body only. Pair its inserted bytes with a
+// matching test header and independently vary the header, the URL parameter and the script.
+const origin=require('./fixtures/weather/cloudflare-jsd-origin.json');
+const originRay='a68d121f0eb14b9a',header=originRay+'-ORD';
+const withOrigin=script=>Buffer.from(expected.toString().replace('</body>',()=>script+'</body>'));
+const capture=withOrigin(origin.inserted),copy=Buffer.from(capture);
+const checked=applicationHtml(capture,header);
+assert(checked.bytes.equals(expected));assert.equal(checked.injection.bytes,1114);count++;
+assert(capture.equals(copy));count++;
+const updated=origin.inserted.replaceAll(originRay,newRay).replace('MTc5NzA4MjA5MQ==',stamp);
+assert(applicationHtml(withOrigin(updated),newRay+'-SJC').bytes.equals(expected));count++;
+rejected('Origin variant requires the matching header',capture,newRay+'-SJC');
+rejected('Origin variant requires a header',capture);
+for(const [label,from,to]of [
+ ['URL ray mismatch','?ray='+originRay,'?ray='+newRay],
+ ['Missing URL ray','?ray='+originRay,''],
+ ['Unrecognized origin lookup','window.parent.location','window.location'],
+ ['Modified origin script','a.height=1','a.height=2'],
+ ['Malformed timestamp','MTc5NzA4MjA5MQ==','MTc5NzA4MjA5Mg=!']
+]){
+ assert(origin.inserted.includes(from),label+' control changes captured bytes');
+ rejected(label,withOrigin(origin.inserted.replace(from,to)),header);
+}
+rejected('Two scripts cannot replace one',withOrigin(tag+origin.inserted),header);
+rejected('Origin variant still checks application bytes',Buffer.from(capture.toString().replace('?v=','?v=changed')),header);
+console.log('PASS '+count+' strict hosted HTML checks covering both recorded scripts, dynamic metadata, preserved raw bytes and unexpected changes');

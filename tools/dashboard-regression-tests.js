@@ -153,14 +153,17 @@ async function main() {
           assert.equal(winds[0],'SE 8 mph');
           assert(winds.some(label=>/10–15 mph/.test(label)),'Sustained ranges are preserved');
           assert(!winds.some(label=>/null|undefined/i.test(label)));
-          const fits=await svg.evaluate(el=>{
+          // A debounced resize can replace this SVG after a locator resolves. Select the
+          // current range and measure it in one task so getBBox never sees a detached chart.
+          const fits=await p.evaluate(hours=>{
+            const el=document.querySelector('#hourly24 [data-hours="'+hours+'"] .h24-svg');
             const width=el.viewBox.baseVal.width, height=el.viewBox.baseVal.height;
             const winds=[...el.querySelectorAll('.h24-wind')].map(e=>e.getBBox());
             const gust=el.querySelector('.h24-gust').getBBox();
-            return [...winds,gust].every(r=>r.x>=1&&r.x+r.width<=width-1&&r.y+r.height<=height)
+            return winds.length>0&&[...winds,gust].every(r=>r.width>0&&r.height>0&&r.x>=1&&r.x+r.width<=width-1&&r.y>=0&&r.y+r.height<=height)
               &&winds.every((r,i)=>i===0||r.x>winds[i-1].x+winds[i-1].width)
               &&document.documentElement.scrollWidth<=innerWidth+1;
-          });
+          },hours);
           assert(fits,`wind labels fit at ${width}px across ${hours} hours`);
           const slider=p.locator('#hourlyCursor'); await slider.focus(); await slider.press('ArrowRight');
           assert.match(await p.locator('#hourlyDetail').innerText(),/Wind NNW 10 to 15 mph.*Gusts 36 mph.*Thunderstorms/s);
