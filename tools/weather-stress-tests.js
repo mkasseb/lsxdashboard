@@ -610,6 +610,26 @@ async function main() {
       await page.evaluate(()=>Promise.all([loadForecast(),loadAlerts()]));
       assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('radar-calm')),false,'An alert outage keeps the full radar');
     },390);
+    await run('Extended NBM arriving during a press keeps the Outlook target in place',config('outlook press'),async({page})=>{
+      let release;
+      const delayed=new Promise(resolve=>{release=resolve;});
+      await page.route(url=>url.searchParams.get('models')==='ncep_nbm_conus',async route=>{
+        await delayed;await route.fallback();
+      });
+      const cell=page.locator('#ol-hz37');
+      await cell.scrollIntoViewIfNeeded();
+      await page.waitForFunction(()=>deferredFeeds.meteogram);
+      assert.equal(await cell.getAttribute('aria-expanded'),'false');
+      await cell.hover();await page.mouse.down();
+      try{
+        const before=await cell.boundingBox();
+        release();await page.waitForFunction(()=>mgpState==='ready');
+        const after=await cell.boundingBox();
+        assert(Math.abs(after.y-before.y)<1,'A response above the button cannot move it during a press');
+      }finally{release();await page.mouse.up();}
+      await page.waitForFunction(()=>document.querySelectorAll('#mgpChart li').length===3);
+      assert(await page.locator('#hazardsCard').isVisible(),'Releasing the pointer opens the requested outlook');
+    },390);
     await run('Extended NBM waits for its section and follows the seven official dates',config('meteogram preview'),async({page})=>{
       const nbm=[];page.on('request',r=>{const u=new URL(r.url());if(u.hostname==='api.open-meteo.com'&&u.searchParams.get('models')==='ncep_nbm_conus')nbm.push(u);});
       await page.waitForTimeout(300);
