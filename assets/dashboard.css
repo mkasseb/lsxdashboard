@@ -2391,3 +2391,66 @@ header #refresh{padding-block:3px;line-height:1.25;text-align:left}
   align-items:baseline;border-top:1px solid var(--border);font-size:15px;line-height:1.4}
 #timelineEvents time{font:500 13px/1.45 var(--fm);color:var(--muted)}
 #timelineNote,.nbm-period-detail .nbm-spread{font:400 13px/1.5 system-ui,sans-serif;margin:5px 0 10px}
+
+/* Visibility settings only apply at home. Elevated risks and river gauges move to
+   #attention, outside these selectors, even when the entire context pack is off. */
+.redesign-grid > .view-off,#contextPack > .view-off{display:none}
+.railhead:not(:has(+ #contextPack > .card:not([hidden],.view-off))){display:none}
+#viewNotice:empty{display:none}
+#viewNotice{margin:0 0 12px;font-size:14px}
+.sticky-context{flex-basis:334px;gap:8px}
+#viewButton:not([hidden]){display:inline-flex;align-items:center;gap:5px;min-height:44px;flex:none;
+  padding:0 9px;border:0;font:600 18px/1 var(--fd);letter-spacing:.02em}
+#viewButton svg{width:17px;height:17px}
+#viewButton:hover,#viewButton.personal{background:var(--text);color:var(--bg)}
+@media(max-width:900px){.sticky-context{flex-basis:318px}}
+@media(max-width:380px){
+  .sticky-context{gap:5px}
+  #viewButton:not([hidden]){padding-inline:6px;min-width:44px;justify-content:center}
+  #viewButton svg{display:none}
+}
+html:has(#viewDialog[open]){overflow:hidden}
+#viewDialog{
+  margin:auto;padding:0;border:1px solid var(--border);border-radius:var(--r-sm);
+  width:min(510px,calc(100% - 24px));max-width:none;max-height:none;
+  background:var(--panel);color:var(--text);box-shadow:0 16px 64px #0004;
+  font:400 var(--fs-lg)/1.45 system-ui,sans-serif}
+#viewDialog::backdrop{background:rgba(7,13,22,.58)}
+#viewForm{display:flex;flex-direction:column;max-height:90vh;max-height:calc(100dvh - 32px)}
+.view-top,.view-actions{display:flex;align-items:center;gap:8px;padding:10px 20px}
+.view-top{justify-content:space-between;border-bottom:2px solid var(--text)}
+.view-top h2,.view-body h3{font:600 26px/1.1 var(--fd);margin:0}
+.view-body h3{font-size:21px;margin-top:16px}
+#viewDialog button{min-height:44px;min-width:44px;padding:0 12px;font:600 14px/1.3 system-ui,sans-serif}
+#viewDialog #viewClose{border:0;font:400 28px/1 system-ui,sans-serif;padding:0}
+.view-body{position:relative;padding:14px 20px 16px;overflow:auto;overscroll-behavior:contain;scroll-padding-block:8px}
+.view-body p{margin:4px 0 12px;color:var(--muted);font-size:14px}
+#viewStorm{font-weight:600;color:var(--text)}
+.view-modes{display:flex;border:1px solid var(--muted);border-radius:4px;min-width:0;margin:14px 0 8px;padding:0}
+.view-modes label{position:relative;flex:1;min-width:0;cursor:pointer}
+.view-modes label+label{border-left:1px solid var(--muted)}
+.view-modes input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.view-modes span{display:flex;align-items:center;justify-content:center;min-height:44px;
+  font:600 16px/1.25 var(--fd);letter-spacing:.02em}
+.view-modes :checked+span,#viewDialog #viewSave{background:var(--text);color:var(--bg);border-color:var(--text)}
+.view-modes :focus-visible+span{outline:2px solid currentColor;outline-offset:-6px}
+.view-list{margin:0;padding:0;list-style:none}
+.view-list li{display:flex;align-items:center;gap:4px;min-height:54px;padding-block:4px;border-top:1px solid var(--border)}
+.view-list label{display:flex;align-items:center;gap:12px;flex:1;min-height:44px;font-weight:550;cursor:pointer}
+.view-list input{margin:0;flex:none;width:18px;height:18px;accent-color:var(--text);cursor:pointer}
+#viewDialog [data-move]{padding:0;font-size:20px}
+#viewDialog [data-move]:disabled{opacity:.32;cursor:default}
+#viewLocal{border-top:1px solid var(--border)}
+#viewLocal summary{min-height:44px;padding-block:12px;cursor:pointer;font-weight:650}
+.view-actions{border-top:1px solid var(--border)}
+#viewReset{margin-right:auto;border:0;text-decoration:underline;text-underline-offset:3px}
+@media(max-width:440px){
+  .view-top,.view-actions,.view-body{padding-inline:12px}
+  .view-list label{gap:8px;font-size:14px}
+  #viewDialog button{padding-inline:9px}
+  .view-actions{gap:4px}
+}
+@media(max-height:440px){
+  .view-top,.view-actions{padding-block:3px}
+  #viewForm{max-height:96vh;max-height:96dvh}
+}

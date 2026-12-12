@@ -8,6 +8,22 @@ Not an official NWS product. During severe weather, defer to official warnings a
 
 [Open the dashboard](https://lsxdashboard.com/).
 
+## Choose your dashboard
+
+Select **View** beside the location. **Detailed** is the default. **Essential** keeps
+the hourly and seven-day forecasts and the NWS briefing below the current weather and radar.
+For **Custom**, check the sections you want and use the up and down arrows to reorder them.
+Expand **Choose local cards** for individual controls for river gauges, rainfall, climate and
+the other local cards.
+
+**Save view** remembers your choices in this browser. Changing presets preserves your last
+custom layout. **Cancel** and Escape discard edits. **Reset** followed by **Save view**
+restores the original layout. A shortcut to a hidden section opens it for the current visit.
+
+Alerts, Now, Your day and radar are always available. Elevated risks and river gauges can
+still move to the top. The storm layout takes priority until the episode ends or you choose
+the usual layout. No account is required.
+
 ## What it is
 
 A static page with plain assets: [`index.html`](index.html) contains the markup,
@@ -26,6 +42,7 @@ The scripts retain explicit load order in `index.html` and share the existing gl
 | Location generations, search, favorites and sharing | `assets/location-controls.js` |
 | Saved-view provenance, TTLs and sanitization | `assets/saved-view.js` |
 | Outlook row, storm layout and context demand | `assets/dashboard-context.js` |
+| Dashboard presets, visibility and section order | `assets/dashboard-view.js` |
 | Climate and current-condition context | `assets/climate-view.js` |
 | Daily/hourly forecast UI and context | `assets/forecast-view.js`, `assets/dashboard-context.js` |
 | Model ingestion and selected-point presentation | `assets/model-data.js`, `assets/model-worker.js`, `assets/forecast-range.js`, `assets/hourly-range.js` |

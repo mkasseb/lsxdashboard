@@ -892,6 +892,12 @@ check('saved HTML cannot restore stale current readings, risk or briefing',
   }
 
   const EVE = new Date(2026, 7, 13, 18);
+  H = hours(EVE, 18, i => ({t:i===12?33:46,fl:i===12?33:46}));
+  check('33 degrees does not trigger a freeze headline', /freez/i.test(topic(weather(H,{now:EVE}),'cold')?.headline||''), false);
+  H = hours(EVE, 18, i => ({t:i===12?32:46,fl:i===12?32:46}));
+  check('32 degrees is the freezing point', topic(weather(H,{now:EVE}),'cold').headline, 'At freezing by 6am tomorrow');
+  H = hours(EVE, 8, i => ({t:i===3?32:43,fl:i===3?32:43}));
+  check('a brief evening freeze at 32 uses accurate wording',topic(weather(H,{now:EVE}),'cold').headline,'At freezing by 9pm');
   H = hours(EVE, 18, i => ({t: i === 0 ? 72 : (i === 12 ? 28 : 60), fl: i === 0 ? 72 : (i === 12 ? 28 : 60)}));
   check('a freezing morning becomes the cold lead candidate', topic(weather(H, {now: EVE}), 'cold').headline, 'Below freezing by 6am tomorrow');
   check('an ordinary freeze is amber, not red', topic(weather(H, {now: EVE}), 'cold').tone, 'warning');
@@ -1006,6 +1012,7 @@ check('saved HTML cannot restore stale current readings, risk or briefing',
     [wear.lo,wear.hi,wear.headline],
     [34,66,'Warm jacket until ~12pm, then light jacket or sweater']);
   for(const [observed,future,headline,tone] of [
+    [32,35,'At freezing now','warning'],
     [31,20,'Hard freeze by 7am tomorrow','danger'],
     [31,28,'Below freezing by 7am tomorrow','warning'],
     [30,31,'Below freezing now','warning']

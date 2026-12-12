@@ -116,7 +116,7 @@ async function card(p, showLead=true){
       console.log('PASS glance uses the fresh station reading and shows Rain and Later');
     }finally{await s.context.close();}
 
-    for(const [temp,tone,word] of [[30,'tone-warning','Below freezing now'],[20,'tone-danger','Hard freeze now']]){
+    for(const [temp,tone,word] of [[32,'tone-warning','At freezing now'],[30,'tone-warning','Below freezing now'],[20,'tone-danger','Hard freeze now']]){
       s=await open(config('Glance freeze '+temp,{temp,condition:'Clear'}),390);p=s.page;
       try{
         const c=await card(p);

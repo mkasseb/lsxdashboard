@@ -985,7 +985,10 @@ function bottomLineHourlyCandidates(H,opts){
   /* A 31° November morning is routine here; red is kept for a hard freeze (24° or colder) so
      the colour still means something on the night it matters. */
   function freezeTone(t){ return t!=null&&t<=24?"danger":"warning"; }
-  function freezeWhen(h){ return h.d<=now?" now":" by "+when(h.d); }
+  function freezeHeadline(h){
+    var level=h.t<=24?"Hard freeze":h.t<32?"Below freezing":"At freezing";
+    return level+(h.d<=now?" now":" by "+when(h.d));
+  }
   var observedFreeze=opts.obs&&opts.obs.t<=32&&currentHour;
   var hardFreezeAction="Protect plants, pipes and pets; cover exposed skin.";
   var freezeAction="Expect frost; scrape windshields and watch for slick spots.";
@@ -996,14 +999,14 @@ function bottomLineHourlyCandidates(H,opts){
   var freeze=observedFreeze?(upcoming?coldestFreeze:currentHour):null;
   if(freeze&&news(freeze.t)){
     push(upcoming&&freeze===morning?85:86,"cold","cold","Cold",
-      (freeze.t<=24?"Hard freeze":"Below freezing")+freezeWhen(freeze),
+      freezeHeadline(freeze),
       upcoming?currentHour.t+"° now · low "+freeze.t+"°.":currentHour.t+"°.",
       freeze.t<=24?hardFreezeAction:upcoming?freezeAction:slickAction,freezeTone(freeze.t));
   }else if(firstNews&&(!morning||mMin>32||!news(mMin))) push(86,"cold","cold","Cold",
-    (firstNews.t<=24?"Hard freeze":"Below freezing")+freezeWhen(firstNews),
+    freezeHeadline(firstNews),
     firstNews.t+"°.",slickAction,freezeTone(firstNews.t));
   else if(cold==="freezing"&&news(mMin)) push(85,"cold","cold","Cold",
-    (mMin<=24?"Hard freeze":"Below freezing")+freezeWhen(morning),
+    freezeHeadline(morning),
     "Low "+mMin+"°.",mMin<=24?hardFreezeAction:freezeAction,freezeTone(mMin));
   else if(cold==="falling"){
     // A daytime high compared with tomorrow's low is not itself a rapid drop.

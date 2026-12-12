@@ -222,6 +222,7 @@ function outlookCurrent(c){
   return s;
 }
 function outlookCardFolds(card){
+  if(document.getElementById("outlookCard").classList.contains("view-off")) return false;
   if(OUTLOOK_FOLDS.indexOf(card)<0) return false;
   var cells=OUTLOOK_CELLS.filter(function(c){ return c.card===card; });
   return cells.every(function(c){
@@ -251,7 +252,8 @@ function renderOutlook(){
     b.querySelector(".ol-v").textContent=v;
     b.querySelector(".ol-s").textContent=sub;
     var foldable=outlookCardFolds(c.card), open=!foldable||!!outlookOpened[c.card];
-    b.setAttribute("aria-expanded",String(open));
+    var hidden=document.getElementById(c.card).closest("#contextPack.view-off,#contextPack > .view-off");
+    b.setAttribute("aria-expanded",String(open&&!hidden));
     // No aria-label: the visible title, reading and "Show card" are the accessible name.
   });
   var changed=false;
@@ -267,6 +269,7 @@ function renderOutlook(){
 }
 function outlookOpen(id){
   var card=document.getElementById(id); if(!card) return;
+  if(typeof DashboardView!=="undefined") DashboardView.reveal(card);
   var was=card.hidden;
   if(was){ outlookOpened[id]=true; renderOutlook(); }
   // In the storm layout the whole context pack may be folded; open it first or the card stays unreachable.
@@ -470,6 +473,7 @@ function applyActiveMode(){
   placeRadar(on);
   if(on===was){ syncFoldChips(); return; }
   root.classList.toggle("lsx-active",on);
+  if(typeof DashboardView!=="undefined") DashboardView.stormChanged();
   if(!on) ACTIVE_SHOW.forEach(function(k){ root.classList.remove("show-"+k); });
   if(on){
     if(typeof requestContext==="function") requestContext("reports");
