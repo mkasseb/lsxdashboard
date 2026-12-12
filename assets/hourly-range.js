@@ -66,7 +66,7 @@ function presentation(hrs,duration,now){
 function describe(p){
  var detail=document.getElementById('nbmHourlyPercentiles');
  if(detail)detail.textContent=p?'Selected hour: P25 '+Math.round(p.p25)+'°F · P50 '+Math.round(p.p50)+'°F · P75 '+Math.round(p.p75)+'°F.':'No model percentiles for the selected hour.';
- return p?'<span class="nbm-hourly-detail">NBM model range '+Math.round(p.p25)+'–'+Math.round(p.p75)+'°F · middle estimate '+Math.round(p.p50)+'°F · '+new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'}).format(new Date(p.validTime))+'</span>':'<span class="nbm-hourly-detail">Model range unavailable for this hour.</span>';
+ return p?'<span class="nbm-hourly-detail">NBM model range '+Math.round(p.p25)+'–'+Math.round(p.p75)+'°F · middle estimate '+Math.round(p.p50)+'°F · '+new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'}).format(new Date(p.validTime))+'. '+temperatureSpread(p)+'</span>':'<span class="nbm-hourly-detail">Model range unavailable for this hour.</span>';
 }
 function forecast(hrs){official=hrs;officialGeneration=locSeq;}
 function repaint(){if(typeof renderHourly24==='function'&&renderHourly24._hrs)renderHourly24();}

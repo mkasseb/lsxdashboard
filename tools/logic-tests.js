@@ -46,6 +46,11 @@ const SUBJECT = new Function(`
   function feedUpdate(){}
   ${lift(/^function rangeMark\(lo,hi,now\)\{[\s\S]*?^\}/m, 'rangeMark()')}
   ${lift(/^function observationScale\(row,temp\)\{[\s\S]*?^\}/m, 'observationScale()')}
+  ${lift(/^function timelineEvents\(hours,gusts,now,suns\)\{[\s\S]*?^\}/m, 'timelineEvents()')}
+  ${lift(/^function temperatureSpread\(p\)\{[\s\S]*?^\}/m, 'temperatureSpread()')}
+  ${lift(/^function activeModeTrigger\(local,nowMs\)\{[\s\S]*?^\}/m, 'activeModeTrigger()')}
+  ${lift(/^function alertEvidenceEnd\(properties\)\{[\s\S]*?^\}/m, 'alertEvidenceEnd()')}
+  ${lift(/^function stormPriority\(groups,now\)\{[\s\S]*?^\}/m, 'stormPriority()')}
   ${lift(/^function dayAheadText\(H,now\)\{[\s\S]*?^\}/m, 'dayAheadText()')}
   ${lift(/^function rangeRow\(d0,d1,now\)\{[\s\S]*?^\}/m, 'rangeRow()')}
   ${lift(/^function alertParas\(txt\)\{[\s\S]*?^\}/m, 'alertParas()')}
@@ -132,7 +137,7 @@ const SUBJECT = new Function(`
   ${lift(/^function cpcParse\(d\)\{[\s\S]*?^\}/m, 'cpcParse()')}
   ${lift(/^function cpcPill\(kind,r\)\{[\s\S]*?^\}/m, 'cpcPill()')}
   ${lift(/^function textOn\(bg\)\{[\s\S]*?^\}/m, 'textOn()')}
-  return { weatherParts, weatherTime, calendarDate, weatherDay, feedState, climPeriods, sunTimes, cpcParse, cpcPill, rangeMark, rangeRow, observationScale, dayAheadText, alertLevel, isTakeCover, cardCmp, strongestHit, alertScope, scopeAttr,
+  return { weatherParts, weatherTime, calendarDate, weatherDay, feedState, climPeriods, sunTimes, cpcParse, cpcPill, rangeMark, rangeRow, observationScale, dayAheadText, timelineEvents, temperatureSpread, stormPriority, alertLevel, isTakeCover, cardCmp, strongestHit, alertScope, scopeAttr,
            FAMILY_CFG, coldVerdict, parseMph, heatIndexF, windChillF, feelsLikeF,
            compactDayName, compactCondition, precipChanceLabel, summaryPop, forecastImpact,
            summaryPopText, pairForecastPeriods, nwsWallTime, hourlyByDate, hrWord,
@@ -346,6 +351,35 @@ check('saved HTML cannot restore stale current readings, risk or briefing',
   check('missing chance suppresses the summary',SUBJECT.dayAheadText(hours,now),'');
   hours[3]=hours[4];
   check('missing hour suppresses the summary',SUBJECT.dayAheadText(hours,now),'');
+}
+
+{
+  const now=Date.parse("2026-11-01T00:00:00-05:00"),step=3600000;
+  const hours=Array.from({length:24},(_,i)=>({d:new Date(now+i*step),end:new Date(now+(i+1)*step),t:34-i,pop:i===1?40:0,thund:i===1,wint:i===2}));
+  const gusts=[{start:now,end:now+24*step,value:35}];
+  const out=SUBJECT.timelineEvents(hours,gusts,now,[{set:new Date(now-1),rise:new Date(now+6.5*step)}]);
+  check('timeline keeps two distinct fall-back hours, groups simultaneous events and ignores past sunset',
+    out.events.map(x=>x.at-now),[0,step,2*step,6.5*step,23*step]);
+  check('precipitation probability and thunder wording remain distinct',out.events[1].text,'40% chance of precipitation · Thunderstorms in the forecast');
+  check('a freeze crossing uses consecutive forecasts',out.events[2].text,'Wintry weather in the forecast · At or below freezing');
+  check('complete timeline',!out.windGap&&!out.incomplete,true);
+  hours.splice(1,1);
+  const gaps=SUBJECT.timelineEvents(hours,[],now,[]);
+  check('missing data never implies an onset or complete-day high/low',gaps.incomplete&&gaps.windGap&&!gaps.events.some(e=>/High|Low|below freezing|Gusts/.test(e.text)),true);
+  check('spread uses the shown bounds and flags freezing',SUBJECT.temperatureSpread({p25:31,p75:35}).includes('4°F. This range includes temperatures on both sides of freezing.'),true);
+  check('identically rounded model estimates cannot claim certainty',SUBJECT.temperatureSpread({p25:44,p75:44.1}),'The middle half of model outcomes rounds to one temperature.');
+  const heat={scope:'here',lv:{k:'emergency'},ev:'Extreme Heat Warning',latest:200};
+  const thunder={scope:'here',lv:{k:'warning'},hit:'polygon',ev:'Severe Thunderstorm Warning',latest:180};
+  const away={scope:'away',lv:{k:'emergency'},ev:'Tornado Warning',latest:220};
+  check('the local radar warning survives a competing emergency and a distant tornado',SUBJECT.stormPriority([heat,thunder,away],100).event,thunder.ev);
+  check('a future or expired phase cannot activate storm priority',SUBJECT.stormPriority([heat,away,{...thunder,earliest:110},{...thunder,latest:99}],100),null);
+  check('degraded coverage remains labelled flat',SUBJECT.stormPriority([{...thunder,scope:'flat',hit:false}],100).scope,'flat');
+  const segment=(onset,expires)=>({properties:{event:thunder.ev,severity:'Severe',onset:new Date(onset).toISOString(),expires:new Date(expires).toISOString()}});
+  const split={...thunder,hits:['polygon','county'],segs:[segment(150,180),segment(10,120)]};
+  const current=SUBJECT.stormPriority([split],100);
+  check('a future polygon cannot extend an active county warning or supply instructions',[current.hit,current.ends,current.product===split.segs[1]],['county',120,true]);
+  check('a gap between segments of the same warning is not active',SUBJECT.stormPriority([split],125),null);
+  check('unclassified warnings cannot use the fallback colour to claim a storm',SUBJECT.stormPriority([{...thunder,ev:'Unfamiliar Warning'}],100),null);
 }
 
 /* ============ rangeRow ============ */
@@ -2096,6 +2130,7 @@ async function checkGridLoaderIsolation() {
   check('storm layout: releases after the hold',am.next(held,null,t0+31*60000,true).active,false);
   check('storm layout: an alert outage never releases it',am.next(on,null,t0+5*H,false).active,true);
   check('storm layout: an outage alone never enters it',am.next({},null,t0,false).active,false);
+  check('storm layout: old evidence cannot start a new episode on failure',am.next({},tor,t0,false).active,false);
   const outage=am.next(on,tor,t0+10*60000,false);
   check('storm layout: a retained warning during an outage is unverified and does not renew the hold',[outage.active,outage.unverified,outage.lastHit].join(),'true,true,'+t0);
   const fc={features:[

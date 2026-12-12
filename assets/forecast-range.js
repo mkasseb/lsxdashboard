@@ -219,7 +219,10 @@ var NbmRange=(function(){
       }
       matches.forEach(function(m){add('span',(m.part==='day'?'High ':'Low ')+bounds(m.nbm),line,'nbm-band');});
       missing.forEach(function(part){add('span',(part==='day'?'High':'Low')+' unavailable',line,'nbm-band');});
-      add('p','The range shows the middle 50% of modeled high/low outcomes. Higher or lower outcomes remain possible.',detail,'nbm-range-note');
+      add('p','The range shows the middle 50% of modeled high/low outcomes. Higher or lower outcomes remain possible. A wider range indicates more temperature uncertainty.',detail,'nbm-range-note');
+      matches.forEach(function(m){
+        add('p',(m.part==='day'?'High — ':'Low — ')+temperatureSpread(m.nbm),detail,'nbm-spread');
+      });
       var different=matches.filter(function(m){return !m.exact;}).length;
       if(different)add('p',different===matches.length?'NBM uses different 18-hour periods from the NWS forecast.':'Some NBM periods differ from the NWS forecast.',detail,'nbm-period-note');
       missing.forEach(function(part){add('p',(part==='day'?'High':'Low')+' model range unavailable: no matching model period.',detail,'nbm-range-note');});

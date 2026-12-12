@@ -766,6 +766,55 @@ function dayAheadText(H,now){
   return temp+" · "+chance+".";
 }
 
+/* Each item describes an actual forecast hour or solar event. Gaps do not imply
+   an onset, a freeze crossing or an end. Never assign a storm probability from PoP. */
+function timelineEvents(hours,gusts,now,suns){
+  var rows=[], step=3600000, start=Math.floor(now/step)*step, end=start+24*step;
+  function add(at,text){
+    if(at<start||at>=end||!Number.isFinite(at)) return;
+    var row=rows.find(function(r){return r.at===at;});
+    if(row) row.text+=" · "+text;
+    else rows.push({at:at,text:text});
+  }
+  var lo=null,hi=null,wind=null,wet=false,storm=false,winter=false,freeze=false;
+  var incomplete=hours.length!==24, windGap=false;
+  hours.forEach(function(h,i){
+    var at=+h.d, previous=hours[i-1], gust=gridGustAt(gusts,at);
+    if(at!==start+i*step||+h.end!==at+step||h.pop==null) incomplete=true;
+    if(!lo||h.t<lo.t) lo=h;
+    if(!hi||h.t>hi.t) hi=h;
+    if(!wet&&h.pop>=20){
+      add(at,h.pop+"% chance of precipitation"); wet=true;
+    }
+    if(!storm&&h.thund){add(at,"Thunderstorms in the forecast");storm=true;}
+    if(!winter&&h.wint){add(at,"Wintry weather in the forecast");winter=true;}
+    if(!freeze&&previous&&at-previous.d===step&&previous.t>32&&h.t<=32){
+      add(at,"At or below freezing"); freeze=true;
+    }
+    if(gust==null) windGap=true;
+    else if(gust>=30&&(!wind||gust>wind.value)) wind={value:gust,at:at};
+  });
+  if(wind) add(wind.at,"Gusts to "+Math.round(wind.value)+" mph");
+  if(lo&&hi&&lo.t!==hi.t){
+    add(+lo.d,(incomplete?"Forecast ":"Low ")+lo.t+"°");
+    add(+hi.d,(incomplete?"Forecast ":"High ")+hi.t+"°");
+  }
+  suns.forEach(function(s){
+    if(s.rise&&+s.rise>now) add(+s.rise,"Sunrise");
+    if(s.set&&+s.set>now) add(+s.set,"Sunset");
+  });
+  return {events:rows.sort(function(a,b){return a.at-b.at;}),incomplete:incomplete,windGap:windGap};
+}
+
+/* Spread is descriptive, not a calibrated score for whether the NWS will be right. */
+function temperatureSpread(p){
+  var width=Math.round(p.p75)-Math.round(p.p25);
+  var span=width?"The middle half of model outcomes spans "+width+"°F."
+    :"The middle half of model outcomes rounds to one temperature.";
+  return span
+    +(p.p25<32&&p.p75>32?" This range includes temperatures on both sides of freezing.":"");
+}
+
 function clearFrostSky(text){
   return /^(?:mostly )?(?:clear|sunny)$/i.test(String(text||"").trim());
 }
@@ -1908,15 +1957,48 @@ var ACTIVE_HOLD_MS=30*60000;
 function activeModeTrigger(local,nowMs){
   if(!local||(local.level!=="warning"&&local.level!=="emergency")) return "";
   if(local.ends>0&&local.ends<=nowMs) return "";
-  if(local.family!=="convective"&&!/flash flood/i.test(local.event||"")) return "";
-  return local.event||"Warning";
+  // eventFamily also assigns its convective colour to unrecognised products.
+  return /tornado|thunderstorm|special marine|dust storm|squall|flash flood/i.test(local.event||"")?local.event:"";
+}
+// Rank radar-relevant warnings independently. A separate heat or river warning may
+// lead the briefing, but cannot mask a simultaneous storm. Use each phase's own end.
+function stormPriority(groups,now){
+  var choices=[];
+  (groups||[]).forEach(function(g){
+    if(g.scope==="away") return;
+    (g.phases&&g.phases.length?g.phases:[g]).forEach(function(p){
+      if(p.earliest>now||!activeModeTrigger({event:p.ev,level:p.lv.k,ends:p.latest},now)) return;
+      var phase=Object.assign({},p,{scope:g.scope});
+      // A later segment of the same event cannot extend a current countdown or
+      // supply its instructions or point coverage. Segments arrive severity-first.
+      if(p.segs&&p.segs.length>1){
+        var hits=[], latest=0, best;
+        p.segs.forEach(function(f,i){
+          var a=f.properties, end=alertEvidenceEnd(a);
+          if(Date.parse(a.onset||a.effective||a.sent)>now||end<=now) return;
+          if(!best) best=f;
+          hits.push(p.hits[i]); latest=Math.max(latest,end);
+        });
+        if(!best) return;
+        phase.best=best; phase.lv=alertLevel(best.properties);
+        phase.hit=strongestHit(hits); phase.latest=latest;
+      }
+      choices.push(phase);
+    });
+  });
+  var best=bottomLineLocalAlert(choices,now);
+  if(!best) return null;
+  var selected=choices.find(function(p){return p.ev===best.event;});
+  return Object.assign(best,{hit:selected.hit,scope:selected.scope,product:selected.best});
 }
 function activeModeNext(prev,local,nowMs,alertsHealthy){
   prev=prev||{};
   var event=activeModeTrigger(local,nowMs);
   // An outage is checked first: a retained warning is old evidence, not a new observation, so it
   // neither renews the hold nor lets the bar claim the warning is current.
-  if(prev.active&&alertsHealthy===false) return {active:true,lastHit:prev.lastHit||nowMs,event:event||prev.event||"",holding:false,unverified:true};
+  if(alertsHealthy===false) return prev.active
+    ?{active:true,lastHit:prev.lastHit||nowMs,event:prev.event||event,holding:false,unverified:true}
+    :{active:false,lastHit:0,event:"",holding:false};
   if(event) return {active:true,lastHit:nowMs,event:event,holding:false};
   var held=prev.lastHit>0&&nowMs-prev.lastHit<ACTIVE_HOLD_MS;
   return {active:!!held,lastHit:held?prev.lastHit:0,event:held?prev.event||"":"",holding:!!held,until:held?prev.lastHit+ACTIVE_HOLD_MS:0};

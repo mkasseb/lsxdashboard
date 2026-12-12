@@ -113,13 +113,13 @@ function loadForecastGrid(){
     var gusts=gridSeries(d.properties.windGust,"wind"), amounts=gridSeries(d.properties.quantitativePrecipitation,"amount");
     if(!gusts.some(function(v){return v.value!=null;})&&!amounts.some(function(v){return v.value!=null;})) throw new Error("Grid measurements unavailable");
     var complete=precipEventSummary(d.properties,Date.now(),72).complete&&gusts.length>0;
-    feedUpdate("grid",complete?"ready":"partial",d.properties.updateTime);
     forecastGrid={status:"ready",properties:d.properties,gusts:gusts};
+    feedUpdate("grid",complete?"ready":"partial",d.properties.updateTime);
     renderPrecipEvents(); renderHourly24();
   }).catch(function(){
     if(!fresh()) return;
-    feedUpdate("grid","unavailable");
     forecastGrid={status:"unavailable",properties:null,gusts:[]};
+    feedUpdate("grid","unavailable");
     renderPrecipEvents(); renderHourly24();
   });
 }
@@ -337,6 +337,12 @@ function renderAlertsData(data){
       return s.indexOf("st louis")>=0||s.indexOf("saint louis")>=0; // punctuation/spelling tolerant
     }
     var feats=data.features.filter(isLSX);
+    var now=Date.now();
+    renderAlertsData.nextOnset=Infinity;
+    feats.forEach(function(f){
+      var p=f.properties, start=Date.parse(p.onset||p.effective||p.sent);
+      if(start>now) renderAlertsData.nextOnset=Math.min(renderAlertsData.nextOnset,start);
+    });
     feats.sort(function(a,b){
       var ra=ALERT_SEV_RANK[a.properties.severity],rb=ALERT_SEV_RANK[b.properties.severity];
       return (ra==null?5:ra)-(rb==null?5:rb);
@@ -440,7 +446,7 @@ function renderAlertsData(data){
       var hit=strongestHit(grp.hits);
       return {ev:ev,scope:alertScope(hit,localMode),segs:segs,best:best,sev:best.properties.severity,
               lv:alertLevel(best.properties),
-              latest:latest,earliest:earliest,counties:counties,hit:hit,
+              latest:latest,earliest:earliest,counties:counties,hit:hit,hits:grp.hits,
               mapped:segs.some(isMappedAlert)||watchOnRadar(ev)};   // only offer "show on radar" if it IS on the radar
     });
     glist.sort(cardCmp);
@@ -469,7 +475,7 @@ function renderAlertsData(data){
            (counties is sliced because the fold appends to it in place; segs survives because
            concat replaces the reference rather than growing it.) */
         g.phases=[{ev:g.ev,lv:g.lv,best:g.best,earliest:g.earliest,latest:g.latest,
-                   counties:g.counties.slice(),segs:g.segs,hit:g.hit}];
+                   counties:g.counties.slice(),segs:g.segs,hit:g.hit,hits:g.hits}];
         byFam[famKey]=g; folded.push(g); return;
       }
       host.phases.push(g);
@@ -510,7 +516,8 @@ function renderAlertsData(data){
 
     var cardHTMLs=glist.map(function(g,gi){
       var fam=eventFamily(g.ev), fcfg=FAMILY_CFG[fam]||FAMILY_CFG.convective;
-      var bp=(g.best&&g.best.properties)||{};
+      var priority=g.scope==="here"&&activeState.warning&&activeState.warning.event===g.ev?activeState.warning:null;
+      var bp=priority&&priority.product?priority.product.properties:(g.best&&g.best.properties)||{};
       var mg=!!(g.phases&&g.phases.length>1);   // a folded card holding several products
       var endStr=g.latest?new Date(g.latest).toLocaleString("en-US", {timeZone:WEATHER_TZ,weekday:"short",hour:"numeric",minute:"2-digit"}):"\u2014";
       var startStr=g.earliest?new Date(g.earliest).toLocaleString("en-US", {timeZone:WEATHER_TZ,weekday:"short",hour:"numeric",minute:"2-digit"}):"";
@@ -612,8 +619,9 @@ function renderAlertsData(data){
          slot on the fact a one-line row is actually missing: WHERE, in the geography this feed
          hands us. */
       var meBadge="";
-      if(g.hit&&(!localMode||g.hit==="polygon"))
-        meBadge='<span class="a2-me">'+ic("pin")+esc(HIT_TEXT[g.hit]||"Includes your location")+'</span>';
+      var hit=priority?priority.hit:g.hit;
+      if(hit&&(!localMode||hit==="polygon"))
+        meBadge='<span class="a2-me">'+ic("pin")+esc(hit==="polygon"?"Selected point inside":HIT_TEXT[hit]||"Includes your location")+'</span>';
       else if(g.scope==="away"&&g.counties.length)
         meBadge='<span class="a2-where" title="'+esc(g.counties.join(", "))+'">'+esc(g.counties[0])
           +(g.counties.length>1?' +'+(g.counties.length-1):'')+'</span>';
@@ -621,12 +629,16 @@ function renderAlertsData(data){
          must state when the WARNING ends. If an advisory phase outlives it, the merged end would
          put a wrong time next to the warning's name; the union stays on the time bar inside. */
       var hEnd=mg?g.phases[0].latest:g.latest, hStart=mg?g.phases[0].earliest:g.earliest;
+      if(priority) hEnd=priority.ends;
       var hPend=!!(hStart&&Date.now()<hStart);
       var hWhen=hPend?("from "+new Date(hStart).toLocaleString("en-US", {timeZone:WEATHER_TZ,weekday:"short",hour:"numeric",minute:"2-digit"}))
                      :(hEnd?"until "+new Date(hEnd).toLocaleString("en-US", {timeZone:WEATHER_TZ,weekday:"short",hour:"numeric",minute:"2-digit"}):"");
       // Second line: the ACTION, because the first line already named the hazard. Products with
       // no instruction (statements, mostly) fall back to the What text, then to the prose.
-      var sub=firstSentence(bp.instruction);
+      // Keep the complete first NWS instruction paragraph visible for confirmed local
+      // storm warnings. The drawer still carries all paragraphs and individual products.
+      var action=priority&&alertParas(bp.instruction)[0];
+      var sub=action||firstSentence(bp.instruction);
       if(!sub){
         var wb=bullets.filter(function(b){ return b.k.toLowerCase()==="what"; })[0];
         sub=wb?wb.v:firstSentence(alertParas(bp.description)[0]||"");
@@ -650,7 +662,7 @@ function renderAlertsData(data){
           +'<span class="a2-ico">'+ic(alertIcon(g.ev,fcfg.ico))+'</span>'
           +'<span class="ab-hx">'
             +'<span class="ab-title">'+esc(g.ev)+(hWhen?' — '+esc(hWhen):'')+'</span>'
-            +(sub?'<span class="ab-sub">'+esc(sub)+'</span>':'')
+            +(sub?'<span class="ab-sub'+(action?' priority-action':'')+'">'+(action?'<strong>NWS instructions</strong> ':'')+esc(sub)+'</span>':'')
           +'</span>'
           +meBadge
           +'<span class="a-chev">▾</span>'
