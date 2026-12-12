@@ -244,6 +244,13 @@ The full design rationale — what each decision replaced, and why — lives in
 - **Quick navigation.** Alerts, Now, Radar, Hourly and 7-Day remain visible on a phone. More
   opens NWS, Rivers, Climate and Meteograms. Tap the town to change location or open saved places.
   The refresh button shows the most recent successful station check while it is current.
+- **Local storm warnings.** A verified warning changes the Alerts shortcut to Warning. The
+  banner shows the first NWS instruction paragraph. The storm bar shows the time remaining,
+  how the location matched and a direct link to radar. Check the warning polygon for your
+  address when using a representative town point.
+- **Weather timeline.** Open the timeline in Your day for forecast changes and sun times in Central Time.
+  The list identifies missing coverage. Hourly and daily model ranges explain how far apart
+  the middle half of the temperature estimates are and flag ranges that span freezing.
 - **The page is ordered by what a visitor came for.** Alerts and active mesoscale discussions,
   a short forecast when six consecutive hours and alert coverage are verified,
   then Now (with Your day's one-line takeaway beside the temperature) and Your day beside radar, then hourly beside the seven-day forecast, then

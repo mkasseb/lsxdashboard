@@ -57,7 +57,7 @@
 <link rel="preload" href="/assets/fonts/barlow-condensed-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/ibm-plex-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/ibm-plex-mono-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/dashboard.css?v=b81174487e01c052">
+<link rel="stylesheet" href="/assets/dashboard.css?v=2df71d6df7e87667">
 </head>
 <body>
 <!-- First focusable thing on the page, and deliberately ahead of the sprite so it stays that way.
@@ -241,13 +241,15 @@
      layout. role=status so the switch is announced, not just painted. -->
 <div class="active-bar" id="activeBar" role="status" hidden>
   <span class="active-dot" aria-hidden="true"></span><span id="activeBarText"></span>
+  <span id="stormCountdown" class="storm-countdown" aria-hidden="true" hidden></span>
+  <a class="storm-radar" href="#radarCard">Go to radar</a>
   <button type="button" class="active-toggle" id="activeToggle">Show the usual layout</button>
 </div>
 <!-- Road conditions, shown during the storm layout or under a covering winter warning (syncRoadLinks). -->
 <p class="resource-links road-links" id="roadLinks" hidden>
   <span class="resource-note">Road conditions:</span>
-  <a class="source-link" href="https://traveler.modot.org/map/" target="_blank" rel="noopener noreferrer">MoDOT Traveler Map <span aria-hidden="true">↗</span></a>
-  <a class="source-link" href="https://www.gettingaroundillinois.com/" target="_blank" rel="noopener noreferrer">Getting Around Illinois (IDOT) <span aria-hidden="true">↗</span></a>
+  <a class="source-link" href="https://traveler.modot.org/map/" target="_blank" rel="noopener noreferrer">MoDOT<span class="sr"> Traveler Map</span> <span aria-hidden="true">↗</span></a>
+  <a class="source-link" href="https://www.gettingaroundillinois.com/" target="_blank" rel="noopener noreferrer">IDOT<span class="sr"> Getting Around Illinois</span> <span aria-hidden="true">↗</span></a>
 </p>
 <!-- Layout: the answer first, the evidence beside it. Now + Your day sit next to radar so the three
      things people open a weather page for share the first screen; everything that is merely
@@ -278,6 +280,11 @@
     </div>
     <p id="glanceStatus" class="feed-status" data-state="unavailable" role="status" hidden></p>
     <div id="glance" aria-live="polite"><div class="loading">Reading the forecast…</div></div>
+    <details id="weatherTimeline" hidden>
+      <summary>Weather timeline <span id="timelineNext"></span></summary>
+      <ol id="timelineEvents"></ol>
+      <p id="timelineNote" class="stn"></p>
+    </details>
     <details class="disclosure" id="glanceWhy">
       <summary>How this is worked out</summary>
       <p>The dashboard uses the NWS hourly forecast, active local alerts, UV, air quality and SPC/WPC outlooks to pick the Now takeaway when there is notable weather. Routine conditions stay in Your day. A fresh station reading supplies the current hour's temperature and feels-like. Timing estimates look ahead, skipping hours that started more than 30 minutes ago. Cold mornings are judged against local normals and the date's historical lows when available. Without those, the cold-morning cue starts at 35°F.</p>
@@ -582,8 +589,8 @@
   <div class="resource-links">
     <a class="source-link" href="https://www.weather.gov/lsx/winter" target="_blank" rel="noopener noreferrer" aria-label="Winter Weather — NWS St. Louis (opens in a new tab)"><svg class="ic" aria-hidden="true"><use href="#i-snow"/></svg>Winter Weather <span aria-hidden="true">↗</span></a>
     <a class="source-link" href="https://aviationweather.gov/gfa/#obs" target="_blank" rel="noopener noreferrer" aria-label="Aviation Weather — Aviation Weather Center (opens in a new tab)"><svg class="ic" aria-hidden="true"><use href="#i-plane"/></svg>Aviation Weather <span aria-hidden="true">↗</span></a>
-    <a class="source-link" href="https://traveler.modot.org/map/" target="_blank" rel="noopener noreferrer" aria-label="MoDOT Traveler Map — Missouri road conditions (opens in a new tab)"><svg class="ic" aria-hidden="true"><use href="#i-pin"/></svg>MoDOT Traveler Map <span aria-hidden="true">↗</span></a>
-    <a class="source-link" href="https://www.gettingaroundillinois.com/" target="_blank" rel="noopener noreferrer" aria-label="Getting Around Illinois — IDOT road conditions (opens in a new tab)"><svg class="ic" aria-hidden="true"><use href="#i-pin"/></svg>Getting Around Illinois (IDOT) <span aria-hidden="true">↗</span></a>
+    <a class="source-link" href="https://traveler.modot.org/map/" target="_blank" rel="noopener noreferrer" aria-label="MoDOT Traveler Map — Missouri road conditions (opens in a new tab)"><svg class="ic" aria-hidden="true"><use href="#i-pin"/></svg>MoDOT<span class="sr"> Traveler Map</span> <span aria-hidden="true">↗</span></a>
+    <a class="source-link" href="https://www.gettingaroundillinois.com/" target="_blank" rel="noopener noreferrer" aria-label="Getting Around Illinois — IDOT road conditions (opens in a new tab)"><svg class="ic" aria-hidden="true"><use href="#i-pin"/></svg>IDOT<span class="sr"> Getting Around Illinois</span> <span aria-hidden="true">↗</span></a>
   </div>
 </details>
 </div>
@@ -616,19 +623,19 @@
 <script type="application/json" data-map-src="https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js"
   integrity="sha384-tXYNKOHx4T02jMP7YYCtBxPIv1B5gaA5mcVPBzqMp6d7VzWzxJgI2aWF/nJLrQdS" crossorigin="anonymous"></script>
 <script src="/assets/weather-contracts.js?v=ad8b9553dc77bd53"></script>
-<script src="/assets/weather-core.js?v=6c7afc3296cf7e58"></script>
-<script src="/assets/weather-feeds.js?v=faa6367ddacb6d95"></script>
+<script src="/assets/weather-core.js?v=21fbfef97e0c9f41"></script>
+<script src="/assets/weather-feeds.js?v=f4af76de3900cfcf"></script>
 <script src="/assets/forecast-view.js?v=0440d8ca635a225b"></script>
-<script src="/assets/dashboard-context.js?v=a31d70c957e31ff6"></script>
+<script src="/assets/dashboard-context.js?v=d8f66393d03495fb"></script>
 <script src="/assets/model-data.js?v=aa9f38687b71f14d" data-worker-src="/assets/model-worker.js?v=3df9c3b9bd2c3bc4"></script>
-<script src="/assets/forecast-range.js?v=5f955af677e50c45"></script>
-<script src="/assets/hourly-range.js?v=ee1dec6e184d1f77"></script>
+<script src="/assets/forecast-range.js?v=8a6d7afb10f5df21"></script>
+<script src="/assets/hourly-range.js?v=1b6f8ee2cab42123"></script>
 <script src="/assets/radar-map.js?v=e4fd1e6f037120fd"></script>
 <script src="/assets/station-map.js?v=28a078d94c91ec8b"></script>
 <script src="/assets/map-runtime.js?v=8d7e24a8fb07a11b"></script>
 <script src="/assets/location-controls.js?v=e8d4c7841ab62bab"></script>
 <script src="/assets/saved-view.js?v=6eab124901607437"></script>
 <script src="/assets/climate-view.js?v=25266aa30c2087c5"></script>
-<script src="/assets/dashboard.js?v=bfbfc4aba0d865bb"></script>
+<script src="/assets/dashboard.js?v=d411b8a45bc8addd"></script>
 </body>
 </html>

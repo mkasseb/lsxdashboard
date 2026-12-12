@@ -17,6 +17,7 @@ async function primary(p){return p.evaluate(()=>({hrs:JSON.stringify(renderHourl
    assert.match(await p.locator('.h24-svg').getAttribute('aria-label'),/NBM model range: the middle 50%.*P25–P75/);
    const input=p.locator('#hourlyCursor');await input.focus();await input.press('ArrowRight');
    assert.match(await p.locator('#hourlyDetail').innerText(),/NBM model range .*°F · middle estimate .*°F/);
+   assert.match(await p.locator('#hourlyDetail').innerText(),/middle half of model outcomes/);
    const info=p.locator('#nbmHourlyInfo'),help=info.locator('summary');
    assert.equal(await info.evaluate(e=>e.open),false);
    if(width<500)await help.tap();else{await help.focus();await help.press('Enter');}

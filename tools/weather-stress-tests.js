@@ -1966,6 +1966,68 @@ async function main() {
       await noOverflow(page);await page.locator('#rsFull').tap();
       assert.equal(await page.evaluate(()=>document.activeElement.id),'rsFull');
     },width);
+    await run('weather timeline orders Central events and withdraws independent failures',config('timeline',{timezone:'Asia/Tokyo',delayedRain:true,wave:9,gusts:[[0,96,64.37376]]}),async session=>{
+      const {page}=session, timeline=page.locator('#weatherTimeline');
+      await timeline.locator('summary').press('Enter');
+      await expectText(page,'#timelineEvents',/Gusts to 40 mph/);
+      await expectText(page,'#timelineEvents',/Sunset/);
+      await expectText(page,'#timelineEvents',/7:00 PM CDT.*80% chance of precipitation/s);
+      const times=await timeline.locator('time').evaluateAll(nodes=>nodes.map(t=>Date.parse(t.dateTime)));
+      assert(times.every((t,i)=>!i||t>times[i-1]));
+      session.change(config('timeline no gusts',{gridDown:true}));
+      await page.evaluate(()=>loadForecastGrid());
+      assert(await timeline.evaluate(e=>e.open),'Grid failure leaves the disclosure open');
+      assert.doesNotMatch(await timeline.innerText(),/Gusts to/);
+      await expectText(page,'#timelineNote',/Gust data is incomplete/);
+      await expectText(page,'#timelineEvents',/80% chance/);
+      await page.evaluate(()=>{feedChecks.hourly.successAt=Date.now()-FEEDS.hourly.age-1;freshnessCheck();});
+      assert(await timeline.isHidden());
+      assert.equal(await page.locator('#timelineEvents li').count(),0);
+    },390);
+    const heatFirst=alert('Extreme Heat Warning',base);heatFirst.properties.severity='Extreme';
+    const radarWarning=alert('Severe Thunderstorm Warning',base);
+    radarWarning.properties.instruction='First sentence. Second official sentence.\n\nMore detail.';
+    await run('storm layout prioritizes simultaneous radar warning without changing NWS text',config('multiple',{alerts:[heatFirst,radarWarning]}),async session=>{
+      const {page}=session;
+      await expectText(page,'#activeBarText',/Severe Thunderstorm Warning.*town point/i);
+      await expectText(page,'.priority-action',/First sentence. Second official sentence/);
+      await expectText(page,'#stormCountdown',/left/);
+      assert.equal(await page.locator('.warning-live').getAttribute('href'),'#alertsCard');
+      await page.locator('.storm-radar').click();
+      assert.equal(await page.evaluate(()=>location.hash),'#radarCard');
+      session.change(config('no verification',{alertsDown:true}));await page.evaluate(()=>loadAlerts());
+      assert(await page.locator('#stormCountdown').isHidden());
+      assert.equal(await page.locator('.warning-live').count(),0);
+      await expectText(page,'#activeBarText',/cannot be confirmed/);
+    },320);
+    const countyWarning=alert('Severe Thunderstorm Warning',base);
+    countyWarning.geometry=null;
+    countyWarning.properties.instruction='Current county guidance.';
+    countyWarning.properties.expires=new Date(base+10*60000).toISOString();
+    const pendingWarning=alert('Severe Thunderstorm Warning',base);
+    // Cross the onset within the two-minute alert freshness window. A longer
+    // simulated sleep also makes verification depend on a racing network refresh.
+    pendingWarning.properties.onset=new Date(base+30000).toISOString();
+    pendingWarning.properties.instruction='New polygon guidance.';
+    await run('storm layout respects the onset of a second segment',config('segments',{alerts:[pendingWarning,countyWarning]}),async({page})=>{
+      await expectText(page,'#activeBarText',/selected county/);
+      await expectText(page,'.priority-action',/Current county guidance/);
+      assert.equal(await page.locator('#stormCountdown').getAttribute('data-exp'),String(base+10*60000));
+      await page.clock.fastForward(31000);
+      await expectText(page,'#activeBarText',/Town point inside/);
+      await expectText(page,'.priority-action',/New polygon guidance/);
+      assert.equal(await page.locator('#stormCountdown').getAttribute('data-exp'),String(base+H));
+      await page.evaluate(()=>{feedChecks.alerts.successAt=Date.now()-FEEDS.alerts.age-1;freshnessCheck();});
+      await expectText(page,'#activeBarText',/cannot be confirmed/);
+      assert(await page.locator('#stormCountdown').isHidden());
+      assert.equal(await page.locator('.warning-live').count(),0);
+    },390);
+    await run('storm layout does not claim point coverage when zones fail',config('unknown',{pointsDown:true,alerts:[alert('Tornado Warning',base,true)]}),async({page})=>{
+      await expectText(page,'#activeBarText',/Local coverage is unverified/);
+      assert(await page.locator('#stormCountdown').isHidden());
+      assert.equal(await page.locator('.priority-action,.warning-live').count(),0);
+      assert(await page.locator('#dayAhead').isHidden());
+    },390);
     const stormReports=[['FUNNEL CLOUD',9,38.80,-90.88,'','2 W Lake St. Louis'],['HAIL',17,38.81,-90.85,1.75,'Wentzville'],['TSTM WND DMG',21,38.78,-90.70,'',"O'Fallon"],['HAIL',5,37.2,-93.3,1,'Springfield','SGF']];
     for(const width of [390,1280])await run('storm layout follows a covering warning '+width,config('storm layout',{alerts:[alert('Tornado Warning',base),alert('Severe Thunderstorm Warning',base,true)],reports:stormReports}),async session=>{
       const {page}=session;

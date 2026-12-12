@@ -79,6 +79,7 @@ function freshnessCheck(){
   if(typeof syncActiveMode==="function"&&!freshnessCheck._inActive){ freshnessCheck._inActive=true; try{ syncActiveMode(); }finally{ freshnessCheck._inActive=false; } }
   if(typeof syncRadarCalm==="function") syncRadarCalm();   // after the storm layout, which wins
   if(typeof syncStoryClock==="function") syncStoryClock();   // Weather Story graphics start and end on time
+  syncTimeline(now);
   if(renderTheCall._comfortAllowed!=null&&(renderTheCall._comfortAllowed!==briefingComfortAllowed()
     ||renderGlance._stamp!==glanceStamp(now))) renderTheCall(true);
   renderNwsMessages();
@@ -469,7 +470,7 @@ function renderHourly24(hrs){
     +'</svg>';
 
   var coverage=n<hourlyHours?'Only '+n+' forecast hours are available in this window; gaps have no forecast data. ':'';
-  el.innerHTML=sum+(nbmBand?'<p class="h24-range-key">Shading: middle 50% of NBM model outcomes</p>':'')
+  el.innerHTML=sum+(nbmBand?'<p class="h24-range-key">Shading: middle 50% of NBM model outcomes. A wider band means more uncertainty about the temperature.</p>':'')
     +'<div class="h24-wrap" data-hours="'+hourlyHours+'">'+svg+'<div class="h24-tip" id="h24tip"></div></div>'
     +'<input class="h24-cursor" id="hourlyCursor" type="range" min="0" max="'+(n-1)+'" value="0" step="1" aria-label="Forecast hour">'
     +'<div class="h24-detail" id="hourlyDetail" role="status" aria-live="polite"></div>'
@@ -1782,6 +1783,41 @@ function paintDayAhead(H,now){
   if(label.textContent!==text) label.textContent=text;
   line.hidden=!text;
 }
+// Grid and hourly loaders may finish in either order. Recompute only on a new input,
+// feed state change or minute boundary, including return from a sleeping tab.
+function syncTimeline(now){
+  var key=[locSeq,Math.floor(now/60000),feedState(feedChecks.hourly,now,FEEDS.hourly.age),
+    feedState(feedChecks.grid,now,FEEDS.grid.age)].join("|");
+  if(syncTimeline.key===key&&syncTimeline.hours===smart.hourlyAll&&syncTimeline.grid===forecastGrid) return;
+  syncTimeline.key=key; syncTimeline.hours=smart.hourlyAll; syncTimeline.grid=forecastGrid;
+  var H=bottomLineHours(forecastWindowHours(smart.hourlyAll,24,now));
+  var box=document.getElementById("weatherTimeline"), list=document.getElementById("timelineEvents");
+  var allowed=feedState(feedChecks.hourly,now,FEEDS.hourly.age)==="ready"&&H.length>=6;
+  var grid=feedState(feedChecks.grid,now,FEEDS.grid.age);
+  var gusts=grid==="ready"||grid==="partial"?forecastGrid.gusts:[];
+  var tomorrow=weatherDay(now).getTime()+86400000;
+  var result=allowed?timelineEvents(H,gusts,now,[sunTimes(current.lat,current.lon,now),
+    sunTimes(current.lat,current.lon,tomorrow)]):null;
+  var events=result?result.events:[];
+  var html="", first="", note="";
+  events.forEach(function(row,i){
+    var d=new Date(row.at), label=weatherTime(d,{hour:"numeric",minute:"2-digit",timeZoneName:"short"});
+    var time=row.at<=now?"This hour":(weatherParts(d).key===weatherParts(now).key?"":weatherTime(d,{weekday:"short"})+" ")+label;
+    if(!i) first=time+" · "+row.text;
+    html+='<li><time datetime="'+d.toISOString()+'">'+esc(time)+'</time><span>'+esc(row.text)+'</span></li>';
+  });
+  if(result) note="NWS hourly forecast and local sun times. Gusts shown from 30 mph."
+    +(result.incomplete?" Some forecast hours or precipitation chances are missing.":"")
+    +(result.windGap?" Gust data is incomplete.":"");
+  if(list.innerHTML!==html) list.innerHTML=html;
+  var next=document.getElementById("timelineNext"), caption=document.getElementById("timelineNote");
+  if(next.textContent!==first) next.textContent=first;
+  if(caption.textContent!==note) caption.textContent=note;
+  if(!events.length&&box.contains(document.activeElement)){
+    var title=document.getElementById("glanceTitle");title.tabIndex=-1; title.focus({preventScroll:true});
+  }
+  box.hidden=!events.length;
+}
 function renderGlance(H,hourlyReady,candidates,opts){
   var box=document.getElementById("glance"), card=document.getElementById("glanceCard");
   if(!box||!card) return;
@@ -1789,6 +1825,7 @@ function renderGlance(H,hourlyReady,candidates,opts){
   var hourlyState=feedState(feedChecks.hourly,now,FEEDS.hourly.age);
   renderGlance._stamp=glanceStamp(now);
   paintDayAhead(H,now);
+  syncTimeline(now);
   if(feedState(feedChecks.alerts,now,FEEDS.alerts.age)!=="ready")
     notes.push("Alert status is unverified. Check official NWS warnings.");
   var html, leadHtml="";
@@ -1887,6 +1924,8 @@ function tickCountdowns(){
     if(feedState(feedChecks.alerts,now,FEEDS.alerts.age)!=="ready"){
       alertsRetained=true;retainedAlertKey="";renderRetainedAlerts();
     }else renderAlertsData(lastAlertData);
+  }else if(lastAlertData&&renderAlertsData.nextOnset<=now){
+    renderAlertsData(lastAlertData);
   }
   if(callLocalAlert&&callLocalAlert.ends>0&&callLocalAlert.ends<=now){
     callLocalAlert=bottomLineLocalAlert(callAlertGroups,now);
@@ -1909,7 +1948,7 @@ function tickCountdowns(){
       el.classList.remove("urgent"); el.classList.add("expired");
       return;
     }
-    el.textContent=s;
+    if(el.textContent!==s) el.textContent=s;
     el.classList.remove("expired");
     el.classList.toggle("urgent", left<=15*60000);   // final quarter hour reads red
   });
