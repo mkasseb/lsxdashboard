@@ -84,6 +84,7 @@ async function main(){
     assert.equal(await day.getAttribute('aria-expanded'),'true');assert(await day.evaluate(e=>e===document.activeElement));
     await p.evaluate(()=>loadForecast._paint());assert.equal(await p.locator('#daily .day').first().getAttribute('aria-expanded'),'true');
     assert(await p.locator('#daily .day').first().evaluate(e=>e===document.activeElement));
+    assert.match(await p.locator('.nbm-spread').first().innerText(),/middle half of model outcomes/);
     await timingSummary.focus();await timingSummary.press('Enter');
     assert(await timing.evaluate(e=>e.open));assert(await p.locator('.nbm-comparison').first().isVisible());
     assert.match(await timing.innerText(),/NWS high.*Oct 9.*CDT/);

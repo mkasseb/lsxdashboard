@@ -885,10 +885,9 @@ A visitor during a tornado warning needs the warning, then the radar, then what 
 the ground. The usual page puts radar beside Now and Your day, and on a phone it sits a screen
 below them. The storm layout (`html.lsx-active`) rearranges the page for that one case.
 
-**What switches it.** `activeModeTrigger()` in `weather-core.js`: the strongest alert covering this
-location (`callLocalAlert`, the same value Your day reads) is warning or emergency level *and* is
-convective or a Flash Flood Warning. A river Flood Warning, a Heat Warning or a Winter Storm Warning
-keeps the usual layout. Radar is not what those readers need first. `activeModeNext()` holds the
+**What switches it.** `stormPriority()` in `weather-core.js` selects the strongest covering
+convective or flash flood warning independently of the briefing. A river Flood Warning, a Heat
+Warning or a Winter Storm Warning by itself keeps the usual layout. `activeModeNext()` holds the
 layout 30 minutes after the last covering warning so a reissue does not flap the page, and it never
 releases while the alert feed is unhealthy: the bar says the end of the warning cannot be confirmed.
 An outage alone never enters it. In degraded flat mode (zones unresolved) every LSX alert counts as
@@ -1170,3 +1169,24 @@ each with temperature and precipitation probability, plus a healthy alert check 
 alert or storm episode. It describes one forecast hour and the peak hourly chance in that window.
 It never turns a precipitation probability into a probability of a specific hazard. Hour rollover,
 location changes and feed ageing reconsider it even when no request has completed.
+
+## December 2026 weather details
+
+The storm bar checks warning windows per segment, including products with the same name.
+The countdown shows the latest end among current segments of the selected event. Each end
+uses the earlier of CAP end and expiry. A future segment cannot supply the instructions,
+polygon match or countdown until its onset. An alert outage removes the live shortcut and
+countdown. Unresolved zone coverage keeps the office-wide storm layout with an explicit
+location caveat. The banner preserves NWS wording and the drawer keeps the full instructions.
+
+The timeline reuses hourly NWS forecasts, grid gusts and local solar calculations. It sorts
+by instant and prints Central zone abbreviations so the two fall-back hours stay distinct.
+It includes the first precipitation chance of at least 20%, the first thunder and wintry
+mentions, the first drop to freezing, the peak gust of at least 30 mph and the forecast
+temperature extremes. Gaps suppress crossing and full-window claims. Stale hourly data
+removes the list. A missing gust feed leaves the other events in place.
+
+Daily and hourly NBM details explain the spread between the displayed 25th and 75th
+percentiles. The underlying values determine whether the range crosses freezing. A narrow
+temperature range says nothing about storm timing or the accuracy of an official warning.
+No new data requests or stored forecast fragments are needed.

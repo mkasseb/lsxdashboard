@@ -361,7 +361,9 @@ function syncActiveMode(){
     healthy=st==="ready"||st==="partial";
   }
   var local=typeof callLocalAlert!=="undefined"?callLocalAlert:null;
-  var next=activeModeNext(activeState,local,now,healthy);
+  var storm=local?stormPriority(callAlertGroups,now):null;
+  var next=activeModeNext(activeState,storm,now,healthy);
+  activeState.warning=healthy?storm:null;
   if(!next.active) activeState.optOut=false;
   activeState.active=next.active; activeState.lastHit=next.lastHit; activeState.event=next.event;
   activeState.until=next.until||0; activeState.unverified=!!next.unverified;
@@ -426,8 +428,16 @@ function activeBarText(){
     var t=typeof weatherTime==="function"?weatherTime(activeState.until,{hour:"numeric",minute:"2-digit"})+" CT":"shortly";
     return "The "+ev+" has ended. The storm layout stays until "+t+" in case it is reissued.";
   }
-  return activeState.optOut?"Usual layout. A "+ev+" covers this location."
-    :"Storm layout: radar and storm reports come first while a "+ev+" covers this location.";
+  var w=activeState.warning, prefix=activeState.optOut?"Usual layout. ":"Storm layout. ";
+  if(!w||w.scope!=="here") return prefix+ev+" in the LSX area. Local coverage is unverified. Check the NWS alert above.";
+  var end=w.ends?" until "+weatherTime(w.ends,{weekday:"short",hour:"numeric",minute:"2-digit"})+" CT":"";
+  if(w.hit==="polygon"){
+    var point=current.precision==="representative"?" Town point inside the polygon. Check your exact location."
+      :" Selected point inside the warning polygon.";
+    return prefix+"A "+ev+" covers this location."+point;
+  }
+  var area=w.hit==="county"?"county":w.hit==="fire"?"fire zone":"forecast zone";
+  return prefix+ev+" for the selected "+area+end+". Check the affected area above.";
 }
 function applyActiveMode(){
   var root=document.documentElement, on=activeState.active&&!activeState.optOut;
@@ -437,7 +447,23 @@ function applyActiveMode(){
   if(!bar) return;
   bar.hidden=!activeState.active;
   var words=activeBarText(); if(text.textContent!==words) text.textContent=words;
-  toggle.textContent=on?"Show the usual layout":"Show the storm layout";
+  var w=activeState.warning, countdown=document.getElementById("stormCountdown");
+  var verified=!!(w&&w.scope==="here"&&w.ends>Date.now());
+  var link=document.querySelector('#jumpNav a[href="#alertsCard"]');
+  link.classList.toggle("warning-live",verified);
+  var label=verified?"Warning":"Alerts";
+  if(link.textContent!==label) link.textContent=label;
+  if(verified){
+    if(countdown.dataset.exp!==String(w.ends)){
+      countdown.dataset.exp=w.ends;
+      countdown.textContent=fmtLeft(w.ends-Date.now());
+    }
+  }else if(countdown.hasAttribute("data-exp")){
+    countdown.removeAttribute("data-exp"); countdown.textContent="";
+  }
+  countdown.hidden=!verified;
+  var action=on?"Show the usual layout":"Show the storm layout";
+  if(toggle.textContent!==action) toggle.textContent=action;
   if(reports) reports.hidden=!on;
   if(fold) fold.hidden=!on;
   var was=root.classList.contains("lsx-active");

@@ -2363,3 +2363,31 @@ header #refresh{padding-block:3px;line-height:1.25;text-align:left}
 @container nowcard (max-width:480px){
   .cc-range .cr-lbl,.cc-range .cr-drop{flex-basis:100%}
 }
+
+/* Keep verified local warnings reachable after the banner scrolls away. */
+.jump a.warning-live,.jump a.warning-live[aria-current="location"]{background:var(--danger);color:var(--bg)}
+.jump a.warning-live:focus-visible{outline:2px solid currentColor;outline-offset:-4px}
+.storm-countdown{font:500 14px/1.4 var(--fm);color:var(--danger)}
+.storm-radar{display:inline-flex;align-items:center;min-height:44px}
+.ab-sub.priority-action{display:block;overflow:visible;font-size:16px;overflow-wrap:anywhere}
+.priority-action strong{display:block;font-size:13px;margin-top:6px}
+@media(max-width:680px){
+  #alerts .ab-head{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px}
+  .ab-head .a2-me,.ab-head .a2-where{grid-column:2;grid-row:2;justify-self:start;white-space:normal}
+  .ab-head .a-chev{grid-column:3;grid-row:1}
+  .active-bar{gap:0 12px;padding:8px 12px}
+  #activeBarText{flex:1 1 85%;font-size:15px}
+  .storm-countdown{margin-right:auto}
+  .active-toggle{flex-grow:1}
+}
+
+/* Keep the first event discoverable while the chronological list is folded. */
+#weatherTimeline{margin:10px 0 4px;border-block:1px solid var(--border)}
+#weatherTimeline summary{cursor:pointer;min-height:44px;padding-block:10px;font-size:15px;font-weight:650}
+#timelineNext{display:block;font-weight:400;font-size:14px;color:var(--muted);margin-top:4px}
+#weatherTimeline[open] #timelineNext{display:none}
+#timelineEvents{margin:0;padding:0;list-style:none}
+#timelineEvents li{display:grid;grid-template-columns:minmax(100px,32%) 1fr;gap:10px;padding-block:8px;
+  align-items:baseline;border-top:1px solid var(--border);font-size:15px;line-height:1.4}
+#timelineEvents time{font:500 13px/1.45 var(--fm);color:var(--muted)}
+#timelineNote,.nbm-period-detail .nbm-spread{font:400 13px/1.5 system-ui,sans-serif;margin:5px 0 10px}
