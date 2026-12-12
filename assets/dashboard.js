@@ -2093,6 +2093,7 @@ function initSectionMenu(){
   resize();
 }
 initSectionMenu();
+if(typeof DashboardView!=="undefined") DashboardView.init();
 initTheme();
 initLocationUI();
 initLocation();
@@ -2234,7 +2235,7 @@ function layoutMasonry(){
   var cols = w<=680 ? 1 : (w<=1100 ? 2 : 3);
   var colW = Math.floor((w-GAP*(cols-1))/cols);
   // Folded outlook cards are hidden and take no slot; the outlook row stands in for them.
-  var cards=[].slice.call(m.children).filter(function(c){return c.classList.contains("card")&&!c.hidden;});
+  var cards=[].slice.call(m.children).filter(visibleContextCard);
   if(!cards.length){ m.style.height="0px"; return; }
   m.classList.add("mready");
   // Pass 1a: set every card's width (all WRITES together)…
@@ -2265,6 +2266,7 @@ function layoutMasonry(){
   }
   data.forEach(function(d,i){ d.idx=i; });
   data.sort(function(a,b){
+    if(a.c.dataset.viewRank!=null&&b.c.dataset.viewRank!=null) return Number(a.c.dataset.viewRank)-Number(b.c.dataset.viewRank);
     var ta=tier(a.c.id), tb=tier(b.c.id);
     if(ta!==tb) return ta-tb;
     if(cols>1) return b.h-a.h;   // within a tier: tallest-first for tight packing
@@ -2345,6 +2347,9 @@ function layoutMasonry(){
   fitDayDates();
   document.dispatchEvent(new Event("lsxlayout"));
 }
+function visibleContextCard(c){
+  return c.classList.contains("card")&&!c.hidden&&!c.classList.contains("view-off");
+}
 /* Tab order and screen-reader order follow the DOM, but these cards are absolutely positioned, so
    after packing they can read in a wholly different order than they appear. Put the nodes into
    visual order (top row first, then left-to-right); since position comes from inline top/left,
@@ -2358,7 +2363,7 @@ function reorderMasonryDOM(m,data){
     if(Math.abs(a.top-b.top)>4) return a.top-b.top;   // same row within 4px
     return a.left-b.left;
   });
-  var kids=[].slice.call(m.children).filter(function(c){ return c.classList.contains("card")&&!c.hidden; });
+  var kids=[].slice.call(m.children).filter(visibleContextCard);
   var same=kids.length===visual.length;
   for(var i=0;same&&i<visual.length;i++){ if(kids[i]!==visual[i].c) same=false; }
   if(same) return;                                    // don't churn the DOM for no reason

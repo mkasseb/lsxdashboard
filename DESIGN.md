@@ -1190,3 +1190,25 @@ Daily and hourly NBM details explain the spread between the displayed 25th and 7
 percentiles. The underlying values determine whether the range crosses freezing. A narrow
 temperature range says nothing about storm timing or the accuracy of an official warning.
 No new data requests or stored forecast fragments are needed.
+
+## December 2026 dashboard views
+
+`DashboardView` has five optional sections. Forecasts and NWS text keep their paired desktop
+columns and single-column reading order on phones. Around your area moves with its heading.
+Eleven local cards have independent visibility and ordering. Detailed keeps the automatic
+packing tiers until a reader changes the card order. The same nodes move so the maps,
+disclosures, controls and their handlers survive a change.
+
+The View dialog edits a draft. Only Save view writes `lsxDashboardView.v1` to local storage.
+That record contains a mode and the custom lists of section IDs, card IDs and hidden IDs.
+Presets leave those lists intact. Only known IDs can affect layout. Invalid orders fall back
+to the default order. A write failure applies the choice in memory and displays a notice.
+There are no coordinates or forecast values in the record. Weather snapshots and saved
+locations retain their own versions.
+
+Visibility settings apply only in the usual layout and outside the promoted hazard area.
+Feed-owned `hidden` flags still control seasonal availability and calm outlooks. If the
+Outlook row is hidden, its calm cards can stand on their own. Jump links, URL fragments and
+outlook buttons temporarily reveal hidden destinations without saving a preference change.
+Entering storm layout closes an open dialog, returns focus to alerts and restores the
+normal storm controls. Leaving the storm layout reapplies the saved choices.

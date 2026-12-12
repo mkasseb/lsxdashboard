@@ -418,6 +418,140 @@ async function run(name,c,test,width=390) {
 async function main() {
   browser=await playwright[browserName].launch({headless:browserName!=='firefox',...(browserName==='firefox'?{firefoxUserPrefs:{'webgl.force-enabled':true,'webgl.disabled':false,'webgl.enable-webgl2':true,'gfx.webrender.software':true}}:{}),...(browserName==='chromium'?{executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox','--enable-unsafe-swiftshader']}: {})});
   try {
+    const viewKey='lsxDashboardView.v1';
+    const mode=name=>'#viewForm input[value="'+name+'"]';
+    const item=id=>'#viewForm [data-section="'+id+'"]';
+    const essentialCards=['alertsCard','currentCard','radarCard','glanceCard','h24Card','forecastCard'];
+    for(const width of [320,1280])await run('dashboard view presets, custom order, reload and reset '+width,config('views',{touch:width<600}),async({page})=>{
+      const open=page.locator('#viewButton'), save=page.locator('#viewSave');
+      if(width===320)await open.tap();else await open.press('Enter');
+      assert(await page.locator('#viewDialog').isVisible());
+      assert(await page.locator(mode('detailed')).isChecked());
+      assert(await page.locator('.view-body').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+      await page.locator(mode('essential')).check();
+      await page.keyboard.press('Escape');
+      assert(await open.evaluate(e=>document.activeElement===e));
+      assert.equal(await page.evaluate(k=>localStorage.getItem(k),viewKey),null);
+      await open.click();
+      await page.locator(item('outlookCard')+' [data-move="-1"]').press('Enter');
+      assert(await page.locator(mode('custom')).isChecked());
+      assert(await page.locator(item('outlookCard')+' [data-move="1"]').evaluate(e=>e===document.activeElement));
+      await page.locator(item('nwsSection')+' input').uncheck();
+      await page.locator('#viewLocal summary').click();
+      await page.locator(item('obsCard')+' input').uncheck();
+      await page.locator(item('rainCard')+' [data-move="-1"]').click();
+      await save.click();
+      assert(await page.locator('#callCard').isHidden());
+      assert(await page.locator('#obsCard').isHidden());
+      assert(await page.evaluate(()=>outlookCard.nextElementSibling===forecastSection));
+      assert(await page.evaluate(()=>+rainCard.dataset.viewRank < +storyCard.dataset.viewRank));
+      await noCardOverlap(page);
+      await page.reload({waitUntil:'domcontentloaded'});
+      await page.waitForFunction(()=>typeof refreshInFlight!=='undefined'&&refreshInFlight===null&&snapSafeSeq===locSeq);
+      assert(await page.evaluate(()=>outlookCard.nextElementSibling===forecastSection));
+      assert(await page.locator('#obsCard').isHidden());
+      await open.click();await page.locator(mode('essential')).check();await save.click();
+      for(const id of essentialCards)assert(await page.locator('#'+id).isVisible(),id+' remains in Essential');
+      for(const id of ['contextPack','outlookCard','moreWeatherResources'])assert(await page.locator('#'+id).isHidden(),id+' hidden');
+      if(width===320)await page.locator('#jumpMore').click();
+      await page.locator('#jumpNav [href="#climateCard"]').click();
+      assert(await page.locator('#climateCard').isVisible());
+      assert(await page.locator('#obsCard').isHidden(),'A shortcut does not bring back unrelated local cards');
+      assert.equal(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).mode,viewKey),'essential');
+      await open.click();await page.locator(mode('custom')).check();
+      assert(!await page.locator(item('nwsSection')+' input').isChecked(),'Remember custom view across presets');
+      await save.click();
+      assert(await page.evaluate(()=>outlookCard.nextElementSibling===forecastSection));
+      await open.click();await page.locator('#viewReset').click();await page.locator('#viewCancel').click();
+      assert(await page.locator('#callCard').isHidden());
+      await open.click();await page.locator('#viewReset').click();await save.click();
+      assert(await page.evaluate(()=>forecastSection.nextElementSibling===outlookCard));
+      for(const id of ['callCard','obsCard','contextPack','moreWeatherResources'])assert(await page.locator('#'+id).isVisible());
+      await noCardOverlap(page);
+    },width);
+    async function assertHourlyFit(page){
+      const size=await page.evaluate(()=>{
+        const container=document.getElementById('hourly24'),svg=container.querySelector('.h24-svg');
+        return {actual:svg.viewBox.baseVal.width,available:container.clientWidth};
+      });
+      assert(size.available>0);
+      assert.equal(size.actual,size.available,'A forecast loaded while hidden must fit its card as soon as it appears');
+    }
+    await run('dashboard view fits the hourly chart after a shortcut or preset reveals it',config('hidden hourly',{
+      storage:{[viewKey]:{mode:'custom',hidden:['forecastSection']}}
+    }),async({page})=>{
+      assert(await page.locator('#h24Card').isHidden());
+      await page.locator('#jumpNav a[href="#h24Card"]').click();
+      await assertHourlyFit(page);
+      assert.deepEqual(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).hidden,viewKey),['forecastSection']);
+      await page.locator('#viewButton').click();
+      await page.locator('#viewSave').click();
+      assert(await page.locator('#h24Card').isHidden());
+      await page.setViewportSize({width:1280,height:900});
+      await page.clock.runFor(400);
+      await page.locator('#viewButton').click();
+      await page.locator(mode('essential')).check();
+      await page.locator('#viewSave').click();
+      await assertHourlyFit(page);
+    },320);
+    await run('dashboard view preserves promoted hazards, warning priority and settings',config('view storm',{storage:{[viewKey]:{mode:'custom',hidden:['forecastSection','nwsSection','contextPack','riskCard','riversCard']}}}),async session=>{
+      const {page}=session;
+      assert(await page.locator('#forecastSection').isHidden());
+      await page.evaluate(()=>{setAttention('riskCard',true);setAttention('riversCard',true);});
+      for(const id of ['riskCard','riversCard'])assert(await page.locator('#attention #'+id).isVisible());
+      await page.locator('#viewButton').click();
+      session.change(config('storm',{alerts:[alert('Tornado Warning',base)]}));
+      await page.evaluate(()=>loadAlerts());
+      assert(await page.locator('#viewDialog').isHidden());
+      for(const id of ['alertsCard','h24Card','reportsCard','activeBar','callCard'])assert(await page.locator('#'+id).isVisible());
+      await assertHourlyFit(page);
+      await page.locator('#activeFold [data-show="context"]').click();
+      assert(await page.locator('#contextPack').isVisible());
+      await page.locator('#activeToggle').click();
+      assert(await page.locator('#contextPack').isHidden());
+      assert(await page.locator('#activeBar').isVisible());
+      await page.locator('#jumpNav a[href="#h24Card"]').click();
+      assert(await page.locator('#h24Card').isVisible());
+      await page.locator('#ol-drought').click();
+      assert(await page.locator('#droughtCard').isVisible());
+      await noCardOverlap(page);
+    },390);
+    await run('dashboard view tolerates damaged and unavailable storage',config('bad view',{storage:{[viewKey]:'{bad JSON'}}),async({page})=>{
+      assert(await page.locator('#contextPack').isVisible());
+      await page.evaluate(()=>{Object.defineProperty(window,'localStorage',{get(){throw new Error('Storage denied');}});});
+      await page.locator('#viewButton').click();
+      await page.locator(mode('essential')).check();
+      await page.locator('#viewSave').click();
+      await expectText(page,'#viewNotice',/until you reload/);
+      assert(await page.locator('#contextPack').isHidden());
+      for(const id of essentialCards)assert(await page.locator('#'+id).isVisible());
+    });
+    await run('dashboard view validates saved IDs and honors direct links on a short screen',config('view fragment',{
+      search:'#climateCard',storage:{[viewKey]:{mode:'custom',sections:['alertsCard','nwsSection','nwsSection','<bad>','radarCard'],
+        cards:['riskCard','riskCard'],hidden:['alertsCard','radarCard','currentCard','glanceCard','contextPack','climateCard','<bad>']}}
+    }),async({page})=>{
+      for(const id of essentialCards.concat('climateCard'))assert(await page.locator('#'+id).isVisible(),id);
+      assert(await page.locator('#obsCard').isHidden());
+      assert(await page.evaluate(()=>forecastSection.nextElementSibling===outlookCard));
+      await page.setViewportSize({width:320,height:480});
+      await page.locator('#viewButton').click();
+      assert.equal(await page.locator('#viewSections li').count(),5);
+      assert.equal(await page.locator('#viewCards li').count(),11);
+      await page.locator(item('contextPack')+' input').check();
+      await page.locator('#viewLocal summary').click();
+      await page.locator(item('winterCard')+' [data-move="-1"]').press('Enter');
+      assert(await page.locator('#viewDialog').evaluate(d=>d.scrollWidth<=d.clientWidth+1&&d.scrollHeight<=d.clientHeight+1));
+      const save=await page.locator('#viewSave').boundingBox();
+      assert(save.height>=44&&save.y>=0&&save.y+save.height<=480,'Save remains reachable without a second scrollbar');
+      await page.locator('#viewSave').click();
+      const result=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),viewKey);
+      assert.deepEqual(result.hidden,['climateCard']);
+      assert.equal(result.cards.at(-2),'winterCard');
+      assert(await page.locator('#climateCard').isHidden());
+      await page.evaluate(()=>{location.hash='#obsCard';});
+      await page.evaluate(()=>{location.hash='#climateCard';});
+      await page.locator('#climateCard').waitFor({state:'visible'});
+    },320);
     await run('dry forecast and all duration controls',config('dry'),async({page})=>{
       await expectText(page,'#precipEvents',/No measurable precipitation/);await durations(page);
     });

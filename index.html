@@ -57,7 +57,7 @@
 <link rel="preload" href="/assets/fonts/barlow-condensed-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/ibm-plex-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/ibm-plex-mono-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/dashboard.css?v=2df71d6df7e87667">
+<link rel="stylesheet" href="/assets/dashboard.css?v=8ed28f3b14aea7d5">
 </head>
 <body>
 <!-- First focusable thing on the page, and deliberately ahead of the sprite so it stays that way.
@@ -207,7 +207,15 @@
 
 <!-- Keep one set of destinations so keyboard, storm-mode and context navigation agree. -->
 <div class="jump-wrap">
-<div class="sticky-context"><a id="stickyLocation" href="#locForm" aria-label="Change selected forecast location"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span id="stickyPlace">Lake St. Louis, MO</span></a><span class="sticky-kind" id="stickyKind">Town point</span></div>
+<div class="sticky-context">
+  <a id="stickyLocation" href="#locForm" aria-label="Change selected forecast location"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span id="stickyPlace">Lake St. Louis, MO</span></a>
+  <span class="sticky-kind" id="stickyKind">Town point</span>
+  <button type="button" id="viewButton" aria-haspopup="dialog" aria-controls="viewDialog" hidden>
+    <svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+      <path d="M2 6h3m4 0h9M2 14h9m4 0h3"/><circle cx="7" cy="6" r="2"/><circle cx="13" cy="14" r="2"/>
+    </svg>View
+  </button>
+</div>
 <nav class="jump" id="jumpNav" aria-label="Jump to a section">
   <a href="#alertsCard">Alerts</a>
   <a href="#currentCard">Now</a>
@@ -225,6 +233,7 @@
 </div>
 
 <main id="main" tabindex="-1">
+<p id="viewNotice" role="status"></p>
 
 <div id="snapBar" class="snapbar"><span class="sb-spin"></span><span id="snapBarText"></span></div>
 
@@ -386,7 +395,7 @@
   <div class="attention-head"><h2 id="attentionTitle">Worth a look today</h2><span class="attention-sub">Moved up from Around your area because these are not calm right now</span></div>
   <div class="attention-cards" id="attentionCards"></div>
 </section>
-<div class="planning-grid">
+<div class="planning-grid" id="forecastSection">
 <section class="card " id="h24Card">
     <div class="hourly-head">
       <h2><span class="hourly-title-mobile">Plan your day</span><span class="hourly-title-desktop">Hourly forecast</span></h2>
@@ -438,7 +447,7 @@
   <p class="ol-story" id="olStory" hidden>Today–Day 3 from NWS St. Louis: <a href="#storyCard">Weather Story</a></p>
   <p class="ol-note" id="outlookNote"></p>
 </section>
-<div class="nws-band">
+<div class="nws-band" id="nwsSection">
 <section class="card " id="callCard">
     <div class="call-head">
       <h2 id="keyMessagesTitle">NWS Local Forecast</h2>
@@ -596,6 +605,40 @@
 </div>
 </main>
 
+<dialog id="viewDialog" aria-labelledby="viewTitle" aria-describedby="viewIntro">
+  <form id="viewForm">
+    <div class="view-top">
+      <h2 id="viewTitle">Dashboard view</h2>
+      <button type="button" id="viewClose" aria-label="Close without saving">×</button>
+    </div>
+    <div class="view-body">
+      <p id="viewIntro">Alerts, Now, Your day and radar stay at the top. Elevated risks and river levels always appear.</p>
+      <p id="viewStorm" hidden>Storm layout is active. Your choices take effect when the usual layout returns.</p>
+      <fieldset class="view-modes">
+        <legend class="sr">Choose a view</legend>
+        <label><input type="radio" name="view" value="essential"><span>Essential</span></label>
+        <label><input type="radio" name="view" value="detailed"><span>Detailed</span></label>
+        <label><input type="radio" name="view" value="custom"><span>Custom</span></label>
+      </fieldset>
+      <p id="viewDescription"></p>
+      <h3>Sections</h3>
+      <p>Check what to show. Use the arrows to change the order.</p>
+      <ol id="viewSections" class="view-list" aria-label="Dashboard sections"></ol>
+      <details id="viewLocal">
+        <summary>Choose local cards</summary>
+        <p>Cards appear when relevant. Open a shortcut to see a hidden section for this visit.</p>
+        <ol id="viewCards" class="view-list" aria-label="Around your area cards"></ol>
+      </details>
+      <p class="sr" id="viewUpdate" role="status"></p>
+    </div>
+    <div class="view-actions">
+      <button type="button" id="viewReset">Reset</button>
+      <button type="button" id="viewCancel">Cancel</button>
+      <button type="submit" id="viewSave">Save view</button>
+    </div>
+  </form>
+</dialog>
+
 <!-- The canonical attribution table lives in the README's licence section. On-page data credits
      name Open-Meteo and its upstream air-quality and geocoding sources, with a data-licence link.
      Basemap credits sit on each map; the severe-weather disclaimer stays visible here. -->
@@ -623,10 +666,11 @@
 <script type="application/json" data-map-src="https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js"
   integrity="sha384-tXYNKOHx4T02jMP7YYCtBxPIv1B5gaA5mcVPBzqMp6d7VzWzxJgI2aWF/nJLrQdS" crossorigin="anonymous"></script>
 <script src="/assets/weather-contracts.js?v=ad8b9553dc77bd53"></script>
-<script src="/assets/weather-core.js?v=21fbfef97e0c9f41"></script>
+<script src="/assets/weather-core.js?v=80e4bcb60702fe9b"></script>
 <script src="/assets/weather-feeds.js?v=f4af76de3900cfcf"></script>
 <script src="/assets/forecast-view.js?v=0440d8ca635a225b"></script>
-<script src="/assets/dashboard-context.js?v=d8f66393d03495fb"></script>
+<script src="/assets/dashboard-context.js?v=df389772b5d33ceb"></script>
+<script src="/assets/dashboard-view.js?v=f9134a8078e52697"></script>
 <script src="/assets/model-data.js?v=aa9f38687b71f14d" data-worker-src="/assets/model-worker.js?v=3df9c3b9bd2c3bc4"></script>
 <script src="/assets/forecast-range.js?v=8a6d7afb10f5df21"></script>
 <script src="/assets/hourly-range.js?v=1b6f8ee2cab42123"></script>
@@ -636,6 +680,6 @@
 <script src="/assets/location-controls.js?v=e8d4c7841ab62bab"></script>
 <script src="/assets/saved-view.js?v=6eab124901607437"></script>
 <script src="/assets/climate-view.js?v=25266aa30c2087c5"></script>
-<script src="/assets/dashboard.js?v=d411b8a45bc8addd"></script>
+<script src="/assets/dashboard.js?v=2b7e155794bc5c58"></script>
 </body>
 </html>

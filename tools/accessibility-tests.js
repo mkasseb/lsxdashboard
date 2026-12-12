@@ -7,7 +7,7 @@ const engine=process.env.WEATHER_BROWSER||'chromium',report=[];
 (async()=>{
  const browser=await playwright[engine].launch({headless:engine!=='firefox',...(engine==='chromium'?{executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']}:{})});setBrowser(browser);
  try{
-  for(const width of [320,1440])for(const state of ['normal','observation outage','warning']){
+  for(const width of [320,1440])for(const state of ['normal','observation outage','warning','view settings']){
    const scenario=config('Accessibility '+state,{aqi:225,uv:11});
    if(state==='warning')scenario.alerts=[alert('Tornado Warning',scenario.now)];
    const s=await open(scenario,width),p=s.page;
@@ -33,6 +33,11 @@ const engine=process.env.WEATHER_BROWSER||'chromium',report=[];
     await p.locator('#nbmDailyToggle').check();
     await p.locator('#nbmInfo details').evaluate(e=>e.open=true);
     await p.locator('#nbmHourlyInfo').evaluate(e=>e.open=true);
+    if(state==='view settings'){
+     await p.locator('#viewButton').click();
+     await p.locator('#viewLocal summary').click();
+     assert(await p.locator('#viewDialog').isVisible());
+    }
     for(const theme of ['dark','light']){
      await p.evaluate(t=>{applyTheme(t);layoutMasonry();},theme);await p.clock.runFor(400);
      const audit=await new AxeBuilder({page:p}).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze();
