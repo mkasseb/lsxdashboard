@@ -121,7 +121,11 @@ function extendedNbmDays(official,model,today){
   }
   return out;
 }
+// The deferred forecast can grow by three rows just as a reader presses Outlook
+// below it. Keep the pressed cell in place until its native click has completed.
+var outlookPress=null;
 function renderMeteogramPreview(){
+  if(outlookPress&&outlookPress.seq===locSeq){outlookPress.pending=true;return;}
   var box=document.getElementById("mgpChart"); if(!box) return;
   var rows=[].slice.call(document.querySelectorAll("#daily .day-item"));
   var official=rows.map(function(row){return row.dataset.forecastDate;});
@@ -149,6 +153,21 @@ function renderMeteogramPreview(){
 }
 function initMeteogramPreview(){
   var card=document.getElementById("meteogramCard"); if(!card) return;
+  document.getElementById("outlookCells").addEventListener("pointerdown",function(e){
+    if(e.isPrimary&&e.button===0) outlookPress={id:e.pointerId,seq:locSeq,pending:!!(outlookPress&&outlookPress.pending)};
+  },true);
+  function release(e){
+    var press=outlookPress;
+    if(!press||(e.type!=="blur"&&e.pointerId!==press.id)) return;
+    requestAnimationFrame(function(){
+      if(outlookPress!==press) return;
+      outlookPress=null;
+      if(press.pending&&press.seq===locSeq) renderMeteogramPreview();
+    });
+  }
+  document.addEventListener("pointerup",release,true);
+  document.addEventListener("pointercancel",release,true);
+  window.addEventListener("blur",release);
   var key="lsx.extendedNbm.collapsed";
   try{ if(localStorage.getItem(key)==="1") card.open=false; }catch(e){}
   card.addEventListener("toggle",function(){

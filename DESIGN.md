@@ -1151,3 +1151,22 @@ is 0, a real instant. Both are link-only origins (`NAV_ONLY` in `tools/check.py`
 
 **Not added.** USGS earthquakes: off-topic for a weather page.
 
+
+## December 2026 usability release
+
+The compact header keeps one set of search and saved-location controls. At 800px and below the
+selected place opens them. At 1150px and below More exposes secondary destinations in the same
+navigation landmark. Those anchors still activate the context and storm handlers. Escape returns
+focus to More. The ordinary link row remains scrollable until the controller starts.
+
+The station check clock reports the successful check, distinct from the observation time. The
+NWS point forecast retains both original endpoints even when the station reports a value outside
+them. Only the coloured segment represents the forecast. The track extends to include the reading
+and the text explains the difference. The overnight comparison uses the local date of the next
+daytime period so a pre-dawn high can be labelled today.
+
+The short summary links to Your day. It needs six contiguous NWS hours including the current one,
+each with temperature and precipitation probability, plus a healthy alert check and no covering
+alert or storm episode. It describes one forecast hour and the peak hourly chance in that window.
+It never turns a precipitation probability into a probability of a specific hazard. Hour rollover,
+location changes and feed ageing reconsider it even when no request has completed.

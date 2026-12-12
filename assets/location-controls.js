@@ -608,7 +608,7 @@ var STATE_ABBR={"Alabama":"AL","Alaska":"AK","Arizona":"AZ","Arkansas":"AR","Cal
 function abbrState(s){ return STATE_ABBR[s]||s; }
 function cleanPlace(s){ return String(s||"").replace(/[<>]/g,"").replace(/\s+/g," ").trim().slice(0,80); }
 function locationPanelFolds(){
-  return !!(window.matchMedia&&window.matchMedia("(max-width:680px)").matches);
+  return !!(window.matchMedia&&window.matchMedia("(max-width:800px)").matches);
 }
 /* Folding the panel must never strand focus inside it: whatever had focus in the header moves to
    the place name that reopens it. */
@@ -659,7 +659,7 @@ function initLocationUI(){
      search when the window narrows or the phone rotates), open it instead: hiding a focused input
      drops focus to <body>. */
   if(window.matchMedia){
-    var phone=window.matchMedia("(max-width:680px)"), header=document.querySelector("header");
+    var phone=window.matchMedia("(max-width:800px)"), header=document.querySelector("header");
     var onPhone=function(){
       if(!phone.matches) return;
       var a=document.activeElement;

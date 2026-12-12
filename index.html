@@ -57,7 +57,7 @@
 <link rel="preload" href="/assets/fonts/barlow-condensed-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/ibm-plex-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/ibm-plex-mono-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/dashboard.css?v=2a693ea863f539b6">
+<link rel="stylesheet" href="/assets/dashboard.css?v=b81174487e01c052">
 </head>
 <body>
 <!-- First focusable thing on the page, and deliberately ahead of the sprite so it stays that way.
@@ -172,12 +172,6 @@
       <div class="sub">Eastern Missouri and Southwest Illinois Weather</div>
     </div>
   </div>
-  <div class="header-right">
-    <button class="refresh-btn" id="refresh" title="Refresh everything now">
-      <span class="dot" id="statusDot" data-state="loading"></span><span id="refreshLabel">Refresh</span>
-    </button>
-    <button id="themeBtn" title="Theme: auto (tap to change)" aria-label="Toggle light/dark theme"><svg class="ic" aria-hidden="true"><use href="#i-theme-auto"/></svg></button>
-  </div>
 </div>
 
 <div class="locbar">
@@ -202,12 +196,16 @@
   <p id="townShareUnavailable" hidden>Search for a city or town to share its forecast.</p>
   <p>Town links share a representative point. Anyone with an exact location link can see the selected coordinates. Use My location for more precise warning checks and always follow official NWS warnings.</p>
 </details>
+  <div class="header-right">
+    <button class="refresh-btn" id="refresh" title="Refresh everything now">
+      <span class="dot" id="statusDot" data-state="loading"></span><span><span id="refreshLabel">Refresh</span><small id="nowCheck"></small></span>
+    </button>
+    <button id="themeBtn" title="Theme: auto (tap to change)" aria-label="Toggle light/dark theme"><svg class="ic" aria-hidden="true"><use href="#i-theme-auto"/></svg></button>
+  </div>
 <div id="locFeedback" role="status" aria-live="polite"></div>
 </header>
 
-<!-- Jump links. The wrapper stays a direct child of <body> so it can stick after the header has
-     scrolled away. The links keep their native horizontal scrolling; edge buttons appear only
-     when a phone-width bar has more sections in that direction. -->
+<!-- Keep one set of destinations so keyboard, storm-mode and context navigation agree. -->
 <div class="jump-wrap">
 <div class="sticky-context"><a id="stickyLocation" href="#locForm" aria-label="Change selected forecast location"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span id="stickyPlace">Lake St. Louis, MO</span></a><span class="sticky-kind" id="stickyKind">Town point</span></div>
 <nav class="jump" id="jumpNav" aria-label="Jump to a section">
@@ -216,13 +214,14 @@
   <a href="#radarCard">Radar</a>
   <a href="#h24Card">Hourly</a>
   <a href="#forecastCard">7-Day</a>
+  <button type="button" id="jumpMore" aria-controls="jumpExtra" aria-expanded="false">More</button>
+  <div id="jumpExtra">
   <a href="#callCard">NWS</a>
   <a href="#riversCard">Rivers</a>
   <a href="#climateCard">Climate</a>
   <a class="jump-out" href="/meteograms" data-meteogram-link title="Hour-by-hour model graphs for this location (NBM, GFS, ECMWF…)"><svg class="ic" aria-hidden="true"><use href="#i-stats"/></svg><span class="jump-out-label">Meteograms</span></a>
+  </div>
 </nav>
-<button class="jump-step jump-prev" type="button" aria-label="Scroll sections left">‹</button>
-<button class="jump-step jump-next" type="button" aria-label="Scroll sections right">›</button>
 </div>
 
 <main id="main" tabindex="-1">
@@ -253,6 +252,7 @@
 <!-- Layout: the answer first, the evidence beside it. Now + Your day sit next to radar so the three
      things people open a weather page for share the first screen; everything that is merely
      context waits below. Plain CSS grid places these bands, so no script reparents cards. -->
+<p id="dayAhead" hidden><a href="#glanceCard">Your day</a> <span id="dayAheadText"></span></p>
 <div class="top-band">
 <div class="now-stack">
 <section class="card hero" id="currentCard">
@@ -281,7 +281,7 @@
     <details class="disclosure" id="glanceWhy">
       <summary>How this is worked out</summary>
       <p>The dashboard uses the NWS hourly forecast, active local alerts, UV, air quality and SPC/WPC outlooks to pick the Now takeaway when there is notable weather. Routine conditions stay in Your day. A fresh station reading supplies the current hour's temperature and feels-like. Timing estimates look ahead, skipping hours that started more than 30 minutes ago. Cold mornings are judged against local normals and the date's historical lows when available. Without those, the cold-morning cue starts at 35°F.</p>
-      <p>Your day includes a rain answer for the available hours in the next 24 hours. A single Later row can summarize the seven-day forecast beyond that window. Clothing advice follows changes in feels-like between 7 AM and 10 PM over the next 15 hours. The summary needs at least six usable hourly periods, and clothing advice needs at least three in its window. Official warnings above and NWS Key Messages take precedence.</p>
+      <p>The short summary below the alerts shows a forecast temperature and the peak hourly chance of precipitation across six consecutive NWS hours, including the current hour. Your day includes a rain answer for the available hours in the next 24 hours. A single Later row can summarize the seven-day forecast beyond that window. Clothing advice follows changes in feels-like between 7 AM and 10 PM over the next 15 hours. The summary needs at least six usable hourly periods, and clothing advice needs at least three in its window. Official warnings above and NWS Key Messages take precedence.</p>
     </details>
   </section>
 </div>
@@ -616,19 +616,19 @@
 <script type="application/json" data-map-src="https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js"
   integrity="sha384-tXYNKOHx4T02jMP7YYCtBxPIv1B5gaA5mcVPBzqMp6d7VzWzxJgI2aWF/nJLrQdS" crossorigin="anonymous"></script>
 <script src="/assets/weather-contracts.js?v=ad8b9553dc77bd53"></script>
-<script src="/assets/weather-core.js?v=277d05ce3b1b9bc1"></script>
+<script src="/assets/weather-core.js?v=6c7afc3296cf7e58"></script>
 <script src="/assets/weather-feeds.js?v=faa6367ddacb6d95"></script>
 <script src="/assets/forecast-view.js?v=0440d8ca635a225b"></script>
-<script src="/assets/dashboard-context.js?v=7bbf5291a649a1ee"></script>
+<script src="/assets/dashboard-context.js?v=a31d70c957e31ff6"></script>
 <script src="/assets/model-data.js?v=aa9f38687b71f14d" data-worker-src="/assets/model-worker.js?v=3df9c3b9bd2c3bc4"></script>
 <script src="/assets/forecast-range.js?v=5f955af677e50c45"></script>
 <script src="/assets/hourly-range.js?v=ee1dec6e184d1f77"></script>
 <script src="/assets/radar-map.js?v=e4fd1e6f037120fd"></script>
 <script src="/assets/station-map.js?v=28a078d94c91ec8b"></script>
 <script src="/assets/map-runtime.js?v=8d7e24a8fb07a11b"></script>
-<script src="/assets/location-controls.js?v=23b1576ce0f0d74f"></script>
+<script src="/assets/location-controls.js?v=e8d4c7841ab62bab"></script>
 <script src="/assets/saved-view.js?v=6eab124901607437"></script>
-<script src="/assets/climate-view.js?v=d7b1e797b55b32ce"></script>
-<script src="/assets/dashboard.js?v=766c391405bcbe42"></script>
+<script src="/assets/climate-view.js?v=25266aa30c2087c5"></script>
+<script src="/assets/dashboard.js?v=bfbfc4aba0d865bb"></script>
 </body>
 </html>

@@ -78,7 +78,10 @@ async function main(){
      }else assert((await p.locator(key==='daily'?'.nbm-inline':'.nbm-hourly-band').count())>0,'Valid '+key+' guidance still renders');
     }
     audit.live.push({width,test:'Untouched daily/hourly NBM integration',daily:{status:models.daily.status,run:dailyModel.run,ageHours:(Date.now()-Date.parse(dailyModel.run))/3600000},hourly:{status:models.hourly.status,run:hourlyModel.run,ageHours:(Date.now()-Date.parse(hourlyModel.run))/3600000}});
+    const rangeInfo=p.locator('#nbmHourlyInfo');
+    if(!await rangeInfo.evaluate(e=>e.open))await rangeInfo.locator('summary').click();
     const hero=await p.locator('#callRow').textContent();await p.locator('#nbmHourlyToggle').uncheck();assert.equal(await p.locator('.nbm-hourly-band').count(),0);assert.equal(await p.locator('#callRow').textContent(),hero);await p.locator('#nbmHourlyToggle').check();
+    await rangeInfo.locator('summary').click();
     const source=p.locator('#briefWhy > summary');await source.focus();await source.press('Enter');assert(await p.locator('#briefWhy').evaluate(e=>e.open));assert((await source.boundingBox()).height>=44);
     await p.evaluate(()=>loadAFD());assert(await source.evaluate(e=>e===document.activeElement));assert(await p.locator('#briefWhy').evaluate(e=>e.open));await source.press('Enter');
     for(const theme of ['light','dark']){

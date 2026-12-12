@@ -168,6 +168,18 @@ function rangeRow(d0,d1,now){
   return {lo:lo, hi:hi, nextDay:nextDay, mark:rangeMark(lo,hi,now), drop:drop};
 }
 
+// Keep the NWS endpoints fixed. Extend the scale only where the station is outside them.
+// A little headroom keeps the current marker visually distinct from a forecast endpoint.
+function observationScale(row,temp){
+  var min=Math.min(row.lo,row.hi), max=Math.max(row.lo,row.hi);
+  if(temp==null||temp>=min&&temp<=max) return {left:0,right:0,mark:row.mark,delta:0};
+  var delta=temp<min?temp-min:temp-max, padding=Math.max(1,(max-min)*0.05);
+  var low=Math.min(min,temp-padding), high=Math.max(max,temp+padding);
+  var a=row.lo>row.hi?high:low, b=row.lo>row.hi?low:high;
+  return {left:rangeMark(a,b,row.lo),right:1-rangeMark(a,b,row.hi),
+    mark:rangeMark(a,b,temp),delta:delta};
+}
+
 function alertParas(txt){
   return String(txt||"").split(/\n\s*\n/).map(function(p){ return p.replace(/\s*\n\s*/g," ").trim(); }).filter(Boolean);
 }
@@ -727,12 +739,31 @@ function bottomLineHours(hrs){
     if(rh!=null&&!isFinite(rh)) rh=null;
     var pop=precipChance(p.probabilityOfPrecipitation);
     var mph=parseMph(p.windSpeed), sf=p.shortForecast||"", t=p.temperature;
-    H.push({t:t,d:d,end:end,endText:p.endTime||"",hr:weatherParts(d).hour,pop:pop,rh:rh,mph:mph,
+    H.push({t:t,d:d,end:end,endText:p.endTime||"",condition:sf,hr:weatherParts(d).hour,pop:pop,rh:rh,mph:mph,
             dew:dewF(t,rh),fl:feelsLikeF(t,rh,mph),
             thund:/thunder|t-?storm/i.test(sf),wint:/snow|sleet|wintry|freezing|blizzard/i.test(sf),
             fog:/fog/i.test(sf),clear:clearFrostSky(sf),day:!!p.isDaytime});
   });
   return H;
+}
+
+/* A short, time-bounded forecast under the alerts. A missing hour cannot lower the peak
+   or shift the last temperature into a different time slot. */
+function dayAheadText(H,now){
+  var hour=3600000, start=Math.floor(now/hour)*hour;
+  if(H.length<6) return "";
+  var peak=null;
+  for(var i=0;i<6;i++){
+    var h=H[i];
+    if(+h.d!==start+i*hour||+h.end!==+h.d+hour||!Number.isFinite(h.t)||h.pop==null) return "";
+    if(!peak||h.pop>peak.pop) peak=h;
+  }
+  var last=H[5], base=new Date(now);
+  var sky=typeof last.condition==="string"&&last.condition.length<=40?last.condition.trim():"";
+  var temp=last.t+"° at "+whenWord(last.d,base)+(sky?" ("+sky.toLowerCase()+")":"");
+  var chance=peak.pop<20?"Under 20% chance of precipitation through "+whenWord(last.end,base)
+    :peak.pop+"% chance of precipitation "+(peak===H[0]?"this hour":"at "+whenWord(peak.d,base));
+  return temp+" · "+chance+".";
 }
 
 function clearFrostSky(text){

@@ -610,6 +610,26 @@ async function main() {
       await page.evaluate(()=>Promise.all([loadForecast(),loadAlerts()]));
       assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('radar-calm')),false,'An alert outage keeps the full radar');
     },390);
+    await run('Extended NBM arriving during a press keeps the Outlook target in place',config('outlook press'),async({page})=>{
+      let release;
+      const delayed=new Promise(resolve=>{release=resolve;});
+      await page.route(url=>url.searchParams.get('models')==='ncep_nbm_conus',async route=>{
+        await delayed;await route.fallback();
+      });
+      const cell=page.locator('#ol-hz37');
+      await cell.scrollIntoViewIfNeeded();
+      await page.waitForFunction(()=>deferredFeeds.meteogram);
+      assert.equal(await cell.getAttribute('aria-expanded'),'false');
+      await cell.hover();await page.mouse.down();
+      try{
+        const before=await cell.boundingBox();
+        release();await page.waitForFunction(()=>mgpState==='ready');
+        const after=await cell.boundingBox();
+        assert(Math.abs(after.y-before.y)<1,'A response above the button cannot move it during a press');
+      }finally{release();await page.mouse.up();}
+      await page.waitForFunction(()=>document.querySelectorAll('#mgpChart li').length===3);
+      assert(await page.locator('#hazardsCard').isVisible(),'Releasing the pointer opens the requested outlook');
+    },390);
     await run('Extended NBM waits for its section and follows the seven official dates',config('meteogram preview'),async({page})=>{
       const nbm=[];page.on('request',r=>{const u=new URL(r.url());if(u.hostname==='api.open-meteo.com'&&u.searchParams.get('models')==='ncep_nbm_conus')nbm.push(u);});
       await page.waitForTimeout(300);
@@ -1049,18 +1069,27 @@ async function main() {
       await page.evaluate(()=>document.fonts.ready);
       const jump=await page.locator('#jumpNav').evaluate(e=>({scroll:e.scrollWidth,client:e.clientWidth}));
       assert(jump.scroll<=jump.client+1,'Every section link fits a 390px bar: '+JSON.stringify(jump));
-      // Another engine's font metrics can overflow the bar by a sliver. The edge button must not
-      // then sit over the last link, where scrolling could never uncover it.
-      const sliver=await page.evaluate(()=>{
-        const nav0=document.getElementById('jumpNav'),end=nav0.querySelector('a:last-child'),cs=getComputedStyle(nav0);
-        const free=nav0.getBoundingClientRect().right-parseFloat(cs.borderRightWidth)-parseFloat(cs.paddingRight)-end.getBoundingClientRect().right;
-        const style=document.createElement('style');style.id='testSliver';style.textContent='#jumpNav a:last-child{padding-right:'+(parseFloat(getComputedStyle(end).paddingRight)+free+4)+'px}';document.head.append(style);
-        window.dispatchEvent(new Event('resize'));
-        const nav=document.getElementById('jumpNav'),last=nav.querySelector('a:last-child'),r=last.getBoundingClientRect();
-        const hit=document.elementFromPoint(Math.min(r.right,nav.getBoundingClientRect().right)-12,r.top+r.height/2);
-        const out={overflow:nav.scrollWidth-nav.clientWidth,hitLast:!!hit&&(hit===last||last.contains(hit))};style.remove();window.dispatchEvent(new Event('resize'));return out;
-      });
-      assert(sliver.overflow>0&&sliver.overflow<=8&&sliver.hitLast,'A sliver of overflow leaves the last link tappable: '+JSON.stringify(sliver));
+      const more=page.locator('#jumpMore'),extra=page.locator('#jumpExtra');
+      assert(await extra.isHidden());
+      assert.deepEqual(await page.locator('#jumpNav > a').allTextContents(),['Alerts','Now','Radar','Hourly','7-Day']);
+      await more.press('Enter');
+      assert(await extra.isVisible());
+      await expectText(page,'#jumpExtra .jump-out',/Meteograms/);
+      await page.keyboard.press('Tab');
+      assert.equal(await page.evaluate(()=>document.activeElement.hash),'#callCard');
+      await page.keyboard.press('Escape');
+      assert(await extra.isHidden());
+      assert.equal(await page.evaluate(()=>document.activeElement.id),'jumpMore');
+      await more.click();await page.locator('#currentCard h2').click();
+      assert(await extra.isHidden(),'Clicking outside dismisses the secondary links');
+      await expectText(page,'#nowCheck',/Station checked .* CT/);
+      await expectText(page,'#dayAheadText',/72° at 6pm.*precipitation through 7pm/);
+      await page.evaluate(()=>{smart.days[0]={day:{temperature:58},night:{temperature:44}};heroNow.temp=61;renderHeroToday();});
+      await expectText(page,'#ccToday',/NWS forecast.*44°.*58°.*3° above the forecast range/s);
+      assert(await page.evaluate(()=>{const t=document.querySelector('.cc-track'),f=t.querySelector('i'),m=t.querySelector('b');
+        return m.offsetLeft>f.offsetLeft+f.offsetWidth&&m.offsetLeft<t.clientWidth;}),'Observation is beyond the forecast fill');
+      await page.evaluate(()=>{feedChecks.hourly.successAt=Date.now()-FEEDS.hourly.age-1;freshnessCheck();});
+      assert(await page.locator('#dayAhead').isHidden(),'Overdue data cannot keep a forecast summary');
       await page.locator('#stickyLocation').click();
       assert(await page.locator('#locSearch').isVisible());assert.equal(await page.evaluate(()=>document.activeElement.id),'locSearch');
       assert(await page.locator('#locationTools').isVisible());
@@ -1927,7 +1956,9 @@ async function main() {
       assert(await page.locator('#afdCardBody').isVisible());
       for(const id of ['alertsCard','callCard','currentCard','radarCard','h24Card','riskCard','riversCard'])assert(await page.locator('#'+id).isVisible());
       await noCardOverlap(page);await noOverflow(page);
+      if(await page.locator('#jumpMore').isVisible()) await page.locator('#jumpMore').tap();
       await page.locator('#jumpNav a[href="#climateCard"]').tap();
+      assert.equal(await page.locator('#jumpMore').getAttribute('aria-expanded'),'false');
       assert(await page.locator('#climateCardBody').isVisible());
       await noCardOverlap(page);
       await page.locator('#rsFull').tap();
@@ -1941,6 +1972,7 @@ async function main() {
       await page.waitForFunction(()=>document.querySelectorAll('#reports .lsr-row').length===3);
       assert(await page.evaluate(()=>document.documentElement.classList.contains('lsx-active')),'A covering Tornado Warning turns the storm layout on');
       await expectText(page,'#activeBarText',/Tornado Warning covers this location/);
+      assert(await page.locator('#dayAhead').isHidden(),'Routine summary defers to the warning');
       assert.deepEqual(await page.evaluate(()=>[...document.querySelector('.top-band').children].map(e=>e.id||e.className)),['radarCard','now-stack'],'Radar leads in the DOM, so reading and tab order match the screen');
       await expectText(page,'#reports',/Funnel cloud.*Lake St. Louis.*of you/s);
       assert(!/Springfield/.test(await page.locator('#reports').innerText()),'Only the St. Louis office reports');
