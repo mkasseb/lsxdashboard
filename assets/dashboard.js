@@ -1700,7 +1700,11 @@ function renderTheCall(briefingOnly){
   }
   /* The outlook desks see hazards beyond the hourly edge. A warm-up is useful on a quiet
      day, so even lower-priority outlooks take it out of consideration. */
-  var outlooks=callRisk?[
+  function fresh(key){
+    var state=feedState(feedChecks[key],+now,FEEDS[key].age);
+    return state==="ready"||state==="partial";
+  }
+  var outlooks=callRisk&&fresh("risk")?[
     outlookVerdict(OUTLOOK_CFG.spc, spcRisk(callRisk.spc[0]).lvl, spcRisk(callRisk.spc[1]).lvl),
     outlookVerdict(OUTLOOK_CFG.ero, eroRisk(callRisk.ero[0]).lvl, eroRisk(callRisk.ero[1]).lvl),
     outlookVerdict(OUTLOOK_CFG.fire, fireRisk(callRisk.fire[0]).lvl, fireRisk(callRisk.fire[1]).lvl),
@@ -1708,7 +1712,7 @@ function renderTheCall(briefingOnly){
   ].filter(function(v){ return !!v; }):[];
   var season=ctx.ready?freezeSeason(ctx.hist,weatherParts(now).key):null;
   var candidates=bottomLineHourlyCandidates(hourlyReady?H:[],{now:now,obs:obs,climateFor:climateFor,freezeSeason:season,
-    uvPeak:uv.peak,aqi:callAqi,allowComfort:comfort,hasHazard:!!callLocalAlert||outlooks.length>0}).concat(outlooks);
+    uvPeak:fresh("uv")?uv.peak:null,aqi:fresh("aqi")?callAqi:null,allowComfort:comfort,hasHazard:!!callLocalAlert||outlooks.length>0}).concat(outlooks);
   function push(pri,ico,topic,label,headline,detail,action,tone,context,opts){
     candidates.push(bottomCandidate(pri,ico,topic,label,headline,detail,action,tone,context,opts));
   }
@@ -1772,7 +1776,7 @@ function paintNowTakeaway(){
 }
 // Revisit time-sensitive copy even when no new forecast arrives (sleep, outage, hour rollover).
 function glanceStamp(now){
-  return [Math.floor(now/3600000),locSeq,activeState.active].concat(["hourly","daily","alerts"].map(function(k){
+  return [Math.floor(now/3600000),locSeq,activeState.active].concat(["hourly","daily","alerts","grid","risk","uv","aqi"].map(function(k){
     return feedState(feedChecks[k],now,FEEDS[k].age);
   })).join("|");
 }
@@ -1838,7 +1842,20 @@ function renderGlance(H,hourlyReady,candidates,opts){
       :'<p class="glance-empty">No summary right now: the NWS hourly forecast for '+esc(current.name)
         +' is unavailable or out of date. '+officialSourceLink('https://forecast.weather.gov/MapClick.php?lat='+current.lat+'&lon='+current.lon,'NWS local forecast for '+current.name,'Open the NWS forecast ↗')+'</p>';
   }else{
-    var all=candidates.slice(), cutoff=H[H.length-1].end;
+    var grid=feedState(feedChecks.grid,now,FEEDS.grid.age);
+    var gusts=grid==="ready"||grid==="partial"?forecastGrid.gusts:[];
+    var all=candidates.concat(notableHourlyEvents(H,opts.now,gusts)), cutoff=H[H.length-1].end;
+    // Only a verified, currently covering warning can override the forecast timing.
+    var warning=feedState(feedChecks.alerts,now,FEEDS.alerts.age)==="ready"?stormPriority(callAlertGroups,now):null;
+    if(warning&&warning.scope==="here"&&/tornado|thunderstorm|flash flood/i.test(warning.event)){
+      var flood=/flash flood/i.test(warning.event), tornado=/tornado/i.test(warning.event);
+      var urgent=bottomCandidate(120,flood?"flood":"storm",flood?"flood":"storm",warning.event,
+        flood?"Move to higher ground":tornado?"Take tornado shelter now":"Take shelter indoors now",
+        "",flood?"Never drive through floodwater.":tornado?"Go to a basement or interior room away from windows.":"Stay away from windows.",
+        "danger",false,{notable:true});
+      urgent.urgent=true;
+      all.push(urgent);
+    }
     if(smart.weekDays&&smart.weekDays.length)
       all=all.concat(bottomLineWeekCandidates(smart.weekDays,cutoff,smart.hourlyAll,opts.freezeSeason));
     var model=buildBottomLine(all,callLocalAlert,true), wear=glanceWear(H,opts);
@@ -1849,8 +1866,6 @@ function renderGlance(H,hourlyReady,candidates,opts){
       html='<p class="glance-empty">An emergency alert is active here. Follow the alert above and official instructions.</p>';
     }else{
       var L=model.lead, action=L.action, showLead=bottomLineTakeawayEligible(L);
-      var mergeWear=showLead&&wear&&glanceTemperatureFamilies[L.topic]&&!L.alertAware;
-      if(mergeWear) action=(action?action+" ":"")+wear.advice;
       if(showLead) leadHtml='<div class="glance-lead tone-'+esc(L.tone)+'">'
         +'<span class="glance-lead-ico">'+glanceIcon(L.icon)+'</span>'
         +'<div><p class="glance-label">'+esc(L.label)+'</p>'
@@ -1865,7 +1880,7 @@ function renderGlance(H,hourlyReady,candidates,opts){
       if(!showLead&&!(rain&&L.topic==="precip"&&L.horizon==="hourly")) rows.unshift(L);
       if(rain&&rows.indexOf(rain)<0) rows.unshift(rain);
       var hasLater=rows.length>0&&rows[rows.length-1].horizon==="week";
-      if(wear&&!mergeWear&&!L.alertAware) rows.splice(Math.min(rows.length-(hasLater?1:0),2),0,wear);
+      if(wear&&!warning) rows.splice(Math.min(rows.length-(hasLater?1:0),2),0,wear);
       /* On phones the rain answer stays visible. Hiding a single row would cost a button of
          the same height, so collapse only starts at two hidden rows. Wider screens show all. */
       var keep=rain?rows.indexOf(rain):0, extra=rows.length-1;

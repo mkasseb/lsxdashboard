@@ -4,7 +4,7 @@
    ignores the collapse, and freeze severity reaching the DOM as amber vs red. Uses the stress
    suite's intercepted weather, so no live service is involved. */
 const assert=require('node:assert/strict'),playwright=require('playwright');
-const {open,config,setBrowser}=require('./weather-stress-tests');
+const {open,config,alert,setBrowser}=require('./weather-stress-tests');
 const engine=process.env.WEATHER_BROWSER||'chromium';
 async function card(p, showLead=true){
   await p.locator('#glance .glance-list li').first().waitFor({state:"attached"});
@@ -116,6 +116,46 @@ async function card(p, showLead=true){
       console.log('PASS glance uses the fresh station reading and shows Rain and Later');
     }finally{await s.context.close();}
 
+    const winter=Date.parse('2026-12-13T01:20:00-06:00');
+    const advisory=alert('Winter Weather Advisory',winter);
+    Object.assign(advisory.properties,{onset:'2026-12-14T00:00:00-06:00',ends:'2026-12-14T12:00:00-06:00',expires:'2026-12-14T12:00:00-06:00'});
+    for(const width of [390,1440]){
+      s=await open(config('Routine winter morning',{now:winter,temp:39,condition:'Clear',alerts:[advisory]}),width);p=s.page;
+      try{
+        await p.evaluate(()=>{
+          smart.hourlyAll=smart.hourlyAll.map((h,i)=>({...h,temperature:[40,39,38,35,34,33,32,33,37,39,40,41,44,45,45,47][i]||40}));
+          renderTheCall(true);
+        });
+        assert.match(await p.locator('#alerts').innerText(),/Winter Weather Advisory/);
+        assert(await p.locator('#ccTake').isHidden(),'32° in December needs no Now callout');
+        assert.match(await p.locator('#weatherTimeline').textContent(),/Low 32°/);
+        await p.evaluate(()=>{smart.hourlyAll[6].temperature=12;renderTheCall(true);});
+        assert.match(await p.locator('#ccTake').innerText(),/12° near 7am/);
+        assert.doesNotMatch(await p.locator('#ccTake').innerText(),/Alert active|Plan around|jacket|umbrella/i);
+        await p.evaluate(()=>{smart.hourlyAll[6].temperature=32;renderTheCall(true);});
+        assert(await p.locator('#ccTake').isHidden(),'a downgrade clears the old takeaway');
+        assert.deepEqual(s.errors,[]);
+        console.log('PASS routine winter morning, future advisory and cold escalation '+width);
+      }finally{await s.context.close();}
+    }
+    for(const [name,data,expected] of [
+      ['ordinary summer heat',{temp:86,rh:60},null],
+      ['dangerous heat',{temp:96,rh:80},/Dangerous heat/],
+      ['light rain',{pop:90,condition:'Light Rain'},null],
+      ['light snow',{now:winter,temp:28,pop:90,condition:'Light Snow'},null],
+      ['ice',{now:winter,temp:28,pop:50,condition:'Freezing Rain'},/Icy roads possible/],
+      ['wind gusts',{gusts:[[0,6,80]]},/Gusts to 50 mph/],
+      ['current tornado warning',{alerts:[alert('Tornado Warning',winter)],now:winter,temp:40},/Take tornado shelter now/]
+    ]){
+      s=await open(config(name,data),390);p=s.page;
+      try{
+        const slot=p.locator('#ccTake');
+        if(expected)assert.match(await slot.innerText(),expected);
+        else assert(await slot.isHidden(),name+' should not trigger a callout: '+await slot.textContent());
+        assert.deepEqual(s.errors,[]);
+        console.log('PASS Now callout '+name);
+      }finally{await s.context.close();}
+    }
     for(const [temp,tone,word] of [[32,'tone-warning','At freezing now'],[30,'tone-warning','Below freezing now'],[20,'tone-danger','Hard freeze now']]){
       s=await open(config('Glance freeze '+temp,{temp,condition:'Clear'}),390);p=s.page;
       try{

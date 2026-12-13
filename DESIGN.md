@@ -764,11 +764,28 @@ forecast evidence. It is never restored from the snapshot, and a location change
 the hourly feed. Colour is used only for the severity tone on the lead's rule and icons. On wide
 screens the lead and the supporting rows sit side by side, so the card costs one short band of height.
 
-Freezing is amber, not red, unless the low is 24° or colder ("Hard freeze by …"). A routine
-31° November morning in red trained readers to ignore red; the engine keeps the same priority so
-an ordinary freeze can still lead a quiet day. "Freezing early" became "Below freezing by 6am",
-because "early" read as early in the season. A first-freeze-of-season rule would need the
-season's observed minimums, which no current feed loads.
+### What qualifies for the Now callout
+
+The space beside the temperature stays empty unless an event explicitly qualifies. One
+event wins by priority. Routine forecasts, clothing advice and lower-level outlooks stay
+in Your day and the detailed cards. These thresholds are dashboard display choices.
+Official NWS alerts remain independent and retain their own location and timing.
+
+| Condition | When to show it |
+| --- | --- |
+| Cold | December through February in Central Time, 15°F or colder. In other months, seasonal freeze and frost risks. A feels-like temperature at or below −20°F always qualifies. |
+| Heat and temperature changes | Feels like 105°F or higher, or a sharp drop of at least 18°F within four consecutive hours on a warm-to-cool day. |
+| Rain and snow | Heavy rain or snow in the forecast, or at least six hours of rain at 80% or three hours of snow at 70%. Light precipitation, drizzle and flurries do not count toward those runs. |
+| Ice and travel | Freezing rain, freezing drizzle, sleet, ice pellets or ice storms. Blizzards, squalls and blowing snow can reduce visibility even without new precipitation. |
+| Thunderstorms | Explicit strong or severe storm wording, or thunder in the hourly forecast with at least a 60% precipitation chance. A precipitation probability is never reported as the probability of a storm. |
+| Wind and visibility | Sustained winds of 35 mph, gusts of 45 mph, dense or freezing fog, dense smoke or blowing dust. |
+| Exposure and outlooks | UV index 11 or higher, modeled AQI above 150, or severe storm, flood, winter or fire outlooks at level 2 or higher. |
+
+Single-hour heavy precipitation, icing and thunder cues need a reported precipitation
+chance of at least 30%. The time belongs to the qualifying forecast hour, even when
+a different type of weather arrives first. Gaps break consecutive-hour runs. An active,
+verified tornado, severe thunderstorm or flash flood warning covering the selected point
+takes priority. A future advisory cannot turn an ordinary forecast into a callout.
 
 On phones the card shows the lead and one row (Wear when present); the rest sits behind a
 44px "Show N more for today" button whose state survives refreshes. The collapse starts at two
@@ -1014,9 +1031,8 @@ records every stage regardless, so turning the flag on after a failure loses not
 
 ## November 2026: the answer beside the reading, and a radar sized by the weather
 
-**The takeaway sits beside the temperature.** Your day's lead ("Below freezing by 7am tomorrow",
-"Excellent outdoor conditions") moved into Now, next to the reading, so the answer and the evidence
-share the first screen. It is moved, not copied: Your day keeps its supporting rows, its status
+**The takeaway sits beside the temperature.** When a forecast event qualifies, Now shows its
+timing and a short action beside the reading. It is moved, not copied: Your day keeps its supporting rows, its status
 line and "How this is worked out", and no longer prints a lead of its own. The lead lives in a
 `#ccTake` slot inside `.cc-main`, filled the way `#ccToday` and `#ccUv` are. `loadCurrent()` and
 the observation-outage panel both build the slot and repaint it. So a dead observation feed
