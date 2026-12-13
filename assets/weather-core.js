@@ -296,7 +296,7 @@ function coldVerdict(nowT,mMin,cMin,high,unusual){
 
 /* Season-to-date low from observed daily minimums (ACIS), July 1 through yesterday. Today is
    left out so this morning's first freeze can't count itself as already old news. Patchy
-   history returns null, and null keeps every freeze visible. */
+   history returns null. Winter screening does not depend on that history. */
 function freezeSeason(hist,todayKey){
   if(!hist||!/^\d{4}-\d{2}-\d{2}$/.test(String(hist.start))||!Array.isArray(hist.mint)
      ||!/^\d{4}-\d{2}-\d{2}$/.test(String(todayKey))) return null;
@@ -313,11 +313,16 @@ function freezeSeason(hist,todayKey){
   if(e>s&&seen<(e-s)*0.8) return null;
   return {low:low, from:from, spring:m>=3&&m<=5};
 }
-/* A freeze is news the first time the season produces one, and again at the first hard
-   freeze (24° or colder). After that a 27° December morning is just December. Spring freezes
-   stay news because they hit budding plants, and 15° or colder is pipe weather every time. */
-function freezeIsNews(t,season){
-  if(t==null||t>32||!season||season.spring||t<=15) return true;
+/* Screen the forecast hour in Central Time, even while station history is loading.
+   In meteorological winter, save the callout for pipe-threatening cold. */
+function freezeIsNews(t,season,at){
+  if(t==null||t>32||t<=15) return true;
+  if(at!=null){
+    var month=weatherParts(at).month;
+    if(month===11||month<=1) return false;
+    if(month>=2&&month<=4) return true;
+  }
+  if(!season||season.spring) return true;
   if(season.low==null) return true;
   return t<=24?season.low>24:season.low>32;
 }
@@ -856,6 +861,50 @@ function aqiInfo(v){
   if(v<=300)return {c:"#c13bff",t:"Very Unhealthy",s:"Avoid prolonged exertion; move activities indoors."};
   return {c:"#ff3b3b",t:"Hazardous",s:"Avoid all outdoor physical activity."};
 }
+/* Look for specific impacts across the full day. A shower at noon must not supply
+   the time for evening ice. Probability alone says nothing about intensity. */
+function notableHourlyEvents(hours,now,gusts){
+  var events={}, rain=0, snow=0, peak=0, windy=null;
+  function add(priority,icon,topic,label,title,h,action,lasting){
+    if(events[topic]&&events[topic].priority>=priority) return;
+    var at=h.d<=now?"this hour":"near "+whenWord(h.d,now);
+    if(lasting) at="starting "+at;
+    events[topic]=bottomCandidate(priority,icon,topic,label,title+" "+at,"",action,
+      priority>=90?"danger":"warning",false,{notable:true});
+  }
+  hours.forEach(function(h,i){
+    var text=h.condition||"", pop=h.pop, gust=gridGustAt(gusts||[],+h.d);
+    if(gust>peak){ peak=gust; windy=h; }
+    if(/dense fog|freezing fog/i.test(text))
+      add(79,"fog","fog","Visibility",/freezing fog/i.test(text)?"Freezing fog possible":"Dense fog possible",h,
+        "Slow down and use low beams.");
+    if(/blowing dust|dust storm|dense smoke/i.test(text))
+      add(89,"fog","fog","Visibility",/smoke/i.test(text)?"Dense smoke possible":"Blowing dust possible",h,
+        "Avoid driving in low visibility.");
+    if(i&&h.d-hours[i-1].d!==3600000) rain=snow=0;
+    var light=/\blight\b|drizzle|flurries|slight chance/i.test(text);
+    rain=pop>=80&&!light&&!h.thund&&!h.wint&&/rain|showers/i.test(text)?rain+1:0;
+    snow=pop>=70&&!light&&/snow/i.test(text)?snow+1:0;
+    if(rain===6) add(60,"rain","precip","Rain","Several hours of rain likely",hours[i-5],
+      "Plan outdoor work around the rain.",true);
+    if(snow===3) add(88,"snow","precip","Travel","Several hours of snow likely",hours[i-2],
+      "Allow extra travel time.",true);
+    if(/blizzard|snow squall|blowing snow/i.test(text))
+      add(97,"snow","precip","Travel","Poor visibility in snow possible",h,"Consider delaying travel.");
+    if(pop==null||pop<30) return;
+    if(/freezing rain|freezing drizzle|ice pellets|ice storm|sleet/i.test(text))
+      add(96,"snow","precip","Travel","Icy roads possible",h,"Watch for slick bridges and ramps.");
+    if(/heavy snow/i.test(text))
+      add(94,"snow","precip","Travel","Heavy snow possible",h,"Consider delaying travel.");
+    if(/heavy rain|heavy showers/i.test(text))
+      add(87,"rain","precip","Rain","Heavy rain possible",h,"Avoid flooded roads.");
+    if(h.thund&&(/severe|strong thunderstorms/i.test(text)||pop>=60&&!/slight chance/i.test(text)))
+      add(95,"storm","precip","Lightning","Thunderstorms possible",h,"Move indoors if you hear thunder.");
+  });
+  if(peak>=45) add(82,"wind","wind","Wind","Gusts to "+Math.round(peak)+" mph",windy,"Secure loose outdoor items.");
+  return Object.values(events);
+}
+
 function bottomLineHourlyCandidates(H,opts){
   opts=opts||{};
   var now=opts.now||new Date(), i, candidates=[];
@@ -869,6 +918,7 @@ function bottomLineHourlyCandidates(H,opts){
   var nowT=opts.obs?opts.obs.t:(currentHour&&currentHour.t);
   var timedExtremes=opts.obs&&currentHour&&timed[0]!==currentHour?[currentHour].concat(timed):timed;
   var gaps=!!(n&&H[0].d>now)||H.some(function(h,j){return j>0&&h.d-H[j-1].d!==3600000;});
+  var notable={notable:true};
   var comfortOK=opts.allowComfort!==false&&!(opts.aqi>100);
   function push(pri,ico,topic,label,headline,detail,action,tone,context,extra){
     candidates.push(bottomCandidate(pri,ico,topic,label,headline,detail,action,tone,context,extra));
@@ -885,12 +935,7 @@ function bottomLineHourlyCandidates(H,opts){
     if(wet0<0&&H[i].pop>=40) wet0=i;
     if(wet0>=0&&wetEnd<0&&i>wet0&&H[i].pop!=null&&H[i].pop<30) wetEnd=i;
   }
-  var wetRun=0, highChanceRun=0, notableRain=false;
   for(i=(wet0<0?n:wet0);i<(wetEnd>wet0?wetEnd:n);i++){
-    if(i>wet0&&H[i].d-H[i-1].d!==3600000) wetRun=highChanceRun=0;
-    wetRun=H[i].pop>=40?wetRun+1:0;
-    highChanceRun=H[i].pop>=70?highChanceRun+1:0;
-    if(wetRun>=3||highChanceRun>=2) notableRain=true;
     if(H[i].pop>=30&&H[i].thund) hasThunder=true;
     if(H[i].pop>=30&&H[i].wint) hasWintry=true;
   }
@@ -921,7 +966,7 @@ function bottomLineHourlyCandidates(H,opts){
       else if(hasWintry) push(93,"snow","precip","Travel weather","Snow or wintry mix",span+more,
         "Allow extra travel time and watch for slick roads.","danger",false,{supportRank:0});
       else push(60,"rain","precip","Rain timing","Rain likely",span+more,
-        "Plan around the wet window.","warning",false,{supportRank:0,notable:notableRain});
+        "Plan around the wet window.","warning",false,{supportRank:0,notable:false});
     }
   }
 
@@ -946,12 +991,12 @@ function bottomLineHourlyCandidates(H,opts){
   });
   var maxFl=hottest?hottest.fl:null, wMax=windiest?windiest.mph:null;
   if(maxFl>=105) push(100,"heat","heat","Heat","Dangerous heat "+near(hottest.d),
-    "Heat index around "+maxFl+"°.","Limit outdoor exertion near peak heat.","danger");
+    "Heat index around "+maxFl+"°.","Limit outdoor exertion near peak heat.","danger",false,notable);
   else if(maxFl>=99) push(72,"heat","heat","Heat","High heat "+near(hottest.d),
     "Feels like "+maxFl+"°.","Take frequent breaks during outdoor work.","warning");
 
   if(coldest&&coldest.fl<=-20) push(102,"cold","cold","Cold","Dangerous cold "+near(coldest.d),
-    "Feels like "+coldest.fl+"°.","Limit time outside and cover exposed skin.","danger");
+    "Feels like "+coldest.fl+"°.","Limit time outside and cover exposed skin.","danger",false,notable);
 
   var localNow=weatherParts(now), today=localNow.key;
   var morning=null,trough=null,firstFreeze=null,coldestFreeze=null,frost=null,high=null;
@@ -961,7 +1006,7 @@ function bottomLineHourlyCandidates(H,opts){
     if(H[3]&&h.d>=H[3].d&&(!trough||h.t<trough.t)) trough=h;
     if(h.t<=32){
       if(!firstFreeze) firstFreeze=h;
-      if(h.d>now&&(!coldestFreeze||h.t<coldestFreeze.t)) coldestFreeze=h;
+      if(!coldestFreeze||h.t<coldestFreeze.t) coldestFreeze=h;
     }
     if(!frost&&h.hr>=3&&h.hr<=9&&h.clear&&h.mph!=null&&h.mph<=5&&h.dew!=null&&h.dew<=32&&h.t<=36) frost=h;
     if(h.d>now&&h.day&&weatherParts(h.d).key===today&&(!high||h.t>high.t)) high=h;
@@ -977,11 +1022,12 @@ function bottomLineHourlyCandidates(H,opts){
     unusual=belowNormal>=8||(lows.length>0&&mMin<lows[Math.floor(lows.length*0.15)]);
     if(unusual) coldDetail=belowNormal>=8?" · "+Math.round(belowNormal)+"° colder than normal":" · Among the coldest 15% for the date";
   }
-  var cold=coldVerdict(nowT,mMin,cMin,null,unusual);
-  function news(t){ return freezeIsNews(t,opts.freezeSeason); }
+  function news(h){ return h&&freezeIsNews(h.t,opts.freezeSeason,h.d); }
+  var morningCue=news(morning)?mMin:null;
+  var cold=coldVerdict(nowT,morningCue,cMin,null,unusual);
   // A routine 30° hour must not hide a newsworthy 22° one later in the same window.
   var firstNews=null;
-  timed.forEach(function(h){ if(!firstNews&&h.t!=null&&h.t<=32&&news(h.t)) firstNews=h; });
+  timed.forEach(function(h){ if(!firstNews&&h.t!=null&&h.t<=32&&news(h)) firstNews=h; });
   /* A 31° November morning is routine here; red is kept for a hard freeze (24° or colder) so
      the colour still means something on the night it matters. */
   function freezeTone(t){ return t!=null&&t<=24?"danger":"warning"; }
@@ -991,23 +1037,28 @@ function bottomLineHourlyCandidates(H,opts){
   }
   var observedFreeze=opts.obs&&opts.obs.t<=32&&currentHour;
   var hardFreezeAction="Protect plants, pipes and pets; cover exposed skin.";
-  var freezeAction="Expect frost; scrape windshields and watch for slick spots.";
-  var slickAction="Watch for freezing temperatures and slick spots where surfaces are wet.";
+  var freezeAction="Protect sensitive plants.";
   // The observed freeze describes now. Keep the colder forecast and its precautions if
   // temperatures are still falling, and carry the observed reading in that same cue.
   var upcoming=!!(observedFreeze&&coldestFreeze&&coldestFreeze.t<currentHour.t);
   var freeze=observedFreeze?(upcoming?coldestFreeze:currentHour):null;
-  if(freeze&&news(freeze.t)){
+  // Use the coldest reading, even when the first freezing hour is routine or the
+  // lowest temperature falls outside the morning window.
+  var lowest=freeze||coldestFreeze;
+  if(lowest&&lowest.t<=15){
+    push(86,"cold","cold","Hard freeze",lowest.t+"° "+near(lowest.d),
+      "","Protect exposed pipes and bring pets inside.","danger",false,notable);
+  }else if(freeze&&news(freeze)){
     push(upcoming&&freeze===morning?85:86,"cold","cold","Cold",
       freezeHeadline(freeze),
       upcoming?currentHour.t+"° now · low "+freeze.t+"°.":currentHour.t+"°.",
-      freeze.t<=24?hardFreezeAction:upcoming?freezeAction:slickAction,freezeTone(freeze.t));
-  }else if(firstNews&&(!morning||mMin>32||!news(mMin))) push(86,"cold","cold","Cold",
+      freeze.t<=24?hardFreezeAction:freezeAction,freezeTone(freeze.t),false,notable);
+  }else if(firstNews&&(!morning||mMin>32||!news(morning))) push(86,"cold","cold","Cold",
     freezeHeadline(firstNews),
-    firstNews.t+"°.",slickAction,freezeTone(firstNews.t));
-  else if(cold==="freezing"&&news(mMin)) push(85,"cold","cold","Cold",
+    firstNews.t+"°.",firstNews.t<=24?hardFreezeAction:freezeAction,freezeTone(firstNews.t),false,notable);
+  else if(cold==="freezing") push(85,"cold","cold","Cold",
     freezeHeadline(morning),
-    "Low "+mMin+"°.",mMin<=24?hardFreezeAction:freezeAction,freezeTone(mMin));
+    "Low "+mMin+"°.",mMin<=24?hardFreezeAction:freezeAction,freezeTone(mMin),false,notable);
   else if(cold==="falling"){
     // A daytime high compared with tomorrow's low is not itself a rapid drop.
     // Look for a fall of 18°F within four hours of consecutive forecast readings.
@@ -1026,9 +1077,9 @@ function bottomLineHourlyCandidates(H,opts){
       "","warning",false,{notable:!!rapid});
   }
   else if(cold==="cold"&&!frost&&!firstFreeze) push(unusual?56:48,"cold","cold","Temperature","Cold morning",
-    mMin+"° "+near(morning.d)+coldDetail+".","","neutral",false,{notable:unusual===true});
-  if(frost&&!firstFreeze&&!observedFreeze&&news(32)) push(80,"cold","frost","Frost","Frost possible",
-    "On windshields and roofs "+near(frost.d)+".","","warning");
+    mMin+"° "+near(morning.d)+coldDetail+".","","neutral");
+  if(frost&&!firstFreeze&&!observedFreeze&&freezeIsNews(32,opts.freezeSeason,frost.d)) push(80,"cold","frost","Frost","Frost possible",
+    "On windshields and roofs "+near(frost.d)+".","Cover sensitive plants.","warning",false,notable);
 
   for(i=0;i<timed.length;i++){ if(timed[i].fog){
     var fogHour=timed[i], morningFog=fogHour.hr>=4&&fogHour.hr<=9;
@@ -1038,7 +1089,7 @@ function bottomLineHourlyCandidates(H,opts){
   } }
 
   if(wMax>=35) push(78,"wind","wind","Wind","Very windy "+near(windiest.d),
-    "Sustained wind around "+wMax+" mph.","Secure loose outdoor objects.","danger");
+    "Sustained wind around "+wMax+" mph.","Secure loose outdoor objects.","danger",false,notable);
   else if(wMax>=25) push(65,"wind","wind","Wind","Windy "+near(windiest.d),
     "Sustained wind around "+wMax+" mph.","Use extra care with outdoor plans.","warning");
 
@@ -1046,15 +1097,15 @@ function bottomLineHourlyCandidates(H,opts){
   if(peak&&peak.t>now.getTime()){
     var uvR=Math.round(peak.v),uvAt=when(new Date(peak.t));
     if(uvR>=11) push(76,"uv","uv","Sun exposure","Extreme UV near "+uvAt,
-      "UV "+uvR+"; unprotected skin may burn in about "+Math.max(5,Math.round(200/uvR))+" minutes.",
-      "Use shade, protective clothing, and sunscreen.","danger");
+      "UV index "+uvR+".",
+      "Use shade, protective clothing, and sunscreen.","danger",false,notable);
     else if(uvR>=8) push(62,"uv","uv","Sun exposure","Very high UV near "+uvAt,
       "UV index around "+uvR+".","Use sun protection for outdoor plans.","warning",false,{notable:false});
   }
   if(opts.aqi!=null&&opts.aqi>100){
     var air=aqiInfo(opts.aqi);
     push(opts.aqi>300?110:opts.aqi>200?101:opts.aqi>150?90:75,"air","air","Air quality",
-      air.t+" air quality","Modeled AQI "+opts.aqi+".",air.s,opts.aqi>150?"danger":"warning");
+      air.t+" air quality","Modeled AQI "+opts.aqi+".",air.s,opts.aqi>150?"danger":"warning",false,{notable:opts.aqi>150});
   }
 
   var n0=-1;
@@ -1078,7 +1129,7 @@ function bottomLineHourlyCandidates(H,opts){
   }
 
   if(high&&(opts.obs||currentHour&&currentHour.d>=timingCutoff)&&!opts.hasHazard&&!candidates.some(function(c){ return c.priority>=60; })
-     &&coldVerdict(nowT,news(mMin)?mMin:null,cMin,high.t,unusual)==="warming"){
+     &&coldVerdict(nowT,morningCue,cMin,high.t,unusual)==="warming"){
     var highClimate=opts.climateFor?opts.climateFor(today):null;
     var departure=highClimate&&highClimate.hi!=null?Math.round(high.t-highClimate.hi):null;
     var normalText=departure?" · "+Math.abs(departure)+"° "+(departure>0?"warmer":"colder")+" than normal":
@@ -1203,7 +1254,7 @@ function bottomLineWeekCandidates(days,cutoff,hourly,season){
   if(hot) out.push(bottomCandidate(hot.temp>=100?57:53,"heat","heat","Later",
     "Hot weather "+hot.name,"Forecast high near "+Math.round(hot.temp)+"°.",
     "Plan strenuous outdoor work for cooler hours.","warning",false,opts));
-  var cold=strongest(P.filter(function(p){return !p.day&&p.temp!=null&&p.temp<=32&&freezeIsNews(p.temp,season);}),function(p){return -p.temp;});
+  var cold=strongest(P.filter(function(p){return !p.day&&p.temp!=null&&p.temp<=32&&freezeIsNews(p.temp,season,p.start);}),function(p){return -p.temp;});
   if(cold) out.push(bottomCandidate(55,"cold","cold","Later",
     "Freezing "+cold.name,"Forecast low near "+Math.round(cold.temp)+"°.",
     "Plan for freezing temperatures.","warning",false,opts));
@@ -1267,6 +1318,9 @@ function bottomLineAlertMatch(alert,candidate){
   if(!alert||!candidate) return false;
   if(candidate.horizon==="week") return false;
   var ev=(alert.event||"").toLowerCase();
+  // The alert banner owns official cold products and their effective times. A broad
+  // winter family match cannot establish that a forecast low overlaps an advisory.
+  if(candidate.topic==="cold"||candidate.topic==="frost"||/freeze|frost|wind chill|cold/.test(ev)) return false;
   /* These products fall into a presentation family by default, but semantically they are
      exclusive: a Dense Smoke Advisory must not rewrite a fire-weather outlook, and a Dense Fog
      Advisory must not rewrite a severe-storm candidate merely because both use fallback chrome. */
@@ -1275,7 +1329,7 @@ function bottomLineAlertMatch(alert,candidate){
   var fam=alert.family;
   if(candidate.alertFamilies&&candidate.alertFamilies.indexOf(fam)>=0) return true;
   if(fam==="convective") return candidate.topic==="storm"||(candidate.topic==="precip"&&candidate.icon==="storm");
-  if(fam==="winter") return candidate.topic==="winter"||candidate.topic==="cold"||(candidate.topic==="precip"&&candidate.icon==="snow");
+  if(fam==="winter") return candidate.topic==="winter"||(candidate.topic==="precip"&&candidate.icon==="snow");
   return fam===candidate.topic;
 }
 
@@ -1305,7 +1359,6 @@ function bottomLineAlertHeadline(candidate,outdoor,alert){
              precip:"Be ready to move plans indoors",
              flood:"Avoid flood-prone travel during heavy rain",
              winter:"Allow extra time for winter travel",
-             cold:"Plan around freezing or dangerous cold",
              wind:"Secure loose outdoor objects",
              fire:"Avoid outdoor burning",
              air:"Limit prolonged outdoor exertion",
@@ -1325,8 +1378,7 @@ function bottomLineWindowAction(candidate,outdoor){
 // This gate is for the Now slot, not the briefing's useful routine rows.
 function bottomLineTakeawayEligible(candidate){
   return !!candidate&&candidate.horizon!=="week"&&!candidate.context
-    &&(candidate.alertAware||(candidate.notable==null
-      ?candidate.tone==="warning"||candidate.tone==="danger":candidate.notable));
+    &&candidate.notable===true;
 }
 
 function buildBottomLine(candidates,localAlert,preferTakeaway){
@@ -1338,7 +1390,12 @@ function buildBottomLine(candidates,localAlert,preferTakeaway){
   var sorted=(candidates||[]).filter(function(c){
     if(!c||(shelterWarning||exposureAlert||unsupportedWindHeat)&&c.tone==="good"&&(c.topic==="overnight"||c.topic==="outdoors")) return false;
     return typeof c.priority==="number"&&c.topic&&c.headline;
-  }).slice().sort(bottomLineCmp);
+  }).slice().sort(function(a,b){
+    // A routine earlier round must not hide a later impact of the same type.
+    if(preferTakeaway&&bottomLineTakeawayEligible(a)!==bottomLineTakeawayEligible(b))
+      return bottomLineTakeawayEligible(a)?-1:1;
+    return bottomLineCmp(a,b);
+  });
   var seen={}, unique=[];
   sorted.forEach(function(c){
     var key=(c.horizon||"hourly")+":"+c.topic;
@@ -1348,12 +1405,14 @@ function buildBottomLine(candidates,localAlert,preferTakeaway){
   var later=unique.filter(function(c){ return c.horizon==="week"; })[0];
   var today=unique.filter(function(c){ return c.horizon!=="week"; });
   var actionable=today.filter(function(c){ return !c.context; });
-  var sourceLead=(preferTakeaway&&actionable.filter(bottomLineTakeawayEligible)[0])||actionable[0]||null;
+  var sourceLead=actionable[0]||null;
+  if(preferTakeaway&&localAlert&&localAlert.level==="emergency"&&
+     !actionable.some(function(c){return c.urgent;})) return {lead:null,supports:[]};
   /* A local warning or emergency is more consequential than the generic priority table. When
      hourly/outlook evidence contains the same hazard, translate THAT candidate as the lead even
      if an unrelated condition has a numerically higher score. Watches and advisories stay in the
      normal ranking; the alert banner above already gives them authoritative placement. */
-  if(localAlert&&(localAlert.level==="emergency"||localAlert.level==="warning")){
+  if(!preferTakeaway&&localAlert&&(localAlert.level==="emergency"||localAlert.level==="warning")){
     var alertLead=actionable.filter(function(c){ return bottomLineAlertMatch(localAlert,c); })[0];
     if(alertLead) sourceLead=alertLead;
     else if(localAlert.level==="emergency") return {lead:null,supports:[]};
@@ -1364,8 +1423,8 @@ function buildBottomLine(candidates,localAlert,preferTakeaway){
   /* A scored comfort window can be a useful cutoff for heat or wind. It is not storm timing:
      rain may already be in progress or may end hours before that window, so its endpoint must not
      become "finish by" guidance for a storm/rain lead. */
-  var mergeOutdoor=!!(outdoor&&{heat:1,wind:1}[lead.topic]);
-  var alertAware=bottomLineAlertMatch(localAlert,lead);
+  var mergeOutdoor=!preferTakeaway&&!!(outdoor&&{heat:1,wind:1}[lead.topic]);
+  var alertAware=!preferTakeaway&&bottomLineAlertMatch(localAlert,lead);
   var urgentStorm=bottomLineUrgentStormAlert(localAlert,lead);
   if(alertAware){
     lead.headline=bottomLineAlertHeadline(lead,mergeOutdoor?outdoor:null,localAlert);
@@ -1409,12 +1468,6 @@ function buildBottomLine(candidates,localAlert,preferTakeaway){
    dresses for. Fails quiet (null) without at least three usable waking hours rather than
    guessing from one. Rain and winter cues come from the same NWS chances and wording the
    briefing uses, so the two never disagree about whether it is wet. */
-var glanceTemperatureFamilies={
-  cold:"temperature-cold",freeze:"temperature-cold",frost:"temperature-cold",
-  heat:"temperature-warm",uv:"temperature-warm",warming:"temperature-warm",
-  wear:"both"
-};
-
 function glanceWear(H,opts){
   opts=opts||{};
   var now=opts.now||new Date();

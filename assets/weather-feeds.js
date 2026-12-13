@@ -115,12 +115,12 @@ function loadForecastGrid(){
     var complete=precipEventSummary(d.properties,Date.now(),72).complete&&gusts.length>0;
     forecastGrid={status:"ready",properties:d.properties,gusts:gusts};
     feedUpdate("grid",complete?"ready":"partial",d.properties.updateTime);
-    renderPrecipEvents(); renderHourly24();
+    renderPrecipEvents(); renderHourly24(); renderTheCall(true);
   }).catch(function(){
     if(!fresh()) return;
     forecastGrid={status:"unavailable",properties:null,gusts:[]};
     feedUpdate("grid","unavailable");
-    renderPrecipEvents(); renderHourly24();
+    renderPrecipEvents(); renderHourly24(); renderTheCall(true);
   });
 }
 

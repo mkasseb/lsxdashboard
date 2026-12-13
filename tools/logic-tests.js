@@ -111,7 +111,8 @@ const SUBJECT = new Function(`
   ${lift(/^function stationMiles\(lat1,lon1,lat2,lon2\)\{[\s\S]*?^\}/m, 'stationMiles()')}
   ${lift(/^function aqiInfo\(v\)\{[\s\S]*?^\}/m, 'aqiInfo()')}
   ${lift(/^function freezeSeason\(hist,todayKey\)\{[\s\S]*?^\}/m, 'freezeSeason()')}
-  ${lift(/^function freezeIsNews\(t,season\)\{[\s\S]*?^\}/m, 'freezeIsNews()')}
+  ${lift(/^function freezeIsNews\(t,season,at\)\{[\s\S]*?^\}/m, 'freezeIsNews()')}
+  ${lift(/^function notableHourlyEvents\(hours,now,gusts\)\{[\s\S]*?^\}/m, 'notableHourlyEvents()')}
   ${lift(/^function bottomLineHourlyCandidates\(H,opts\)\{[\s\S]*?^\}/m, 'bottomLineHourlyCandidates()')}
   ${lift(/^function bottomLineWeekCandidates\(days,cutoff,hourly,season\)\{[\s\S]*?^\}/m, 'bottomLineWeekCandidates()')}
   ${lift(/^function bottomLineLocalAlert\(groups,nowMs\)\{[\s\S]*?^\}/m, 'bottomLineLocalAlert()')}
@@ -142,7 +143,7 @@ const SUBJECT = new Function(`
            compactDayName, compactCondition, precipChanceLabel, summaryPop, forecastImpact,
            summaryPopText, pairForecastPeriods, nwsWallTime, hourlyByDate, hrWord,
            whenWord, windowSpan, bottomLineHorizon, bottomLineWeekHorizon, bottomLineBriefingHorizon, dewF,
-           OUTLOOK_CFG, outlookVerdict, precipChance, bottomLineHours, bottomLineHourlyCandidates, bottomLineWeekCandidates, freezeSeason, freezeIsNews,
+           OUTLOOK_CFG, outlookVerdict, precipChance, bottomLineHours, bottomLineHourlyCandidates, bottomLineWeekCandidates, freezeSeason, freezeIsNews, notableHourlyEvents,
            currentObservationFresh, stationMiles, gridInterval, gridSeries, gridAmount, gridGustAt,
            precipEventSummary, forecastWindowHours, spcUtcTime, spcOutlookPeriod, spcThreatProbability, spcThreatText,
            bottomLineLocalAlert, bottomLineAlertMatch, buildBottomLine, bottomLineTakeawayEligible, glanceWear, tRamp,
@@ -926,7 +927,31 @@ check('saved HTML cannot restore stale current readings, risk or briefing',
   check('15 degrees is always news', FN(15, {low: 5}), true);
   check('spring freezes stay news', FN(30, {low: 10, spring: true}), true);
   check('unknown season history keeps the freeze', FN(28, null), true);
-  H = hours(EVE, 18, i => ({t: i === 0 ? 60 : (i === 12 ? 22 : 40), fl: i === 0 ? 60 : (i === 12 ? 22 : 40)}));
+  for(const month of [11,0,1]){
+    const now=new Date(2026,month,13,1);
+    for(const low of [32,28,24,16]){
+      const forecast=hours(now,18,i=>({t:i===6?low:39,fl:i===6?low:39}));
+      for(const season of [null,{low:40},{low:17}]){
+        const candidates=weather(forecast,{now,freezeSeason:season});
+        check('routine winter lows stay in the forecast '+[month,low,season?.low],topic(candidates,'cold'),null);
+      }
+    }
+    const icy=hours(now,18,i=>({t:i===6?32:i===10?15:39,fl:i===10?5:39}));
+    const deep=topic(weather(icy,{now}),'cold');
+    check('a later winter low of 15 gets its own time '+month,[deep.headline,deep.action],
+      ['15° near 11am','Protect exposed pipes and bring pets inside.']);
+    const chill=hours(now,18,()=>({t:16,fl:-20}));
+    check('dangerous wind chill is independent of air temperature '+month,topic(weather(chill,{now}),'cold').headline,'Dangerous cold now');
+    const drop=hours(now,18,i=>({t:i<3?56:32,fl:i<3?56:32}));
+    check('a sudden winter drop still qualifies '+month,topic(weather(drop,{now}),'cold').headline,'Sharp temperature drop');
+    const frost=hours(now,18,()=>({t:34,fl:34,clear:true,dew:30,mph:2}));
+    check('routine winter frost does not earn a callout '+month,topic(weather(frost,{now}),'frost'),null);
+  }
+  check('the LSX calendar determines when winter starts',FN(28,null,'2026-12-01T05:00:00Z'),true);
+  check('winter starts at midnight Central',FN(28,null,'2026-12-01T06:00:00Z'),false);
+  check('March freezes stay notable in Central time',FN(28,{low:12},'2026-03-01T06:00:00Z'),true);
+  // A gradual descent isolates the seasonal rule from a rapid drop of 18° in four hours.
+  H = hours(EVE,18,i=>({t:46-2*Math.min(i,12),fl:46-2*Math.min(i,12)}));
   check('a repeat hard freeze drops the cold card',
     topic(weather(H, {now: EVE, freezeSeason: {low: 18}}), 'cold'), null);
   check('the season\'s first hard freeze keeps it',
@@ -949,18 +974,49 @@ check('saved HTML cannot restore stale current readings, risk or briefing',
   check('a gradual fall remains a Your day candidate, not a Now takeaway',
     [gradual.headline,eligible(gradual)], ['Temperatures falling',false]);
   check('an abrupt cooling step earns the Now slot', eligible(topic(weather(H),'cold')), true);
-  for(const [pops,expected] of [[[50],false],[[70,70],true],[[50,50,50],true],[[70,null,70],false]]){
+  for(const [pops,expected] of [[[50],false],[[70,70],false],[[50,50,50],false],[[70,null,70],false]]){
     const wet=hours(NOW,12,i=>({pop:i<pops.length?pops[i]:0}));
     check('Now rain window '+JSON.stringify(pops), eligible(topic(weather(wet),'precip')),expected);
   }
   const fair=weather(hours(NOW,12));
   check('no routine fair-weather candidate earns the takeaway',fair.some(eligible),false);
-  const prolongedRain=weather(hours(NOW,12,i=>({pop:i<3?45:0})));
+  const prolongedRain=SUBJECT.notableHourlyEvents(hours(NOW,12,i=>({pop:i<6?80:0,condition:'Rain'})),NOW);
   const routineBeforeRain={topic:'warming',priority:70,headline:'Routine warming',tone:'neutral'};
   check('Now can promote a lower-ranked notable candidate without changing the briefing model',
     [SUBJECT.buildBottomLine([routineBeforeRain,...prolongedRain]).lead.topic,
      SUBJECT.buildBottomLine([routineBeforeRain,...prolongedRain],null,true).lead.topic],
     ['warming','precip']);
+  check('tone and broad alert association alone never create a callout',
+    eligible({tone:'danger',alertAware:true}),false);
+  for(const [text,pop,count,pattern] of [
+    ['Light Rain',100,8,null],['Rain',80,5,null],['Rain',80,6,/hours of rain/],
+    ['Heavy Rain',50,1,/Heavy rain/],['Patchy Fog',0,1,null],['Dense Fog',0,1,/Dense fog/],
+    ['Freezing Fog',0,1,/Freezing fog/],['Blowing Dust',0,1,/Blowing dust/],
+    ['Slight Chance Thunderstorms',20,1,null],['Thunderstorms',60,1,/Thunderstorms/],
+    ['Light Snow',90,4,null],['Snow',80,2,null],['Snow',80,3,/hours of snow/],
+    ['Heavy Snow',50,1,/Heavy snow/],['Snow Squalls',40,1,/visibility/],
+    ['Freezing Drizzle',40,1,/Icy roads/],['Freezing Rain',30,1,/Icy roads/],['Sleet',60,1,/Icy roads/]
+  ]){
+    const series=hours(NOW,12,i=>i<count?{condition:text,pop,thund:text.includes('Thunder'),wint:/Snow|Sleet|Freezing/.test(text)}:{});
+    const events=SUBJECT.notableHourlyEvents(series,NOW);
+    check('impact gate '+text+' '+count,pattern?events.some(e=>eligible(e)&&pattern.test(e.headline)):events.length===0,true);
+  }
+  const rounds=hours(NOW,12,i=>({condition:i===8?'Freezing Rain':'Rain',pop:i===8?40:i<2?70:0}));
+  check('a later ice threat gets its own hour',SUBJECT.notableHourlyEvents(rounds,NOW)[0].headline,'Icy roads possible near 8pm');
+  const broken=hours(NOW,7,()=>({condition:'Rain',pop:90}));broken.splice(3,1);
+  check('missing hours break long rain runs',SUBJECT.notableHourlyEvents(broken,NOW).length,0);
+  for(const [topicName,below,at] of [
+    ['heat',{fl:104},{fl:105}],['wind',{mph:34},{mph:35}]
+  ]){
+    check('notable '+topicName+' boundary',[below,at].map(edit=>eligible(topic(weather(hours(NOW,12,()=>edit)),topicName))),[false,true]);
+  }
+  check('only unhealthy or worse AQI is promoted',[100,101,150,151].map(aqi=>eligible(topic(weather(hours(NOW,12),{aqi}),'air'))),[false,false,false,true]);
+  check('only extreme UV is promoted',[10,11].map(v=>eligible(topic(weather(hours(NOW,12),{uvPeak:{v,t:+NOW+3600000}}),'uv'))),[false,true]);
+  check('strong gust threshold',[44,45].map(value=>SUBJECT.notableHourlyEvents(hours(NOW,6),NOW,
+    [{start:+NOW,end:+NOW+3600000,value}]).some(eligible)),[false,true]);
+  for(const cfg of Object.values(SUBJECT.OUTLOOK_CFG)){
+    check('outlook threshold '+cfg.topic,[1,2].map(level=>eligible(SUBJECT.outlookVerdict(cfg,level,0))),[false,true]);
+  }
   const MIDNIGHT = new Date(2026, 7, 14, 0);
   const B = SUBJECT.buildBottomLine;
   const coolDay = hours(MIDNIGHT, 14, i => ({t:i===6?40:48,fl:i===6?40:48}));
@@ -1508,7 +1564,7 @@ check('saved HTML cannot restore stale current readings, risk or briefing',
     {name: 'winter outlook', topic: 'winter', headline: 'Major winter impacts', alert: {family: 'winter', event: 'Winter Storm Watch'},
       expected: 'Allow extra time for winter travel'},
     {name: 'freezing cold', topic: 'cold', headline: 'Below freezing by 6am', alert: {family: 'winter', event: 'Freeze Warning'},
-      expected: 'Plan around freezing or dangerous cold'},
+      expected: 'Below freezing by 6am'},
     {name: 'flooding', topic: 'flood', headline: 'Flash flooding likely', alert: {family: 'flood', event: 'Flash Flood Warning'},
       expected: 'Avoid flood-prone travel during heavy rain'},
     {name: 'fire weather', topic: 'fire', headline: 'Critical fire weather', alert: {family: 'fire', event: 'Red Flag Warning'},
@@ -2022,6 +2078,7 @@ async function checkGridLoaderIsolation() {
       function locSignal(){return null;}
       function pointsFor(){return Promise.resolve({properties:{forecastGridData:'grid'}});}
       function getJSON(){return read();}
+      function renderTheCall(){painted.push('briefing');}
       function renderPrecipEvents(){painted.push('amounts');}
       function renderHourly24(){painted.push('hourly');}
       ${lift(/^function gridInterval\(validTime\)\{[\s\S]*?^\}/m, 'gridInterval()')}
@@ -2034,7 +2091,7 @@ async function checkGridLoaderIsolation() {
   const down=harness(()=>Promise.reject(new Error('grid down')));
   await down.run();
   check('grid failure clears old event totals and gusts',down.getState(),{status:'unavailable',properties:null,gusts:[]});
-  check('grid failure repaints only dependent displays',down.painted,['amounts','hourly']);
+  check('grid failure repaints only dependent displays',down.painted,['amounts','hourly','briefing']);
   const malformed=harness(()=>Promise.resolve({error:'bad response'}));
   await malformed.run();
   check('malformed grid cannot preserve prior totals',malformed.getState().properties,null);
