@@ -387,9 +387,10 @@ check('saved HTML cannot restore stale current readings, risk or briefing',
   check('a future or expired phase cannot activate storm priority',SUBJECT.stormPriority([heat,away,{...thunder,earliest:110},{...thunder,latest:99}],100),null);
   check('degraded coverage remains labelled flat',SUBJECT.stormPriority([{...thunder,scope:'flat',hit:false}],100).scope,'flat');
   const segment=(onset,expires)=>({properties:{event:thunder.ev,severity:'Severe',onset:new Date(onset).toISOString(),expires:new Date(expires).toISOString()}});
-  const split={...thunder,hits:['polygon','county'],segs:[segment(150,180),segment(10,120)]};
+  const split={...thunder,hits:['polygon','county'],segs:[segment(150,180),{properties:{...segment(10,120).properties,ends:new Date(135).toISOString()}}]};
   const current=SUBJECT.stormPriority([split],100);
   check('a future polygon cannot extend an active county warning or supply instructions',[current.hit,current.ends,current.product===split.segs[1]],['county',120,true]);
+  check('storm timing shows the active event end without extending the evidence deadline', [current.eventEnds,current.ends],[135,120]);
   check('a gap between segments of the same warning is not active',SUBJECT.stormPriority([split],125),null);
   check('unclassified warnings cannot use the fallback colour to claim a storm',SUBJECT.stormPriority([{...thunder,ev:'Unfamiliar Warning'}],100),null);
 }
