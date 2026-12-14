@@ -1574,9 +1574,17 @@ async function main() {
       session.change(config('empty hourly',{hourlyEmpty:true}));await session.page.evaluate(()=>refreshAll());
       await expectText(session.page,'#hourly24',/unavailable/);assert.equal(await session.page.evaluate(()=>renderHourly24._hrs),null);assert.equal(await session.page.locator('#daily .day').count(),7);
     });
-    await run('missing hourly temperature and rain chance',config('hourly missing',{missingHourly:true,pop:40}),async({page})=>{
-      await durations(page,true);await expectText(page,'#hourly24',/Rain chance incomplete/);
+    await run('missing hourly temperature and precipitation chance',config('hourly missing',{missingHourly:true,pop:40}),async({page})=>{
+      await durations(page,true);await expectText(page,'#hourly24',/Precip chance incomplete/);
     });
+    for(const width of [390,1440])for(const pop of [90,null]){
+      await run('hourly snow labels precipitation '+width+' '+pop,config('hourly snow',{temp:31,condition:'Light Snow',pop}),async({page})=>{
+        await expectText(page,'#hourly24',pop==null?/Precip chance unavailable/:/Peak precip/);
+        await expectText(page,'#hourlyDetail',pop==null?/Precip chance unavailable/:/Precip 90%/);
+        await expectText(page,'#hourlyDetail',/Light Snow/);
+        assert.doesNotMatch(await page.locator('#hourly24').innerText(),/Peak rain|Rain 90%|Rain chance unavailable/i);
+      },width);
+    }
     for(const [name,temp,wind] of [['extreme heat',115,'5 mph'],['extreme cold',-20,'35 to 50 mph']]) {
       await run(name,config(name,{temp,wind,wave:3}),async({page})=>{await durations(page);assert(!/NaN|undefined|Infinity/.test(await page.locator('#current').innerText()));});
     }
