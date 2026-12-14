@@ -1872,10 +1872,10 @@ async function main() {
     });
     await run('retained warning respects message expiration before event end',config('short message',{alerts:[{...alert('Tornado Warning',base),properties:{...alert('Tornado Warning',base).properties,expires:new Date(base+60000).toISOString()}}]}),async session=>{
       const {page}=session;await page.evaluate(()=>stopSchedule());
-      await expectText(page,'#alerts .a2-top',/until Wed 2:00 PM/);
+      await expectText(page,'#alerts .ab-title',/until Wed\s+2:00 PM/);
       assert.equal(await page.locator('#alerts .a2-cd').getAttribute('data-exp'),String(base+H));
       session.change(config('outage',{alertsDown:true}));await page.evaluate(()=>loadAlerts());
-      await expectText(page,'#alerts .a2-top',/until Wed 2:00 PM/);
+      await expectText(page,'#alerts .ab-title',/until Wed\s+2:00 PM/);
       assert.equal(await page.evaluate(()=>callLocalAlert.ends),base+H);
       await page.clock.setSystemTime(new Date(base+120000));await page.evaluate(()=>tickCountdowns());
       assert.equal(await page.evaluate(()=>lastWarnFeats.length),0);assert.equal(await page.evaluate(()=>callLocalAlert),null);
