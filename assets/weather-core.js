@@ -1887,6 +1887,13 @@ function validatedForecast(data,now){
   return WeatherContracts.forecast(data,now);
 }
 
+/* CAP ends is the event's scheduled end; expires is the lifetime of this bulletin.
+   Only use bulletin expiry as the display fallback when NWS supplies no usable end. */
+function alertEventEnd(properties){
+  var ends=Date.parse(properties.ends||""), expires=Date.parse(properties.expires||"");
+  return isFinite(ends)&&ends>0?ends:(isFinite(expires)&&expires>0?expires:0);
+}
+
 /* Retained evidence cannot outlive either the event end or the message expiration. */
 function alertEvidenceEnd(properties){
   var times=[properties.ends,properties.expires].map(function(t){return Date.parse(t||"");})
@@ -2033,7 +2040,7 @@ function stormPriority(groups,now){
           var a=f.properties, end=alertEvidenceEnd(a);
           if(Date.parse(a.onset||a.effective||a.sent)>now||end<=now) return;
           if(!best) best=f;
-          hits.push(p.hits[i]); latest=Math.max(latest,end);
+          hits.push(p.hits[i]); latest=Math.max(latest,alertEventEnd(a));
         });
         if(!best) return;
         phase.best=best; phase.lv=alertLevel(best.properties);
