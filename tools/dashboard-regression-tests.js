@@ -122,7 +122,7 @@ async function main() {
         assert.equal(await p.locator('.h24-sum .h24-pill').count(),3);
         assert.match(await p.locator('.hourly-forecast-source').innerText(),/NWS point forecast.*Lake St. Louis/);
         assert.match(await p.locator('.cc-observation-source').innerText(),/Observed.*Spirit of St. Louis Airport.*KSUS/);
-        assert.match(await p.locator('#hourlyDetail').innerText(),/feels.*Rain.*Wind.*Gusts/s);
+        assert.match(await p.locator('#hourlyDetail').innerText(),/feels.*\bPrecip 0%.*Wind.*Gusts/s);
         assert.equal(await p.locator('#precipEvents .precip-note').count(),0,'A verified dry forecast needs one sentence');
       }
     });

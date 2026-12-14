@@ -211,7 +211,7 @@ function renderPrecipEvents(){
   var el=document.getElementById("precipEvents"); if(!el) return;
   if(forecastGrid.status==="loading"){ el.innerHTML='<div class="loading">Loading precipitation amounts\u2026</div>'; return; }
   if(!forecastGrid.properties){
-    el.innerHTML='<div class="precip-note">Precipitation amounts unavailable. Rain chances remain in the hourly forecast.</div>'; return;
+    el.innerHTML='<div class="precip-note">Precipitation amounts unavailable. Precipitation chances remain in the hourly forecast.</div>'; return;
   }
   var p=forecastGrid.properties, summary=precipEventSummary(p,Date.now(),72), html='';
   summary.events.forEach(function(e){
@@ -295,7 +295,7 @@ function renderHourly24(hrs){
   var sum='<div class="h24-sum">'
     +'<span class="h24-pill">▲ High <b '+tvAttr(hi)+'>'+hi+'°</b></span>'
     +'<span class="h24-pill">▼ Low <b '+tvAttr(lo)+'>'+lo+'°</b></span>'
-    +'<span class="h24-pill">'+ic("drop")+(popMissing?(popKnown?'Rain chance incomplete · known peak <b style="color:var(--accent)">'+peak+'%</b>':'Rain chance unavailable'):'Peak rain <b style="color:var(--accent)">'+peak+'%</b>')+'</span>'
+    +'<span class="h24-pill">'+ic("drop")+(popMissing?(popKnown?'Precip chance incomplete · known peak <b style="color:var(--accent)">'+peak+'%</b>':'Precip chance unavailable'):'Peak precip <b style="color:var(--accent)">'+peak+'%</b>')+'</span>'
     +'</div>';
 
   // ---- geometry (full container width; 1200 fallback pre-layout) ----
@@ -485,7 +485,7 @@ function renderHourly24(hrs){
     var h=hrs[idx], gust=gusts[idx], wind=((h.windDirection||"")+" "+(h.windSpeed||"")).trim();
     return '<b>'+esc(forecastClock(Date.parse(h.startTime)))+'</b><span><b '+tvAttr(temps[idx])+'>'+temps[idx]+'°</b>'
       +(feels[idx]!=null?' \u00b7 feels '+feels[idx]+'°':'')+'</span>'
-      +'<span>'+(pops[idx]==null?'Rain chance unavailable':'Rain '+pops[idx]+'%')+'</span>'
+      +'<span>'+(pops[idx]==null?'Precip chance unavailable':'Precip '+pops[idx]+'%')+'</span>'
       +'<span>Wind '+esc(wind||"unavailable")+'</span>'
       +'<span>Gusts '+(gust==null?'unavailable':Math.round(gust)+' mph')+'</span>'
       +'<span class="muted">'+esc(h.shortForecast||"")+'</span>'
@@ -516,7 +516,7 @@ function renderHourly24(hrs){
     var when=forecastClock(Date.parse(hrs[idx].startTime));
     tip.innerHTML='<b>'+esc(when)+'</b> · <b '+tvAttr(temps[idx])+'>'+temps[idx]+'°</b>'
       +((feels[idx]!=null&&Math.abs(feels[idx]-temps[idx])>=2)?' · <span '+tvAttr(feels[idx])+'>feels '+feels[idx]+'°</span>':'')
-      +(pops[idx]==null?' · rain chance unavailable':(pops[idx]>0?' · <span style="color:var(--accent)">'+ic("drop")+pops[idx]+'%</span>':''))
+      +(pops[idx]==null?' · precip chance unavailable':(pops[idx]>0?' · <span style="color:var(--accent)">'+ic("drop")+pops[idx]+'%</span>':''))
       +' · '+esc(hrs[idx].shortForecast||"");
     tip.style.display="block";
     var px=(hx/W)*r.width, tw=tip.offsetWidth;
