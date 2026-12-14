@@ -2035,16 +2035,17 @@ function stormPriority(groups,now){
       // A later segment of the same event cannot extend a current countdown or
       // supply its instructions or point coverage. Segments arrive severity-first.
       if(p.segs&&p.segs.length>1){
-        var hits=[], latest=0, best;
+        var hits=[], latest=0, eventLatest=0, best;
         p.segs.forEach(function(f,i){
           var a=f.properties, end=alertEvidenceEnd(a);
           if(Date.parse(a.onset||a.effective||a.sent)>now||end<=now) return;
           if(!best) best=f;
-          hits.push(p.hits[i]); latest=Math.max(latest,alertEventEnd(a));
+          hits.push(p.hits[i]); latest=Math.max(latest,end);
+          eventLatest=Math.max(eventLatest,alertEventEnd(a));
         });
         if(!best) return;
         phase.best=best; phase.lv=alertLevel(best.properties);
-        phase.hit=strongestHit(hits); phase.latest=latest;
+        phase.hit=strongestHit(hits); phase.latest=latest; phase.eventLatest=eventLatest;
       }
       choices.push(phase);
     });
@@ -2052,7 +2053,7 @@ function stormPriority(groups,now){
   var best=bottomLineLocalAlert(choices,now);
   if(!best) return null;
   var selected=choices.find(function(p){return p.ev===best.event;});
-  return Object.assign(best,{hit:selected.hit,scope:selected.scope,product:selected.best});
+  return Object.assign(best,{hit:selected.hit,scope:selected.scope,product:selected.best,eventEnds:selected.eventLatest||best.ends});
 }
 function activeModeNext(prev,local,nowMs,alertsHealthy){
   prev=prev||{};
