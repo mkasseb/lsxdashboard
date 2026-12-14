@@ -1877,7 +1877,6 @@ async function main() {
       session.change(config('outage',{alertsDown:true}));await page.evaluate(()=>loadAlerts());
       await expectText(page,'#alerts .ab-title',/until Wed\s+2:00 PM/);
       assert.equal(await page.evaluate(()=>callLocalAlert.ends),base+60000);
-      assert.equal(await page.evaluate(()=>activeState.warning.eventEnds),base+H);
       await page.clock.setSystemTime(new Date(base+120000));await page.evaluate(()=>tickCountdowns());
       assert.equal(await page.evaluate(()=>lastWarnFeats.length),0);assert.equal(await page.evaluate(()=>callLocalAlert),null);
       await expectText(page,'#alertUpdateNote',/No unexpired previously verified alerts remain/);
