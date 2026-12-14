@@ -296,9 +296,7 @@ function renderAlertsUnavailable(){
   renderTheCall();
 }
 function renderRetainedAlerts(){
-  var feats=liveAlertFeatures(lastAlertData&&lastAlertData.features,Date.now()).map(function(f){
-    return Object.assign({},f,{properties:Object.assign({},f.properties,{ends:new Date(alertEvidenceEnd(f.properties)).toISOString()})});
-  });
+  var feats=liveAlertFeatures(lastAlertData&&lastAlertData.features,Date.now());
   var key=JSON.stringify(feats.map(function(f){return f.id||f.properties.id||f.properties.event;}));
   alertUpdateNotice();
   if(key===retainedAlertKey) return;
@@ -432,7 +430,7 @@ function renderAlertsData(data){
       });
       var latest=0, earliest=0, counties=[];
       segs.forEach(function(f){
-        var p2=f.properties, e=alertEvidenceEnd(p2);
+        var p2=f.properties, e=alertEventEnd(p2);
         var s=Date.parse(p2.onset||p2.effective||p2.sent||"")||0;   // when the window actually opened
         if(e>latest) latest=e;
         if(s&&(!earliest||s<earliest)) earliest=s;
@@ -579,7 +577,7 @@ function renderAlertsData(data){
         }).join("<br>")+'</div>';
       } else if(g.segs.length>1){
         detail+='<div class="a2-seg"><b>'+g.segs.length+' zone groups:</b> '+g.segs.map(function(f){
-          var p2=f.properties, e=alertEvidenceEnd(p2);
+          var p2=f.properties, e=alertEventEnd(p2);
           var es=e?new Date(e).toLocaleString("en-US", {timeZone:WEATHER_TZ,weekday:"short",hour:"numeric",minute:"2-digit"}):"\u2014";
           var ar=(p2.areaDesc||"").split(";").length;
           return esc(String(ar))+" counties until "+esc(es);
