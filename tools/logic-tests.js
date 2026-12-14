@@ -49,6 +49,8 @@ const SUBJECT = new Function(`
   ${lift(/^function timelineEvents\(hours,gusts,now,suns\)\{[\s\S]*?^\}/m, 'timelineEvents()')}
   ${lift(/^function temperatureSpread\(p\)\{[\s\S]*?^\}/m, 'temperatureSpread()')}
   ${lift(/^function activeModeTrigger\(local,nowMs\)\{[\s\S]*?^\}/m, 'activeModeTrigger()')}
+  ${lift(/^function alertEventEnd\(properties\)\{[\s\S]*?^\}/m, 'alertEventEnd()')}
+  ${lift(/^function liveAlertFeatures\(features,now\)\{[\s\S]*?^\}/m, 'liveAlertFeatures()')}
   ${lift(/^function alertEvidenceEnd\(properties\)\{[\s\S]*?^\}/m, 'alertEvidenceEnd()')}
   ${lift(/^function stormPriority\(groups,now\)\{[\s\S]*?^\}/m, 'stormPriority()')}
   ${lift(/^function dayAheadText\(H,now\)\{[\s\S]*?^\}/m, 'dayAheadText()')}
@@ -138,7 +140,7 @@ const SUBJECT = new Function(`
   ${lift(/^function cpcParse\(d\)\{[\s\S]*?^\}/m, 'cpcParse()')}
   ${lift(/^function cpcPill\(kind,r\)\{[\s\S]*?^\}/m, 'cpcPill()')}
   ${lift(/^function textOn\(bg\)\{[\s\S]*?^\}/m, 'textOn()')}
-  return { weatherParts, weatherTime, calendarDate, weatherDay, feedState, climPeriods, sunTimes, cpcParse, cpcPill, rangeMark, rangeRow, observationScale, dayAheadText, timelineEvents, temperatureSpread, stormPriority, alertLevel, isTakeCover, cardCmp, strongestHit, alertScope, scopeAttr,
+  return { alertEventEnd, alertEvidenceEnd, liveAlertFeatures, weatherParts, weatherTime, calendarDate, weatherDay, feedState, climPeriods, sunTimes, cpcParse, cpcPill, rangeMark, rangeRow, observationScale, dayAheadText, timelineEvents, temperatureSpread, stormPriority, alertLevel, isTakeCover, cardCmp, strongestHit, alertScope, scopeAttr,
            FAMILY_CFG, coldVerdict, parseMph, heatIndexF, windChillF, feelsLikeF,
            compactDayName, compactCondition, precipChanceLabel, summaryPop, forecastImpact,
            summaryPopText, pairForecastPeriods, nwsWallTime, hourlyByDate, hrWord,
@@ -373,12 +375,22 @@ check('saved HTML cannot restore stale current readings, risk or briefing',
   const thunder={scope:'here',lv:{k:'warning'},hit:'polygon',ev:'Severe Thunderstorm Warning',latest:180};
   const away={scope:'away',lv:{k:'emergency'},ev:'Tornado Warning',latest:220};
   check('the local radar warning survives a competing emergency and a distant tornado',SUBJECT.stormPriority([heat,thunder,away],100).event,thunder.ev);
+  const bulletin={ends:'2026-12-15T00:00:00Z',expires:'2026-12-14T23:15:00Z'};
+  const expires=Date.parse(bulletin.expires), ends=Date.parse(bulletin.ends), feature={properties:bulletin};
+  check('CAP event end, not product expiry, is shown to the reader',SUBJECT.alertEventEnd(bulletin),ends);
+  check('missing or malformed event end falls back to finite bulletin expiry',SUBJECT.alertEventEnd({...bulletin,ends:'bad'}),expires);
+  check('missing both clocks does not invent an end',SUBJECT.alertEventEnd({}),0);
+  check('a cached advisory is only retained while its bulletin is current',SUBJECT.liveAlertFeatures([feature],expires-1).length,1);
+  check('retained evidence does not overwrite the official end',SUBJECT.liveAlertFeatures([feature],expires-1)[0].properties.ends,bulletin.ends);
+  check('expired bulletins and unknown lifetimes are not retained',SUBJECT.liveAlertFeatures([feature,{properties:{}}],expires),[]);
+  check('retained evidence stops at the event end if the bulletin expires later',SUBJECT.alertEvidenceEnd({...bulletin,expires:'2026-12-15T01:00:00Z'}),ends);
   check('a future or expired phase cannot activate storm priority',SUBJECT.stormPriority([heat,away,{...thunder,earliest:110},{...thunder,latest:99}],100),null);
   check('degraded coverage remains labelled flat',SUBJECT.stormPriority([{...thunder,scope:'flat',hit:false}],100).scope,'flat');
   const segment=(onset,expires)=>({properties:{event:thunder.ev,severity:'Severe',onset:new Date(onset).toISOString(),expires:new Date(expires).toISOString()}});
-  const split={...thunder,hits:['polygon','county'],segs:[segment(150,180),segment(10,120)]};
+  const split={...thunder,hits:['polygon','county'],segs:[segment(150,180),{properties:{...segment(10,120).properties,ends:new Date(135).toISOString()}}]};
   const current=SUBJECT.stormPriority([split],100);
   check('a future polygon cannot extend an active county warning or supply instructions',[current.hit,current.ends,current.product===split.segs[1]],['county',120,true]);
+  check('storm timing shows the active event end without extending the evidence deadline', [current.eventEnds,current.ends],[135,120]);
   check('a gap between segments of the same warning is not active',SUBJECT.stormPriority([split],125),null);
   check('unclassified warnings cannot use the fallback colour to claim a storm',SUBJECT.stormPriority([{...thunder,ev:'Unfamiliar Warning'}],100),null);
 }

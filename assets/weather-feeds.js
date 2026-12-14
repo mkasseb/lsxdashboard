@@ -296,9 +296,7 @@ function renderAlertsUnavailable(){
   renderTheCall();
 }
 function renderRetainedAlerts(){
-  var feats=liveAlertFeatures(lastAlertData&&lastAlertData.features,Date.now()).map(function(f){
-    return Object.assign({},f,{properties:Object.assign({},f.properties,{ends:new Date(alertEvidenceEnd(f.properties)).toISOString()})});
-  });
+  var feats=liveAlertFeatures(lastAlertData&&lastAlertData.features,Date.now());
   var key=JSON.stringify(feats.map(function(f){return f.id||f.properties.id||f.properties.event;}));
   alertUpdateNotice();
   if(key===retainedAlertKey) return;
@@ -430,9 +428,10 @@ function renderAlertsData(data){
         var rb=ALERT_SEV_RANK[f.properties.severity], ra=ALERT_SEV_RANK[best.properties.severity];
         if((rb==null?5:rb)<(ra==null?5:ra)) best=f;
       });
-      var latest=0, earliest=0, counties=[];
+      var latest=0, eventLatest=0, earliest=0, counties=[];
       segs.forEach(function(f){
         var p2=f.properties, e=alertEvidenceEnd(p2);
+        eventLatest=Math.max(eventLatest,alertEventEnd(p2));
         var s=Date.parse(p2.onset||p2.effective||p2.sent||"")||0;   // when the window actually opened
         if(e>latest) latest=e;
         if(s&&(!earliest||s<earliest)) earliest=s;
@@ -446,7 +445,7 @@ function renderAlertsData(data){
       var hit=strongestHit(grp.hits);
       return {ev:ev,scope:alertScope(hit,localMode),segs:segs,best:best,sev:best.properties.severity,
               lv:alertLevel(best.properties),
-              latest:latest,earliest:earliest,counties:counties,hit:hit,hits:grp.hits,
+              latest:latest,eventLatest:eventLatest,earliest:earliest,counties:counties,hit:hit,hits:grp.hits,
               mapped:segs.some(isMappedAlert)||watchOnRadar(ev)};   // only offer "show on radar" if it IS on the radar
     });
     glist.sort(cardCmp);
@@ -474,13 +473,14 @@ function renderAlertsData(data){
            and window into the UNION, so the phase row snapshots the host's own facts first.
            (counties is sliced because the fold appends to it in place; segs survives because
            concat replaces the reference rather than growing it.) */
-        g.phases=[{ev:g.ev,lv:g.lv,best:g.best,earliest:g.earliest,latest:g.latest,
+        g.phases=[{ev:g.ev,lv:g.lv,best:g.best,earliest:g.earliest,latest:g.latest,eventLatest:g.eventLatest,
                    counties:g.counties.slice(),segs:g.segs,hit:g.hit,hits:g.hits}];
         byFam[famKey]=g; folded.push(g); return;
       }
       host.phases.push(g);
       host.segs=host.segs.concat(g.segs);
       if(g.latest>host.latest) host.latest=g.latest;
+      if(g.eventLatest>host.eventLatest) host.eventLatest=g.eventLatest;
       if(g.earliest&&(!host.earliest||g.earliest<host.earliest)) host.earliest=g.earliest;
       g.counties.forEach(function(c){ if(host.counties.indexOf(c)<0) host.counties.push(c); });
       /* The host's claim can only strengthen, never change list: the fold is keyed by scope, so
@@ -519,12 +519,13 @@ function renderAlertsData(data){
       var priority=g.scope==="here"&&activeState.warning&&activeState.warning.event===g.ev?activeState.warning:null;
       var bp=priority&&priority.product?priority.product.properties:(g.best&&g.best.properties)||{};
       var mg=!!(g.phases&&g.phases.length>1);   // a folded card holding several products
-      var endStr=g.latest?new Date(g.latest).toLocaleString("en-US", {timeZone:WEATHER_TZ,weekday:"short",hour:"numeric",minute:"2-digit"}):"\u2014";
+      var displayEnd=priority&&!mg?priority.eventEnds:g.eventLatest;
+      var endStr=displayEnd?new Date(displayEnd).toLocaleString("en-US", {timeZone:WEATHER_TZ,weekday:"short",hour:"numeric",minute:"2-digit"}):"\u2014";
       var startStr=g.earliest?new Date(g.earliest).toLocaleString("en-US", {timeZone:WEATHER_TZ,weekday:"short",hour:"numeric",minute:"2-digit"}):"";
       // Elapsed-vs-remaining bar for the alert window; a window that hasn't opened yet is "pending".
       // Only whether the window is a measurable span is decided here — how far along it is changes
       // by the second, so the fill is left to tickCountdowns and kept out of the markup.
-      var prog=!!(g.earliest&&g.latest&&g.latest>g.earliest), pending=!!(g.earliest&&Date.now()<g.earliest);
+      var prog=!!(g.earliest&&displayEnd&&displayEnd>g.earliest), pending=!!(g.earliest&&Date.now()<g.earliest);
       /* ---- a banner, not a card ----
          Two lines: the event with its window ("Extreme Heat Warning — until Tue 7:00 PM") and the
          first sentence of the instruction. The whole banner is one <button>; everything else —
@@ -544,7 +545,7 @@ function renderAlertsData(data){
       if(mg){
         phasesHTML='<div class="a2-phases">'+g.phases.map(function(ph){
           var pPend=!!(ph.earliest&&Date.now()<ph.earliest);
-          var pe=ph.latest?new Date(ph.latest).toLocaleString("en-US", {timeZone:WEATHER_TZ,weekday:"short",hour:"numeric",minute:"2-digit"}):"—";
+          var pe=ph.eventLatest?new Date(ph.eventLatest).toLocaleString("en-US", {timeZone:WEATHER_TZ,weekday:"short",hour:"numeric",minute:"2-digit"}):"—";
           var ps=ph.earliest?new Date(ph.earliest).toLocaleString("en-US", {timeZone:WEATHER_TZ,weekday:"short",hour:"numeric",minute:"2-digit"}):"";
           return '<div class="a2-ph ph-'+ph.lv.k+'"><span class="phd"></span><span class="phn">'+esc(ph.ev)+'</span>'
             +'<span class="pht">'+esc(pPend&&ps?ps+" – "+pe:"until "+pe)+'</span></div>';
@@ -573,13 +574,13 @@ function renderAlertsData(data){
       if(mg){
         // the per-product ledger: whose counties, until when \u2014 the facts the fold took off the top row
         detail+='<div class="a2-seg">'+g.phases.map(function(ph){
-          var pe=ph.latest?new Date(ph.latest).toLocaleString("en-US", {timeZone:WEATHER_TZ,weekday:"short",hour:"numeric",minute:"2-digit"}):"\u2014";
+          var pe=ph.eventLatest?new Date(ph.eventLatest).toLocaleString("en-US", {timeZone:WEATHER_TZ,weekday:"short",hour:"numeric",minute:"2-digit"}):"\u2014";
           return '<b>'+esc(ph.ev)+'</b> \u2014 '+ph.counties.length+(ph.counties.length===1?" county":" counties")
             +' in '+ph.segs.length+(ph.segs.length===1?" zone group":" zone groups")+', ends '+esc(pe);
         }).join("<br>")+'</div>';
       } else if(g.segs.length>1){
         detail+='<div class="a2-seg"><b>'+g.segs.length+' zone groups:</b> '+g.segs.map(function(f){
-          var p2=f.properties, e=alertEvidenceEnd(p2);
+          var p2=f.properties, e=alertEventEnd(p2);
           var es=e?new Date(e).toLocaleString("en-US", {timeZone:WEATHER_TZ,weekday:"short",hour:"numeric",minute:"2-digit"}):"\u2014";
           var ar=(p2.areaDesc||"").split(";").length;
           return esc(String(ar))+" counties until "+esc(es);
@@ -628,8 +629,8 @@ function renderAlertsData(data){
       /* The banner's own window, not the folded union: "Extreme Heat Warning — until Tue 7 PM"
          must state when the WARNING ends. If an advisory phase outlives it, the merged end would
          put a wrong time next to the warning's name; the union stays on the time bar inside. */
-      var hEnd=mg?g.phases[0].latest:g.latest, hStart=mg?g.phases[0].earliest:g.earliest;
-      if(priority) hEnd=priority.ends;
+      var hEnd=mg?g.phases[0].eventLatest:g.eventLatest, hStart=mg?g.phases[0].earliest:g.earliest;
+      if(priority) hEnd=priority.eventEnds;
       var hPend=!!(hStart&&Date.now()<hStart);
       var hWhen=hPend?("from "+new Date(hStart).toLocaleString("en-US", {timeZone:WEATHER_TZ,weekday:"short",hour:"numeric",minute:"2-digit"}))
                      :(hEnd?"until "+new Date(hEnd).toLocaleString("en-US", {timeZone:WEATHER_TZ,weekday:"short",hour:"numeric",minute:"2-digit"}):"");
@@ -668,10 +669,10 @@ function renderAlertsData(data){
           +'<span class="a-chev">▾</span>'
         +'</button>'
         +'<div class="alert-more" id="'+drawerId+'">'
-        +(g.latest||pending?'<div class="ab-cd">'
+        +(displayEnd||pending?'<div class="ab-cd">'
           +(pending?'<span class="a2-cd a-cd" data-exp="'+g.earliest+'" data-pre="1"></span>'
-                   :'<span class="a2-cd a-cd" data-exp="'+g.latest+'"></span>')+'</div>':'')
-        +(prog?'<div class="a2-time'+(pending?' pending':'')+'"><div class="a2-prog"><i data-prog="'+g.earliest+','+g.latest+'"></i></div>'
+                   :'<span class="a2-cd a-cd" data-exp="'+displayEnd+'"></span>')+'</div>':'')
+        +(prog?'<div class="a2-time'+(pending?' pending':'')+'"><div class="a2-prog"><i data-prog="'+g.earliest+','+displayEnd+'"></i></div>'
           +'<div class="a2-times"><span>'+(pending?"begins ":"")+esc(startStr||"in effect")+'</span><span>ends '+esc(endStr)+'</span></div></div>'
           :'<div class="a2-times"><span>Through '+esc(endStr)+'</span></div>')
         +phasesHTML
