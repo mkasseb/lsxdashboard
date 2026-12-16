@@ -989,8 +989,8 @@ function bottomLineHourlyCandidates(H,opts){
   /* Wet surfaces that freeze. A dry freeze is routine in a St. Louis winter, so freezeIsNews
      screens it by season; a freeze that follows rain is not routine in any month. Liquid
      precipitation at 40%+ above freezing, then a forecast hour at or below 32° within 12 hours.
-     Frozen precipitation already carries its own slick-roads action. */
-  if(!hasWintry){
+     Frozen precipitation in any round, first or later, already carries its own slick-roads action. */
+  if(!H.some(function(h){ return h.pop>=30&&h.wint; })){
     var wetHour=null, refreeze=null;
     for(i=0;i<n&&!refreeze;i++){
       var wh=H[i];

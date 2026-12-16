@@ -939,6 +939,11 @@ check('saved HTML cannot restore stale current readings, risk or briefing',
       condition: i < 3 ? 'Rain' : (i < 5 ? 'Rain And Snow' : 'Mostly Cloudy')}));
     check('wintry precipitation keeps its own slick-roads cue instead',
       [topic(weather(snowy, {now: DEC}), 'ice'), /slick roads/.test(topic(weather(snowy, {now: DEC}), 'precip').action)], [null, true]);
+    const laterSnow = hours(DEC, 18, i => ({t: i < 2 ? 36 : 30, fl: 25, pop: i < 2 || i >= 6 ? 80 : 5,
+      wint: i >= 6, condition: i < 2 ? 'Rain' : (i >= 6 ? 'Snow' : 'Cloudy')}));
+    const laterOut = weather(laterSnow, {now: DEC});
+    check('a later snow round keeps the travel cue instead of a duplicate icy-roads cue',
+      [topic(laterOut, 'ice'), topic(laterOut, 'winter')?.headline], [null, 'Wintry precipitation later']);
     const winter = topic(weather(rainThenFreeze(DEC), {now: DEC}), 'ice');
     check('a Winter Weather Advisory can adopt the icy-roads cue',
       SUBJECT.bottomLineAlertMatch({event: 'Winter Weather Advisory', family: 'winter', level: 'advisory'}, winter), true);
