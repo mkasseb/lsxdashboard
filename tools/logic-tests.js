@@ -49,7 +49,10 @@ const SUBJECT = new Function(`
   ${lift(/^function timelineEvents\(hours,gusts,now,suns\)\{[\s\S]*?^\}/m, 'timelineEvents()')}
   ${lift(/^function temperatureSpread\(p\)\{[\s\S]*?^\}/m, 'temperatureSpread()')}
   ${lift(/^function activeModeTrigger\(local,nowMs\)\{[\s\S]*?^\}/m, 'activeModeTrigger()')}
+  ${lift(/^var VTEC_OPEN_END=.*$/m, 'VTEC_OPEN_END')}
+  ${lift(/^function alertOpenEnded\(properties\)\{[\s\S]*?^\}/m, 'alertOpenEnded()')}
   ${lift(/^function alertEventEnd\(properties\)\{[\s\S]*?^\}/m, 'alertEventEnd()')}
+  ${lift(/^function alertEndText\(ms\)\{[\s\S]*?^\}/m, 'alertEndText()')}
   ${lift(/^function liveAlertFeatures\(features,now\)\{[\s\S]*?^\}/m, 'liveAlertFeatures()')}
   ${lift(/^function alertEvidenceEnd\(properties\)\{[\s\S]*?^\}/m, 'alertEvidenceEnd()')}
   ${lift(/^function stormPriority\(groups,now\)\{[\s\S]*?^\}/m, 'stormPriority()')}
@@ -140,7 +143,7 @@ const SUBJECT = new Function(`
   ${lift(/^function cpcParse\(d\)\{[\s\S]*?^\}/m, 'cpcParse()')}
   ${lift(/^function cpcPill\(kind,r\)\{[\s\S]*?^\}/m, 'cpcPill()')}
   ${lift(/^function textOn\(bg\)\{[\s\S]*?^\}/m, 'textOn()')}
-  return { alertEventEnd, alertEvidenceEnd, liveAlertFeatures, weatherParts, weatherTime, calendarDate, weatherDay, feedState, climPeriods, sunTimes, cpcParse, cpcPill, rangeMark, rangeRow, observationScale, dayAheadText, timelineEvents, temperatureSpread, stormPriority, alertLevel, isTakeCover, cardCmp, strongestHit, alertScope, scopeAttr,
+  return { alertEventEnd, alertOpenEnded, alertEndText, alertEvidenceEnd, liveAlertFeatures, weatherParts, weatherTime, calendarDate, weatherDay, feedState, climPeriods, sunTimes, cpcParse, cpcPill, rangeMark, rangeRow, observationScale, dayAheadText, timelineEvents, temperatureSpread, stormPriority, alertLevel, isTakeCover, cardCmp, strongestHit, alertScope, scopeAttr,
            FAMILY_CFG, coldVerdict, parseMph, heatIndexF, windChillF, feelsLikeF,
            compactDayName, compactCondition, precipChanceLabel, summaryPop, forecastImpact,
            summaryPopText, pairForecastPeriods, nwsWallTime, hourlyByDate, hrWord,
@@ -380,6 +383,26 @@ check('saved HTML cannot restore stale current readings, risk or briefing',
   check('CAP event end, not product expiry, is shown to the reader',SUBJECT.alertEventEnd(bulletin),ends);
   check('missing or malformed event end falls back to finite bulletin expiry',SUBJECT.alertEventEnd({...bulletin,ends:'bad'}),expires);
   check('missing both clocks does not invent an end',SUBJECT.alertEventEnd({}),0);
+  // Live NWS shapes: river Flood Warnings that run until further notice carry no ends and an
+  // all-zero VTEC end; Special Weather Statements carry neither ends nor VTEC.
+  const river={ends:null,expires:'2026-12-17T18:00:00Z',parameters:{VTEC:['/O.CON.KLSX.FL.W.0008.000000T0000Z-000000T0000Z/']}};
+  check('an until-further-notice event has no end time, not its bulletin expiry',SUBJECT.alertEventEnd(river),Infinity);
+  check('a future-onset open-ended VTEC is still open-ended',
+    SUBJECT.alertEventEnd({...river,parameters:{VTEC:['/O.EXT.KLSX.FL.W.0016.261219T0000Z-000000T0000Z/']}}),Infinity);
+  check('a VTEC with a set end falls back to expiry when CAP ends is missing',
+    SUBJECT.alertEventEnd({...river,parameters:{VTEC:['/O.EXT.KLSX.FL.W.0013.000000T0000Z-261219T2100Z/']}}),Date.parse(river.expires));
+  check('CAP ends still wins over an open VTEC',SUBJECT.alertEventEnd({...river,ends:'2026-12-19T21:00:00Z'}),Date.parse('2026-12-19T21:00:00Z'));
+  check('cancelled, expired and malformed VTEC strings are not open-ended',
+    ['/O.CAN.KLSX.FL.W.0008.000000T0000Z-000000T0000Z/','/O.EXP.KLSX.FL.W.0008.000000T0000Z-000000T0000Z/','000000T0000Z-000000T0000Z',null]
+      .map(v=>SUBJECT.alertOpenEnded({parameters:{VTEC:[v]}})),[false,false,false,false]);
+  check('a statement without VTEC keeps its expiry as its end',
+    SUBJECT.alertEventEnd({ends:null,expires:'2026-12-16T20:00:00Z',parameters:{}}),Date.parse('2026-12-16T20:00:00Z'));
+  check('a VTEC given as a bare string is read too',SUBJECT.alertOpenEnded({parameters:{VTEC:'/O.CON.KLSX.FL.W.0008.000000T0000Z-000000T0000Z/'}}),true);
+  check('an open-ended segment keeps the union of segments open-ended',
+    Math.max(Date.parse('2026-12-19T21:00:00Z'),SUBJECT.alertEventEnd(river)),Infinity);
+  check('end text never builds a Date from Infinity or zero',
+    [SUBJECT.alertEndText(Infinity),SUBJECT.alertEndText(0),SUBJECT.alertEndText(NaN),SUBJECT.alertEndText(Date.parse('2026-12-17T18:00:00Z'))],
+    ['further notice','','','Thu 12:00 PM']);
   check('a cached advisory is only retained while its bulletin is current',SUBJECT.liveAlertFeatures([feature],expires-1).length,1);
   check('retained evidence does not overwrite the official end',SUBJECT.liveAlertFeatures([feature],expires-1)[0].properties.ends,bulletin.ends);
   check('expired bulletins and unknown lifetimes are not retained',SUBJECT.liveAlertFeatures([feature,{properties:{}}],expires),[]);

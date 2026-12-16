@@ -520,12 +520,14 @@ function renderAlertsData(data){
       var bp=priority&&priority.product?priority.product.properties:(g.best&&g.best.properties)||{};
       var mg=!!(g.phases&&g.phases.length>1);   // a folded card holding several products
       var displayEnd=priority&&!mg?priority.eventEnds:g.eventLatest;
-      var endStr=displayEnd?new Date(displayEnd).toLocaleString("en-US", {timeZone:WEATHER_TZ,weekday:"short",hour:"numeric",minute:"2-digit"}):"\u2014";
+      var openEnded=displayEnd===Infinity;
+      var endStr=alertEndText(displayEnd)||"\u2014";
       var startStr=g.earliest?new Date(g.earliest).toLocaleString("en-US", {timeZone:WEATHER_TZ,weekday:"short",hour:"numeric",minute:"2-digit"}):"";
       // Elapsed-vs-remaining bar for the alert window; a window that hasn't opened yet is "pending".
       // Only whether the window is a measurable span is decided here — how far along it is changes
       // by the second, so the fill is left to tickCountdowns and kept out of the markup.
-      var prog=!!(g.earliest&&displayEnd&&displayEnd>g.earliest), pending=!!(g.earliest&&Date.now()<g.earliest);
+      // An open-ended event has no span to fill and nothing to count down to.
+      var prog=!!(g.earliest&&displayEnd&&!openEnded&&displayEnd>g.earliest), pending=!!(g.earliest&&Date.now()<g.earliest);
       /* ---- a banner, not a card ----
          Two lines: the event with its window ("Extreme Heat Warning — until Tue 7:00 PM") and the
          first sentence of the instruction. The whole banner is one <button>; everything else —
@@ -545,10 +547,10 @@ function renderAlertsData(data){
       if(mg){
         phasesHTML='<div class="a2-phases">'+g.phases.map(function(ph){
           var pPend=!!(ph.earliest&&Date.now()<ph.earliest);
-          var pe=ph.eventLatest?new Date(ph.eventLatest).toLocaleString("en-US", {timeZone:WEATHER_TZ,weekday:"short",hour:"numeric",minute:"2-digit"}):"—";
+          var pe=alertEndText(ph.eventLatest)||"—";
           var ps=ph.earliest?new Date(ph.earliest).toLocaleString("en-US", {timeZone:WEATHER_TZ,weekday:"short",hour:"numeric",minute:"2-digit"}):"";
           return '<div class="a2-ph ph-'+ph.lv.k+'"><span class="phd"></span><span class="phn">'+esc(ph.ev)+'</span>'
-            +'<span class="pht">'+esc(pPend&&ps?ps+" – "+pe:"until "+pe)+'</span></div>';
+            +'<span class="pht">'+esc(pPend&&ps?ps+(ph.eventLatest===Infinity?" until ":" – ")+pe:"until "+pe)+'</span></div>';
         }).join("")+'</div>';
       }
       var bullets=parseAlertBullets(bp.description);
@@ -574,14 +576,15 @@ function renderAlertsData(data){
       if(mg){
         // the per-product ledger: whose counties, until when \u2014 the facts the fold took off the top row
         detail+='<div class="a2-seg">'+g.phases.map(function(ph){
-          var pe=ph.eventLatest?new Date(ph.eventLatest).toLocaleString("en-US", {timeZone:WEATHER_TZ,weekday:"short",hour:"numeric",minute:"2-digit"}):"\u2014";
+          var pe=alertEndText(ph.eventLatest)||"\u2014";
           return '<b>'+esc(ph.ev)+'</b> \u2014 '+ph.counties.length+(ph.counties.length===1?" county":" counties")
-            +' in '+ph.segs.length+(ph.segs.length===1?" zone group":" zone groups")+', ends '+esc(pe);
+            +' in '+ph.segs.length+(ph.segs.length===1?" zone group":" zone groups")
+            +(ph.eventLatest===Infinity?', until further notice':', ends '+esc(pe));
         }).join("<br>")+'</div>';
       } else if(g.segs.length>1){
         detail+='<div class="a2-seg"><b>'+g.segs.length+' zone groups:</b> '+g.segs.map(function(f){
           var p2=f.properties, e=alertEventEnd(p2);
-          var es=e?new Date(e).toLocaleString("en-US", {timeZone:WEATHER_TZ,weekday:"short",hour:"numeric",minute:"2-digit"}):"\u2014";
+          var es=alertEndText(e)||"\u2014";
           var ar=(p2.areaDesc||"").split(";").length;
           return esc(String(ar))+" counties until "+esc(es);
         }).join(" \u00b7 ")+'</div>';
@@ -633,7 +636,7 @@ function renderAlertsData(data){
       if(priority) hEnd=priority.eventEnds;
       var hPend=!!(hStart&&Date.now()<hStart);
       var hWhen=hPend?("from "+new Date(hStart).toLocaleString("en-US", {timeZone:WEATHER_TZ,weekday:"short",hour:"numeric",minute:"2-digit"}))
-                     :(hEnd?"until "+new Date(hEnd).toLocaleString("en-US", {timeZone:WEATHER_TZ,weekday:"short",hour:"numeric",minute:"2-digit"}):"");
+                     :(alertEndText(hEnd)?"until "+alertEndText(hEnd):"");
       // Second line: the ACTION, because the first line already named the hazard. Products with
       // no instruction (statements, mostly) fall back to the What text, then to the prose.
       // Keep the complete first NWS instruction paragraph visible for confirmed local
@@ -669,12 +672,12 @@ function renderAlertsData(data){
           +'<span class="a-chev">▾</span>'
         +'</button>'
         +'<div class="alert-more" id="'+drawerId+'">'
-        +(displayEnd||pending?'<div class="ab-cd">'
+        +((displayEnd&&!openEnded)||pending?'<div class="ab-cd">'
           +(pending?'<span class="a2-cd a-cd" data-exp="'+g.earliest+'" data-pre="1"></span>'
                    :'<span class="a2-cd a-cd" data-exp="'+displayEnd+'"></span>')+'</div>':'')
         +(prog?'<div class="a2-time'+(pending?' pending':'')+'"><div class="a2-prog"><i data-prog="'+g.earliest+','+displayEnd+'"></i></div>'
           +'<div class="a2-times"><span>'+(pending?"begins ":"")+esc(startStr||"in effect")+'</span><span>ends '+esc(endStr)+'</span></div></div>'
-          :'<div class="a2-times"><span>Through '+esc(endStr)+'</span></div>')
+          :'<div class="a2-times"><span>'+(openEnded?'Until further notice':'Through '+esc(endStr))+'</span></div>')
         +phasesHTML
         +detail
         +'<div class="a2-foot">'
