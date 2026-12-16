@@ -1908,10 +1908,26 @@ function validatedForecast(data,now){
 }
 
 /* CAP ends is the event's scheduled end; expires is the lifetime of this bulletin.
-   Only use bulletin expiry as the display fallback when NWS supplies no usable end. */
+   NWS leaves ends empty for an event that runs "until further notice" (most river Flood
+   Warnings) and codes that as an all-zero end in its VTEC string. That event has no end time:
+   its bulletin expiry is only when the next update is due, so it is returned as Infinity, which
+   also keeps a union of segments open-ended. Products without VTEC (Special Weather
+   Statements) fall back to their expiry, which is their real end. */
+var VTEC_OPEN_END=/^\/O\.(NEW|CON|EXT|EXA|EXB|UPG|COR|ROU)\.[A-Z]{4}\.[A-Z]{2}\.[A-Z]\.\d{4}\.\d{6}T\d{4}Z-000000T0000Z\/$/;
+function alertOpenEnded(properties){
+  var v=properties&&properties.parameters&&properties.parameters.VTEC;
+  return (Array.isArray(v)?v:[v]).some(function(code){ return VTEC_OPEN_END.test(String(code||"").trim()); });
+}
 function alertEventEnd(properties){
   var ends=Date.parse(properties.ends||""), expires=Date.parse(properties.expires||"");
-  return isFinite(ends)&&ends>0?ends:(isFinite(expires)&&expires>0?expires:0);
+  if(isFinite(ends)&&ends>0) return ends;
+  if(alertOpenEnded(properties)) return Infinity;
+  return isFinite(expires)&&expires>0?expires:0;
+}
+/* The one place an alert end becomes words. Never hand Infinity to a Date. */
+function alertEndText(ms){
+  if(ms===Infinity) return "further notice";
+  return ms>0&&isFinite(ms)?weatherTime(ms,{weekday:"short",hour:"numeric",minute:"2-digit"}):"";
 }
 
 /* Retained evidence cannot outlive either the event end or the message expiration. */

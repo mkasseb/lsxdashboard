@@ -1889,6 +1889,18 @@ async function main() {
       assert.equal(await page.evaluate(()=>lastWarnFeats.length),0);assert.equal(await page.evaluate(()=>callLocalAlert),null);
       await expectText(page,'#alertUpdateNote',/No unexpired previously verified alerts remain/);
     });
+    await run('a river Flood Warning until further notice shows no invented end time',config('until further notice',{alerts:[(()=>{
+      const f=alert('Flood Warning',base);
+      return {...f,properties:{...f.properties,ends:null,expires:new Date(base+6*H).toISOString(),
+        parameters:{...f.properties.parameters,VTEC:['/O.CON.KLSX.FL.W.0008.000000T0000Z-000000T0000Z/']}}};
+    })()]}),async session=>{
+      const {page}=session;await page.evaluate(()=>stopSchedule());
+      await expectText(page,'#alerts .ab-title',/Flood Warning.*until further notice/);
+      assert.equal(await page.locator('#alerts .a2-cd').count(),0,'an open-ended event has no countdown');
+      assert.equal(await page.locator('#alerts .a2-prog').count(),0,'an open-ended event has no progress bar');
+      await expectText(page,'#alerts .a2-times',/Until further notice/);
+      assert(!/Invalid Date|Infinity|NaN/.test(await page.locator('#alerts').innerText()));
+    });
     await run('fullscreen radar contains focus and restores the page',config('fullscreen keyboard',{delayedRain:true}),async({page})=>{
       await page.locator('#rsFull').click();
       assert.equal(await page.locator('#radarCard').getAttribute('aria-modal'),'true');
