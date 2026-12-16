@@ -237,10 +237,8 @@ function renderPrecipEvents(){
   el.innerHTML='<div class="precip-head">Upcoming precipitation \u00b7 events starting within 72 hours</div>'
     +(html?'<div class="precip-list">'+html+'</div>':'<div class="precip-when">'
       +(summary.dry?'No measurable precipitation forecast in the next 72 hours.':'Precipitation amounts incomplete; no reliable event total available.')+'</div>')
-    +'<div class="precip-note">NWS forecast amounts for '+esc(current.name.replace(" (home)",""))
-    +' \u00b7 '+(p.updateTime?'issued '+esc(timeAgo(p.updateTime))+' \u00b7 ':'')
-    +'Timing follows forecast accumulation periods; rain may be intermittent.'
-    +(!summary.complete?' Some periods are unavailable.':'')+'</div>';
+    +'<div class="precip-note">NWS forecast amounts for '+esc(current.name.replace(" (home)",""))+(p.updateTime?' \u00b7 issued '+esc(timeAgo(p.updateTime)):'')
+    +(!summary.complete?' \u00b7 Some periods are unavailable.':'')+'</div>';
 }
 
 function syncHourlyControls(){
@@ -470,11 +468,12 @@ function renderHourly24(hrs){
     +'</svg>';
 
   var coverage=n<hourlyHours?'Only '+n+' forecast hours are available in this window; gaps have no forecast data. ':'';
-  el.innerHTML=sum+(nbmBand?'<p class="h24-range-key">Shading: middle 50% of NBM model outcomes. A wider band means more uncertainty about the temperature.</p>':'')
+  // The NBM band is explained in "Model range settings & details" below the chart.
+  el.innerHTML=sum
     +'<div class="h24-wrap" data-hours="'+hourlyHours+'">'+svg+'<div class="h24-tip" id="h24tip"></div></div>'
     +'<input class="h24-cursor" id="hourlyCursor" type="range" min="0" max="'+(n-1)+'" value="0" step="1" aria-label="Forecast hour">'
     +'<div class="h24-detail" id="hourlyDetail" role="status" aria-live="polite"></div>'
-    +'<div class="h24-note">'+coverage+'Move across the chart or use the slider for hourly detail. NWS point forecast; gusts from the NWS forecast grid.'+(hasThunder?' Lightning marks forecast thunderstorms.':'')+'</div>';
+    +((coverage||hasThunder)?'<div class="h24-note">'+coverage+(hasThunder?'Lightning marks forecast thunderstorms.':'')+'</div>':'');
   syncHourlyControls();
 
   // ---- hover / touch readout ----

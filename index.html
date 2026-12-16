@@ -57,7 +57,7 @@
 <link rel="preload" href="/assets/fonts/barlow-condensed-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/ibm-plex-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/ibm-plex-mono-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/dashboard.css?v=8ed28f3b14aea7d5">
+<link rel="stylesheet" href="/assets/dashboard.css?v=470aa38f6cd15ea1">
 </head>
 <body>
 <!-- First focusable thing on the page, and deliberately ahead of the sprite so it stays that way.
@@ -421,7 +421,6 @@
 <section class="card" id="forecastCard">
       <h2>7-Day Forecast <span class="forecast-primary-source">Official NWS forecast</span></h2>
       <div class="daily" id="daily"><div class="loading">Loading forecast…</div></div>
-      <p class="record-calendar-note">Open a day for normals, records and source details.</p>
       <details class="record-source" id="forecastRecordSource">
         <summary>Climate sources &amp; dates</summary>
         <p class="record-station" id="forecastNormalStation">Normals: 1991–2020 · station data unavailable</p>
@@ -430,7 +429,6 @@
       </details>
       <details class="extended-nbm" id="meteogramCard" open>
         <summary class="extended-nbm-head"><span class="extended-nbm-title">Extended NBM</span><span class="extended-nbm-source">Model guidance</span><span class="extended-nbm-chevron" aria-hidden="true">▸</span></summary>
-        <p class="extended-nbm-note">Beyond the official NWS forecast. Conditions and temperatures are less certain this far out.</p>
         <div id="mgpChart" role="status"><p class="extended-nbm-note">Extended guidance loads as you scroll here…</p></div>
         <a class="source-link mgp-cta" href="/meteograms" data-meteogram-link><svg class="ic" aria-hidden="true"><use href="#i-stats"/></svg>More model details <span aria-hidden="true">→</span></a>
       </details>
@@ -440,7 +438,7 @@
      same results the Risk, Hazards, Week Ahead and Drought cards paint. Calm, verified Hazards,
      Week Ahead and Drought cards fold into it; anything elevated, missing or unverified stays open. -->
 <section class="card outlook-card" id="outlookCard" aria-labelledby="outlookTitle">
-  <h2 id="outlookTitle">Outlook <span class="outlook-sub">Today to next season</span></h2>
+  <h2 id="outlookTitle">Outlook</h2>
   <div class="ol-row" id="outlookCells" role="group" aria-labelledby="outlookTitle"></div>
   <!-- A link cannot sit inside a cell button, so the office's current Weather Story for today to
        day 3 is a line directly under the row, shown only while one is valid (renderStory). -->
@@ -478,7 +476,7 @@
     <button type="button" class="fold-chip" data-show="context" aria-controls="contextPack"><b>Around your area</b> <span>Rivers, climate, station plot</span></button>
   </div>
 </section>
-<div class="railhead"><span class="rail-t">Around your area</span><span class="rail-s">Local conditions, outlooks &amp; climate context</span></div>
+<div class="railhead"><span class="rail-t">Around your area</span><span class="rail-s"></span></div>
 <div class="masonry" id="contextPack">
 <!-- NWS St. Louis Weather Story: only graphics inside their own start/end times (currentStories). -->
 <section class="card" id="storyCard">
@@ -533,7 +531,7 @@
       <div class="resource-links">
         <a class="source-link" href="https://www.spc.noaa.gov/exper/mesoanalysis/" target="_blank" rel="noopener noreferrer" aria-label="SPC Mesoanalysis (opens in a new tab)"><svg class="ic" aria-hidden="true"><use href="#i-stats"/></svg><abbr title="Storm Prediction Center">SPC</abbr> Mesoanalysis <span aria-hidden="true">↗</span></a>
       </div>
-      <div class="imgcap"><span id="spcLoc">SPC &middot; WPC</span><span>storm &middot; flood</span></div>
+      <div class="imgcap"><span id="spcLoc">SPC &middot; WPC</span></div>
     </section>
 <section class="card" id="aqiCard">
       <h2>Air Quality <span class="aqi-modeled">modeled</span>
@@ -652,7 +650,7 @@
     </div>
   </details>
   Data: NOAA / National Weather Service (public domain) · air quality, UV &amp; geocoding by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>).<br>
-  Air quality based on <a href="https://atmosphere.copernicus.eu/" target="_blank" rel="noopener">Copernicus Atmosphere Monitoring Service (CAMS)</a> · location data from <a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a> · storm reports via the <a href="https://mesonet.agron.iastate.edu/" target="_blank" rel="noopener">Iowa Environmental Mesonet</a> · Weather Story from NWS St. Louis · observed rainfall from NWS River Forecast Center QPE · winter guidance from WPC · basemaps credited on each map.<br>
+  Air quality based on <a href="https://atmosphere.copernicus.eu/" target="_blank" rel="noopener">Copernicus Atmosphere Monitoring Service (CAMS)</a> · location data from <a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a> · storm reports via the <a href="https://mesonet.agron.iastate.edu/" target="_blank" rel="noopener">Iowa Environmental Mesonet</a> · Weather Story from NWS St. Louis · observed rainfall from NWS River Forecast Center QPE · winter guidance from WPC · basemaps from <a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> (© OpenMapTiles, OpenStreetMap).<br>
   Model guidance by the hour and day: <a href="/meteograms">Meteograms</a> (NBM, GFS, ECMWF and more, via Open-Meteo).<br>
   Open source under MIT — <a href="https://github.com/mkasseb/lsxdashboard" target="_blank" rel="noopener">github.com/mkasseb/lsxdashboard</a>, with full data &amp; icon credits in the <a href="https://github.com/mkasseb/lsxdashboard#license" target="_blank" rel="noopener">README</a>.<br>
   Not an official NWS product. During severe weather, always defer to official warnings &amp; a NOAA Weather Radio.
@@ -669,17 +667,17 @@
 <script src="/assets/weather-core.js?v=82e6af1772738bd9"></script>
 <script src="/assets/weather-feeds.js?v=ad0db21416068e0a"></script>
 <script src="/assets/forecast-view.js?v=0440d8ca635a225b"></script>
-<script src="/assets/dashboard-context.js?v=df389772b5d33ceb"></script>
+<script src="/assets/dashboard-context.js?v=9b639c511e57ecf7"></script>
 <script src="/assets/dashboard-view.js?v=f9134a8078e52697"></script>
 <script src="/assets/model-data.js?v=aa9f38687b71f14d" data-worker-src="/assets/model-worker.js?v=3df9c3b9bd2c3bc4"></script>
 <script src="/assets/forecast-range.js?v=8a6d7afb10f5df21"></script>
 <script src="/assets/hourly-range.js?v=1b6f8ee2cab42123"></script>
-<script src="/assets/radar-map.js?v=e4fd1e6f037120fd"></script>
+<script src="/assets/radar-map.js?v=e25760837858e6d0"></script>
 <script src="/assets/station-map.js?v=28a078d94c91ec8b"></script>
 <script src="/assets/map-runtime.js?v=8d7e24a8fb07a11b"></script>
 <script src="/assets/location-controls.js?v=e8d4c7841ab62bab"></script>
 <script src="/assets/saved-view.js?v=6eab124901607437"></script>
 <script src="/assets/climate-view.js?v=25266aa30c2087c5"></script>
-<script src="/assets/dashboard.js?v=3e91a80365d6bd9b"></script>
+<script src="/assets/dashboard.js?v=132c14835ab4dfb1"></script>
 </body>
 </html>

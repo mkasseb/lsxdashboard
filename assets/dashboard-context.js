@@ -264,7 +264,8 @@ function renderOutlook(){
     if(card.hidden!==fold){ card.hidden=fold; card.classList.toggle("outlook-folded",fold); changed=true; }
   });
   var note=document.getElementById("outlookNote");
-  if(note) note.textContent=folded?"Calm outlooks are folded into this row. Select one for its full card.":"";
+  // Each cell already says "Show card"; no instruction needed.
+  if(note) note.textContent="";
   if(changed&&typeof scheduleMasonry==="function") scheduleMasonry();
 }
 function outlookOpen(id){

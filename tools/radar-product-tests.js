@@ -47,7 +47,7 @@ const settings=extra=>config('KLSX products',{now,maps:true,productionCsp:true,r
     assert.match(await p.locator('#stationLegendImage').getAttribute('src'),/layer=klsx_sr_bvel$/);
     assert.match(await p.locator('#stationLegendTitle').innerText(),/velocity.*knots/i);
     assert.match(await p.locator('#radarProductNote').innerText(),/toward KLSX.*away/);
-    assert.match(await p.locator('#rsCap').innerText(),/KLSX velocity/);
+    assert.equal(await p.locator("#rsCap").isVisible(),false,"A healthy product needs no caption; the picker and legend name it");
     await p.locator('#radarSlider').fill('0');assert.equal(await p.evaluate(()=>radarIdx),0);
     assert.match(await p.locator('#radarTime').innerText(),/Earlier sweep .* CT · \d+ min old/);
     await p.locator('[data-radar-source="regional"]').click();await ready(p,'conus_bref_qcd');
