@@ -618,7 +618,10 @@ The NOAA and NASA lines used to ride along in the Leaflet attribution, and on a 
 four wrapped to three lines: 46px over a 236px map, a fifth of the picture. They were never
 load-bearing — `#rsCap` names every source that is drawing and the
 [licence table](README.md#license) lists all of them — so OpenMapTiles and OpenStreetMap stay in
-the map attribution, and the rest moved to the caption. The bar is one 15px line now. This
+the map attribution, and the rest moved to the caption. The bar is one 15px line now.
+(December 2026: the caption now speaks only when something is unusual — a layer down, a pinned
+satellite frame, both layers off. A healthy radar is already named by the product picker, legend
+and sweep time. Source credits for NOAA and OpenFreeMap live in the footer.) This
 also un-broke the map lock: `.maplock` sat at z-index 3 while Leaflet's control containers sit at
 1000, and `#radar` sets no z-index so it never opens a stacking context to trap them. The controls
 won, the attribution landed exactly where a bottom-centred pill lands, and `elementFromPoint` on

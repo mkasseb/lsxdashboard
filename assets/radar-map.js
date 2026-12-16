@@ -890,8 +890,8 @@ try{
   if(_sk&&(_sk.radar||_sk.sat)){ skyOn.radar=!!_sk.radar; skyOn.sat=!!_sk.sat; }
 }catch(e){}
 
-/* The caption names what is actually drawn, so it can never promise a satellite that is switched
-   off. The ↗ link follows the same rule; radar wins when both are on, because the loop and the
+/* The caption speaks only about what is unusual in what is drawn (a failing layer, a pinned
+   satellite frame), so it can never promise a satellite that is switched off. The ↗ link follows the same rule; radar wins when both are on, because the loop and the
    warning polygons are its. */
 function syncSkyMeta(){
   var lk=document.getElementById("rsLink");
@@ -904,9 +904,8 @@ function syncSkyMeta(){
   /* "Names what is actually drawn" has to survive a layer that is switched ON and failing, or the
      caption goes from honest to actively misleading — crediting NOAA for reflectivity nobody
      received. A down layer says so where it used to advertise itself. */
-  if(skyOn.radar) bits.push(radarDown()
-    ? '<b>'+esc(radarProduct().label)+' unavailable</b> — try '+(radarView.source==="klsx"?'Regional':'Local KLSX')
-    : 'NOAA/NWS '+esc(radarProduct().label)+' &middot; tap a <b>warning or watch</b> to jump to its alert');
+  // A healthy radar needs no caption: the product picker, legend and sweep time already say it.
+  if(skyOn.radar&&radarDown()) bits.push('<b>'+esc(radarProduct().label)+' unavailable</b> — try '+(radarView.source==="klsx"?'Regional':'Local KLSX'));
   /* A pinned satellite says WHICH moment it is showing. Left as the plain credit it would quietly
      claim to be current while displaying an hour-old cloud shield — the same lie the radar badge's
      stale state exists to prevent, arriving through the other layer. */
@@ -915,11 +914,10 @@ function syncSkyMeta(){
     : (satPinned
         ? 'GOES-19 GeoColor at <b>'+esc(satClock(satPinned))+'</b>, following the radar'
         : 'GOES-19 GeoColor via NASA GIBS'));
-  if(!bits.length) bits.push('Both layers are off — the buttons above bring them back');
-  bits.push('OpenFreeMap basemap');
-  var note=skyOn.radar?'radar every ~4 min':(skyOn.sat?'satellite every ~10 min':'');
+  if(!skyOn.radar&&!skyOn.sat) bits.push('Both layers are off — the buttons above bring them back');
+  // The basemap is credited on the map itself and in the footer.
   var cap=document.getElementById("rsCap");
-  if(cap) cap.innerHTML='<span>'+bits.join(' &middot; ')+'</span><span>'+note+'</span>';
+  if(cap){ cap.innerHTML=bits.length?'<span>'+bits.join(' &middot; ')+'</span>':''; cap.hidden=!bits.length; }
   /* The key belongs to reflectivity, so it lives and dies with it — and it goes away when the
      layer is down too, because a guide to colours the map is not painting is just clutter. */
   var lg=document.getElementById("rsLegend");
