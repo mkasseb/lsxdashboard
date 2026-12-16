@@ -521,7 +521,7 @@ function compactDayName(name){
    Scattered), otherwise "Slight chance". The band is the same nearest-ten value the row prints, so
    "~30%" never sits beside a bare "Rain". An unknown chance keeps the plain label: it claims no
    likelihood either way. Storms have their own coverage words and never come through here. */
-var PRECIP_CHANCE_BASES={"Rain":"rain","Showers":"showers","Snow":"snow","Wintry mix":"wintry mix"};
+var PRECIP_CHANCE_BASES={"Rain":"rain","Showers":"showers","Snow":"snow","Rain and snow":"rain and snow","Wintry mix":"wintry mix"};
 function precipChanceLabel(base,text,pop){
   var noun=PRECIP_CHANCE_BASES[base]; if(!noun) return base;
   var chance=(pop==null||pop==="")?null:Number(pop);
@@ -547,7 +547,10 @@ function compactCondition(text,pop){
     return "Storms";
   }
   if(t.indexOf("freezing")>=0||t.indexOf("sleet")>=0||t.indexOf("ice")>=0) return precipChanceLabel("Wintry mix",text,pop);
-  if(t.indexOf("snow")>=0||t.indexOf("flurr")>=0) return precipChanceLabel("Snow",text,pop);
+  var snowy=t.indexOf("snow")>=0||t.indexOf("flurr")>=0;
+  // "Rain And Snow" is a mix, not snow: the hourly answer and QPF for the same day may both say rain.
+  if(snowy&&(t.indexOf("rain")>=0||t.indexOf("drizzle")>=0)) return precipChanceLabel("Rain and snow",text,pop);
+  if(snowy) return precipChanceLabel("Snow",text,pop);
   if(t.indexOf("shower")>=0) return precipChanceLabel("Showers",text,pop);
   if(t.indexOf("rain")>=0||t.indexOf("drizzle")>=0) return precipChanceLabel("Rain",text,pop);
   if(t.indexOf("fog")>=0) return "Fog";
@@ -981,6 +984,23 @@ function bottomLineHourlyCandidates(H,opts){
       laterStorm?"Later storm timing":"Later travel weather",
       laterStorm?"Thunderstorms later":"Wintry precipitation later","From ~"+when(H[i].d)+".",
       laterStorm?"Be ready to move indoors before storms arrive.":"Watch for slick roads and allow extra travel time.","danger",false,{supportRank:0});
+  }
+
+  /* Wet surfaces that freeze. A dry freeze is routine in a St. Louis winter, so freezeIsNews
+     screens it by season; a freeze that follows rain is not routine in any month. Liquid
+     precipitation at 40%+ above freezing, then a forecast hour at or below 32° within 12 hours.
+     Frozen precipitation in any round, first or later, already carries its own slick-roads action. */
+  if(!H.some(function(h){ return h.pop>=30&&h.wint; })){
+    var wetHour=null, refreeze=null;
+    for(i=0;i<n&&!refreeze;i++){
+      var wh=H[i];
+      if(wh.t==null) continue;
+      if(wh.pop>=40&&!wh.wint&&wh.t>32&&/rain|drizzle|shower/i.test(wh.condition||"")) wetHour=wh;
+      else if(wetHour&&wh.t<=32&&wh.d>=timingCutoff&&wh.d-wetHour.d<=12*3600000) refreeze=wh;
+    }
+    if(refreeze) push(87,"cold","ice","Icy spots","Wet roads may freeze "+(refreeze.d<=now?"now":"by "+when(refreeze.d)),
+      "Rain, then "+refreeze.t+"°.","Watch for slick bridges, ramps and sidewalks.","warning",false,
+      {notable:true,alertFamilies:["winter"]});
   }
 
   var hottest=null,coldest=null,windiest=null;
