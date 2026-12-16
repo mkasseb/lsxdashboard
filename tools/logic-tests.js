@@ -481,6 +481,10 @@ check('saved HTML cannot restore stale current readings, risk or briefing',
     [cond('Slight Chance Rain Showers', 20), cond('Chance Rain', 30), cond('Isolated Rain Showers', 20),
      cond('Scattered Snow Showers', 30), cond('Slight Chance Freezing Drizzle', 20), cond('Slight Chance Snow', 10)],
     ['Slight chance showers', 'Chance rain', 'Isolated showers', 'Scattered snow', 'Slight chance wintry mix', 'Slight chance snow']);
+  check('rain mixed with snow is not labelled snow',
+    [cond('Slight Chance Rain And Snow then Partly Sunny', 38), cond('Rain And Snow Likely', 70),
+     cond('Chance Rain And Snow', 30), cond('Snow Showers', 60), cond('Chance Freezing Rain And Snow', 40)],
+    ['Rain and snow', 'Rain and snow', 'Chance rain and snow', 'Snow', 'Wintry mix']);
   check('above 30% (as displayed) the plain label stays',
     [cond('Rain', 35), cond('Chance Rain', 40), cond('Rain', 100), cond('Snow', 80)],
     ['Rain', 'Rain', 'Rain', 'Snow']);
@@ -915,6 +919,30 @@ check('saved HTML cannot restore stale current readings, risk or briefing',
   check('a freezing morning becomes the cold lead candidate', topic(weather(H, {now: EVE}), 'cold').headline, 'Below freezing by 6am tomorrow');
   check('an ordinary freeze is amber, not red', topic(weather(H, {now: EVE}), 'cold').tone, 'warning');
   check('the freeze detail does not repeat the time', topic(weather(H, {now: EVE}), 'cold').detail, 'Low 28°.');
+  {
+    // Rain this evening, then a fall below freezing overnight: wet roads freeze in any month.
+    const temps = [36,36,35,35,34,33,32,31,30,29,28,27,27,27,28,30,32,34];
+    const rainThenFreeze = start => hours(start, 18, i => ({t: temps[i], fl: temps[i] - 5,
+      pop: i < 5 ? 80 : 5, condition: i < 5 ? 'Rain' : 'Mostly Cloudy'}));
+    const DEC = new Date(2026, 11, 17, 17), NOV = new Date(2026, 10, 10, 17), MAR = new Date(2026, 2, 10, 17);
+    for (const [label, start] of [['December', DEC], ['November', NOV], ['March', MAR]]) {
+      const ice = topic(weather(rainThenFreeze(start), {now: start}), 'ice');
+      check(`${label}: rain followed by a freeze warns about icy roads`,
+        ice && [ice.headline, ice.detail, ice.action, ice.tone, ice.notable],
+        ['Wet roads may freeze by 11pm', 'Rain, then 32°.', 'Watch for slick bridges, ramps and sidewalks.', 'warning', true]);
+    }
+    const dry = hours(DEC, 18, i => ({t: temps[i], fl: temps[i] - 5, pop: 5, condition: 'Mostly Cloudy'}));
+    check('a dry December freeze stays quiet', topic(weather(dry, {now: DEC}), 'ice'), null);
+    const late = hours(DEC, 18, i => ({t: i < 14 ? 36 : 30, fl: 30, pop: i < 1 ? 80 : 5, condition: i < 1 ? 'Rain' : 'Cloudy'}));
+    check('a freeze more than 12 hours after the rain is not tied to it', topic(weather(late, {now: DEC}), 'ice'), null);
+    const snowy = hours(DEC, 18, i => ({t: temps[i], fl: temps[i] - 5, pop: i < 5 ? 80 : 5, wint: i >= 3 && i < 5,
+      condition: i < 3 ? 'Rain' : (i < 5 ? 'Rain And Snow' : 'Mostly Cloudy')}));
+    check('wintry precipitation keeps its own slick-roads cue instead',
+      [topic(weather(snowy, {now: DEC}), 'ice'), /slick roads/.test(topic(weather(snowy, {now: DEC}), 'precip').action)], [null, true]);
+    const winter = topic(weather(rainThenFreeze(DEC), {now: DEC}), 'ice');
+    check('a Winter Weather Advisory can adopt the icy-roads cue',
+      SUBJECT.bottomLineAlertMatch({event: 'Winter Weather Advisory', family: 'winter', level: 'advisory'}, winter), true);
+  }
   H = hours(EVE, 18, i => ({t: i === 0 ? 60 : (i === 12 ? 22 : 40), fl: i === 0 ? 60 : (i === 12 ? 22 : 40)}));
   check('a hard freeze is named and red', [topic(weather(H, {now: EVE}), 'cold').headline, topic(weather(H, {now: EVE}), 'cold').tone],
     ['Hard freeze by 6am tomorrow', 'danger']);
