@@ -27,6 +27,18 @@ function renderVsNormal(){
     var cls=Math.abs(d)<1?"cn-flat":(d>0?"cn-warm":"cn-cool");
     return ' <span class="'+cls+'">('+s+')</span>';
   }
+  // No forecast dates means the NWS forecast is missing (outage or not loaded yet). The
+  // normals themselves came from ACIS and are still good, so show today's instead of
+  // implying there is no normal for any date.
+  if(!climate.fcHiDate&&!climate.fcLoDate&&climate.fcHi==null&&climate.fcLo==null){
+    function failed(k){ return typeof feedChecks!=="undefined"&&!!feedChecks[k]&&feedChecks[k].status==="unavailable"; }
+    var dailyFailed=failed("daily");
+    var todayNormal=climate.normDate===weatherParts().key&&climate.normHi!=null&&climate.normLo!=null;
+    el.innerHTML='<div class="cn-trow"><span class="cn-k">Normal today</span><span class="cn-v">'
+      +(todayNormal?'<b>'+Math.round(climate.normHi)+'°</b> / <b>'+Math.round(climate.normLo)+'°</b>':'<span class="cn-na">—</span>')
+      +'</span><span class="cn-n">'+(dailyFailed?'forecast unavailable':todayNormal?'':failed("climate")?'normals unavailable':'normals loading…')+'</span></div>';
+    return;
+  }
   var hiNormal=forecastNormalFor(climate.fcHiDate), loNormal=forecastNormalFor(climate.fcLoDate);
   var normHi=hiNormal?hiNormal.hi:(climate.normDate===climate.fcHiDate?climate.normHi:null);
   var normLo=loNormal?loNormal.lo:(climate.normDate===climate.fcLoDate?climate.normLo:null);

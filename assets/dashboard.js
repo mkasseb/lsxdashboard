@@ -1027,7 +1027,7 @@ function renderAqiMini(){
   // wherever it is printed and points to AirNow for measured values.
   el.innerHTML='<div class="k"><span class="ex-dot" style="background:'+i.c+'"></span>Air Quality <span class="aqi-modeled">(modeled)</span></div>'
     +'<div class="v" style="color:'+exposureColor(i.c)+'">'+aqiState.val+' <span class="ex-cat">'+i.t+'</span></div>'
-    +'<div class="s">'+(aqiState.pm!=null?'PM2.5 <b>'+aqiState.pm+'</b> · ':'')
+    +'<div class="s">'+(aqiDetail(true)?aqiDetail(true)+' · ':'')
     +'<a class="aqi-measured" href="https://gispub.epa.gov/airnow/" target="_blank" rel="noopener">Measured: AirNow ↗</a></div>';
 }
 
@@ -1674,13 +1674,18 @@ function briefingComfortAllowed(){
   return feedState(feedChecks.alerts,Date.now(),FEEDS.alerts.age)==="ready"
     &&feedState(feedChecks.aqi,Date.now(),FEEDS.aqi.age)==="ready"&&callAqi!=null&&callAqi<=100;
 }
+/* One outage, one explanation. The alerts card and the top banner say what failed and what to do;
+   every other card gets this one-line pointer instead of repeating the sentence, because the same
+   warning five times down the page reads as noise and teaches people to skip it. */
+var ALERTS_UNVERIFIED_CHIP='<a class="alerts-chip" href="#alertsCard">Alerts unverified ↑</a>';
+function paintAlertsChip(el,show){
+  if(!el) return;
+  var html=show?ALERTS_UNVERIFIED_CHIP:"";
+  if(el.innerHTML!==html) el.innerHTML=html;
+  if(el.hidden!==!show) el.hidden=!show;
+}
 function renderBriefingStatus(){
-  var el=document.getElementById("briefStatus"); if(!el) return;
-  var notes=[];
-  if(feedState(feedChecks.alerts,Date.now(),FEEDS.alerts.age)!=="ready") notes.push("Alert status is unverified. Check official NWS warnings.");
-  var text=notes.join(" ");
-  if(el.textContent!==text) el.textContent=text;
-  if(el.hidden!==!notes.length) el.hidden=!notes.length;
+  paintAlertsChip(document.getElementById("briefStatus"),feedState(feedChecks.alerts,Date.now(),FEEDS.alerts.age)!=="ready");
 }
 function renderTheCall(briefingOnly){
   if(!briefingOnly&&typeof syncActiveMode==="function") syncActiveMode();   // every alert repaint ends here
@@ -1824,13 +1829,11 @@ function syncTimeline(now){
 function renderGlance(H,hourlyReady,candidates,opts){
   var box=document.getElementById("glance"), card=document.getElementById("glanceCard");
   if(!box||!card) return;
-  var now=Date.now(), statusEl=document.getElementById("glanceStatus"), notes=[];
+  var now=Date.now(), statusEl=document.getElementById("glanceStatus");
   var hourlyState=feedState(feedChecks.hourly,now,FEEDS.hourly.age);
   renderGlance._stamp=glanceStamp(now);
   paintDayAhead(H,now);
   syncTimeline(now);
-  if(feedState(feedChecks.alerts,now,FEEDS.alerts.age)!=="ready")
-    notes.push("Alert status is unverified. Check official NWS warnings.");
   var html, leadHtml="";
   var usable=hourlyState==="ready"||hourlyState==="partial";
   if(!usable||!hourlyReady){
@@ -1895,8 +1898,7 @@ function renderGlance(H,hourlyReady,candidates,opts){
     }
   }
   renderGlance._leadHtml=leadHtml; paintNowTakeaway();
-  var noteText=notes.join(" ");
-  if(statusEl&&statusEl.textContent!==noteText){statusEl.textContent=noteText;statusEl.hidden=!noteText;}
+  paintAlertsChip(statusEl,feedState(feedChecks.alerts,now,FEEDS.alerts.age)!=="ready");
   box.classList.toggle("glance-open",!!renderGlance._open);
   if(renderGlance._slot!==box||renderGlance._html!==html){
     var moreFocused=document.activeElement&&document.activeElement.classList.contains("glance-more");

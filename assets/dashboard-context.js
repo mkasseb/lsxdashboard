@@ -110,9 +110,12 @@ function extendedNbmDate(date,offset){
   t.setUTCDate(t.getUTCDate()+offset);
   return t.toISOString().slice(0,10);
 }
+function officialWeekReady(official,today){
+  return official.length===7&&official.every(function(date,i){return date===extendedNbmDate(today,i);});
+}
 function extendedNbmDays(official,model,today){
   // Never fill official dates or use the model as a fallback for a missing/short NWS forecast.
-  if(official.length!==7||official.some(function(date,i){return date!==extendedNbmDate(today,i);})) return [];
+  if(!officialWeekReady(official,today)) return [];
   var byDate=new Map(model.map(function(day){return [day.date,day];})), out=[];
   for(var i=7;i<10;i++){
     var day=byDate.get(extendedNbmDate(today,i));
@@ -142,8 +145,12 @@ function renderMeteogramPreview(){
         +'<span '+tvAttr(day.lo,"lo")+'><span class="tl" aria-hidden="true">L</span><span class="sr">Low </span>'+day.lo+'°</span></span></li>';
     }).join("")+'</ul>';
   }else{
+    // Blame NBM only when NBM itself failed. With NBM loaded, the missing piece is the NWS
+    // 7-day forecast the extension hands off from (outage, still loading, or short).
     var message=!deferredFeeds.meteogram?"Extended guidance loads as you scroll here…":
-      mgpSeq===locSeq?"Extended NBM guidance is unavailable right now.":"Checking extended guidance…";
+      mgpSeq!==locSeq?"Checking extended guidance…":
+      mgpState==="ready"&&!officialWeekReady(official,ctxTodayKey())?"Extended NBM shows days 8–10 after the NWS 7-day forecast loads.":
+      "Extended NBM guidance is unavailable right now.";
     markup='<p class="extended-nbm-note">'+message+'</p>';
   }
   if(box._markup!==markup||!box.firstElementChild||days.length!==box.querySelectorAll("li").length){

@@ -194,9 +194,9 @@ function initStnTools(){
     renderStationLayer();
   });
 }
-function initStationMap(style){
+function initStationMap(style,basemapReason){
   var el=document.getElementById("stnmap");
-  if(typeof L==="undefined"||!L.maplibreGL||!el){
+  if(typeof L==="undefined"||(style&&!L.maplibreGL)||!el){
     if(el) el.innerHTML='<div class="imgfail">Map didn\u2019t load. <a href="https://www.weather.gov/wrh/timeseries?site=KSTL" target="_blank" rel="noopener">Open NWS obs \u2197</a></div>';
     return;
   }
@@ -211,12 +211,20 @@ function initStationMap(style){
   // outlive a failed GL initialization and interrupt Leaflet's partial-map teardown.
   function fitStations(){ if(stnMap) stnMap.fitBounds(stnBounds,{padding:[30,26],animate:false}); }
   fitStations();
-  stnBase=L.maplibreGL({style:mapStylePart(style,"all"),attributionControl:false}).addTo(stnMap);
-  stnMap.attributionControl.addAttribution('&copy; <a href="https://openmaptiles.org" target="_blank" rel="noopener">OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>');
+  if(style) attachStationBasemap(style);
+  else addBasemapStandIn(stnMap,basemapReason);
   setTimeout(function(){ if(stnMap){ stnMap.invalidateSize(); fitStations(); } },250);
   setTimeout(function(){ if(stnMap){ stnMap.invalidateSize(); fitStations(); } },1200);  // after masonry settles the card width
   initStnTools();
   // no loadStationPlot() here — refreshAll() runs right after init and fetches the obs once
+}
+function attachStationBasemap(style){
+  if(!stnMap||stnBase) return;
+  var base=L.maplibreGL({style:mapStylePart(style,"all"),attributionControl:false});
+  addGlLayers(stnMap,[base]);
+  stnBase=base;
+  removeBasemapStandIn(stnMap);
+  stnMap.attributionControl.addAttribution(BASEMAP_CREDIT);
 }
 var stationThemeSeq=0;
 function updateStationBase(){

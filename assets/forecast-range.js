@@ -269,7 +269,7 @@ var NbmRange=(function(){
     var rangePreference='lsxNbmDailyRanges';
     var label=document.createElement('label');
     label.className='nbm-daily-toggle';
-    label.innerHTML='<input id="nbmDailyToggle" type="checkbox" aria-controls="daily nbmInfo"> Show NBM model ranges';
+    label.innerHTML='<input id="nbmDailyToggle" type="checkbox" aria-controls="daily nbmInfo"> Show NBM model ranges <span class="nbm-toggle-src">(QMD percentiles, 18-hour max/min windows)</span>';
     var toggle=label.querySelector('input');
     try{toggle.checked=localStorage.getItem(rangePreference)==='on';}catch(e){}
     section.classList.toggle('nbm-ranges-off',!toggle.checked);

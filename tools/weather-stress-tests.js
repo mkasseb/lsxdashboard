@@ -861,7 +861,10 @@ async function main() {
       await page.locator('#meteogramCard').scrollIntoViewIfNeeded();
       await page.waitForFunction(()=>mgpState==='ready');
       await expectText(page,'#daily',/Forecast unavailable/);
-      await expectText(page,'#mgpChart',/Extended NBM guidance is unavailable/);
+      // NBM itself loaded, so the card must not blame NBM for the NWS outage.
+      await expectText(page,'#mgpChart',/Extended NBM shows days 8.10 after the NWS 7-day forecast loads/);
+      // Climate normals come from ACIS, not NWS: today's normal still shows.
+      await expectText(page,'#cnToday',/Normal today.*forecast unavailable/s);
       assert.equal(await page.locator('#mgpChart li').count(),0);
     });
     await run('Extended NBM outage leaves the official forecast in place',config('meteogram outage',{meteogramDown:true}),async({page})=>{
@@ -1915,16 +1918,34 @@ async function main() {
       await page.keyboard.press('Escape');assert(!(await page.locator('header').evaluate(el=>el.inert)));
       assert.equal(await page.evaluate(()=>document.activeElement.id),'rsFull');
     });
-    await run('real map rendering retries an initial style failure',config('map retry',{maps:true,mapStyleDown:true}),async session=>{
-      const {page}=session;await page.evaluate(()=>requestContext('stations'));await expectText(page,'#radar',/Map didn.t load/);
-      session.change(config('map recovered',{maps:true}));await page.evaluate(()=>refreshAll());
-      await page.waitForFunction(()=>rvMap&&stnMap&&radarFrames.length>1&&radarFrames.every(f=>f.layer._ok>0));
+    await run('real map basemap style failure still draws radar, then restores the basemap',config('map retry',{maps:true,mapStyleDown:true}),async session=>{
+      const {page}=session;await page.evaluate(()=>requestContext('stations'));
+      await page.waitForFunction(()=>mapsInFlight===null&&rvMap&&stnMap);
+      await expectText(page,'#radar',/Basemap unavailable/);await expectText(page,'#stnmap',/Basemap unavailable/);
+      assert.equal(await page.evaluate(()=>rvBase),null);
+      await page.waitForFunction(()=>radarFrames.length>1&&radarFrames.every(f=>f.layer._ok>0));
+      assert.equal(await page.locator('#radar [data-retry-maps]').count(),0);
+      // The scheduled radar refresh (runDue -> refreshRadarLayer), not just refreshAll(), must heal it.
+      session.change(config('map recovered',{maps:true}));await page.evaluate(()=>refreshRadarLayer());
+      await page.waitForFunction(()=>rvMap&&stnMap&&rvBase&&stnBase&&radarFrames.length>1&&radarFrames.every(f=>f.layer._ok>0));
+      assert.equal(await page.locator('#radar .basemap-note, #stnmap .basemap-note').count(),0);
+      assert.equal(await page.locator('#radar.no-basemap, #stnmap.no-basemap').count(),0);
       await page.locator('#radarPlay').click();
       await page.waitForFunction(()=>radarPlaying);
       await page.locator('#radarPlay').click();assert.equal(await page.evaluate(()=>radarPlaying),false);
       await page.locator('#rsFull').click();await page.keyboard.press('Escape');
       assert.equal(await page.locator('#radar .leaflet-container').count(),0);
       assert.equal(await page.locator('#radar').evaluate(el=>el.classList.contains('leaflet-container')),true);
+    },1280);
+    await run('stations requested during a basemap-only retry still get their map',config('upgrade race',{maps:true,mapStyleDown:true}),async session=>{
+      const {page}=session;
+      await page.waitForFunction(()=>mapsInFlight===null&&rvMap&&!rvBase);
+      assert.equal(await page.evaluate(()=>stnMap),null);
+      session.change(config('upgrade race recovered',{maps:true}));
+      // Same tick: the scheduled radar refresh starts the upgrade, then the reader reaches the obs card.
+      assert(await page.evaluate(()=>{refreshRadarLayer();const upgrading=mapsInFlight!==null;requestContext('stations');return upgrading;}));
+      await page.waitForFunction(()=>mapsInFlight===null&&rvBase&&stnMap&&stnBase);
+      assert.equal(await page.locator('#stnmap .leaflet-map-pane').count(),1);
     },1280);
     await run('real map libraries recover after an initial CDN failure',config('map CDN retry',{maps:true,mapLibrariesDown:true}),async session=>{
       const {page}=session;
@@ -1981,29 +2002,24 @@ async function main() {
       assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('link[rel="stylesheet"]')].filter(n=>/leaflet\/1\.9\.4\/|maplibre-gl@5\.24\.0\//.test(n.href)).map(n=>n.media)),['all','all']);
       assert.equal(await page.locator('#radar .leaflet-map-pane').evaluate(n=>getComputedStyle(n).position),'absolute');
     },1280);
-    await run('real map WebGL failure exposes retries and recovers both maps',config('WebGL recovery',{maps:true,webglBlocked:true}),async({page})=>{
-      await page.waitForFunction(()=>mapsInFlight===null);
-      await expectText(page,'#radar',/Map didn.t load/);
-      assert.equal(await page.evaluate(()=>rvMap),null);
+    await run('real map without WebGL still draws radar and restores the basemap later',config('WebGL recovery',{maps:true,webglBlocked:true}),async({page})=>{
+      await page.waitForFunction(()=>mapsInFlight===null&&rvMap);
+      await expectText(page,'#radar',/Basemap unavailable \(WebGL unavailable\)/);
+      assert.equal(await page.evaluate(()=>rvBase),null);
       await page.evaluate(()=>requestContext('stations'));
-      await expectText(page,'#stnmap',/Map didn.t load/);
-      assert.equal(await page.evaluate(()=>stnMap),null);
-      assert(await page.locator('#radar a[href*="radar.weather.gov"]').count());
-      assert(await page.locator('#stnmap a[href*="weather.gov"]').count());
+      await page.waitForFunction(()=>mapsInFlight===null&&stnMap);
+      await expectText(page,'#stnmap',/Basemap unavailable \(WebGL unavailable\)/);
+      await page.waitForFunction(()=>radarFrames.length>1&&radarFrames.every(f=>f.layer._ok>0));
+      assert.equal(await page.locator('#radar [data-retry-maps], #stnmap [data-retry-maps]').count(),0);
       await page.locator('#rsFull').click();
-      for(let i=0;i<2;i++){
-        await page.locator('#radar [data-retry-maps]').click();
-        await page.waitForFunction(()=>mapsInFlight===null);
-        assert(await page.locator('#radar [data-retry-maps]').isVisible());
-        assert.equal(await page.evaluate(()=>rvMap),null);
-        assert.equal(await page.evaluate(()=>stnMap),null);
-      }
       await page.keyboard.press('Escape');
       assert.equal(await page.evaluate(()=>document.activeElement.id),'rsFull');
       // Restore the graphics capability without navigating or reloading the page.
-      await page.evaluate(()=>{window.testWebglBlocked=false;});
-      await page.locator('#stnmap [data-retry-maps]').click();
-      await page.waitForFunction(()=>mapsInFlight===null&&rvMap&&stnMap&&radarFrames.length>1&&radarFrames.every(f=>f.layer._ok>0));
+      await page.evaluate(()=>{window.testWebglBlocked=false;window.degradedRadar=rvMap;window.degradedStation=stnMap;});
+      await page.evaluate(()=>ensureMaps());
+      await page.waitForFunction(()=>mapsInFlight===null&&rvBase&&stnBase&&radarFrames.length>1&&radarFrames.every(f=>f.layer._ok>0));
+      assert(await page.evaluate(()=>rvMap===window.degradedRadar&&stnMap===window.degradedStation),'the basemap joins the existing maps');
+      assert.equal(await page.locator('#radar .basemap-note, #stnmap .basemap-note').count(),0);
       for(const id of ['radar','stnmap']){
         assert.equal(await page.locator('#'+id+' .leaflet-map-pane').count(),1);
         assert.equal(await page.locator('#'+id+' .leaflet-control-zoom').count(),1);
@@ -2018,18 +2034,17 @@ async function main() {
       await page.locator('#radarPlay').click();
     },1165);
     await run('real station WebGL failure leaves an initialized radar intact',config('station WebGL recovery',{maps:true,webglBlocked:true}),async({page})=>{
-      await page.waitForFunction(()=>mapsInFlight===null);
+      await page.waitForFunction(()=>mapsInFlight===null&&rvMap);
       await page.evaluate(()=>{window.testWebglBlocked=false;});
-      await page.locator('#radar [data-retry-maps]').click();
-      await page.waitForFunction(()=>mapsInFlight===null&&rvMap&&radarFrames.length>1);
-      await page.evaluate(()=>{window.initialRadar=rvMap;window.testWebglBlocked=true;return requestContext('stations');});
-      assert.equal(await page.evaluate(()=>stnMap),null);
-      assert(await page.evaluate(()=>rvMap===window.initialRadar));
-      await page.locator('#stnmap [data-retry-maps]').click();await page.waitForFunction(()=>mapsInFlight===null);
-      assert(await page.locator('#stnmap [data-retry-maps]').isVisible());
-      await page.evaluate(()=>{window.testWebglBlocked=false;});
-      await page.locator('#stnmap [data-retry-maps]').click();
+      await page.evaluate(()=>ensureMaps());
+      await page.waitForFunction(()=>mapsInFlight===null&&rvMap&&rvBase&&radarFrames.length>1);
+      await page.evaluate(()=>{window.initialRadar=rvMap;window.initialBase=rvBase;window.testWebglBlocked=true;return requestContext('stations');});
       await page.waitForFunction(()=>mapsInFlight===null&&stnMap);
+      await expectText(page,'#stnmap',/Basemap unavailable \(WebGL unavailable\)/);
+      assert(await page.evaluate(()=>rvMap===window.initialRadar&&rvBase===window.initialBase));
+      await page.evaluate(()=>{window.testWebglBlocked=false;});
+      await page.evaluate(()=>ensureMaps());
+      await page.waitForFunction(()=>mapsInFlight===null&&stnBase);
       assert(await page.evaluate(()=>rvMap===window.initialRadar));
       assert.equal(await page.locator('#radar .leaflet-map-pane').count(),1);
       assert.equal(await page.locator('#stnmap .leaflet-map-pane').count(),1);
@@ -2051,7 +2066,7 @@ async function main() {
       assert.equal(await page.evaluate(()=>briefingComfortAllowed()),false);
       assert(!/Excellent outdoor|Good window-opening/.test(await page.locator('#callRow').innerText()));
       await page.evaluate(()=>{feedChecks.alerts.status='unavailable';renderTheCall();});
-      await expectText(page,'#briefStatus',/Alert status is unverified/);
+      await expectText(page,'#briefStatus',/Alerts unverified/);
     });
     await run('storm warning cannot coexist with favorable night ventilation',config('night warning',{now:Date.parse('2026-10-01T02:00:00Z'),temp:65,aqi:35}),async({page})=>{
       const text=await page.evaluate(()=>{
@@ -2327,9 +2342,10 @@ async function main() {
     await run('map style timeout recovers without reloading',config('style timeout',{maps:true,mapStyleHang:true,skipWait:true}),async session=>{
       const {page}=session;await page.waitForFunction(()=>mapsCanStart&&mapsInFlight&&Object.keys(mapStylePromises).length>0);
       await page.clock.runFor(21000);await page.waitForFunction(()=>mapsInFlight===null);
-      await expectText(page,'#radar',/Retry maps/);
-      session.change(config('style recovered',{maps:true}));await page.locator('#radar [data-retry-maps]').click();
-      await page.waitForFunction(()=>rvMap&&radarFrames.length>1);
+      await expectText(page,'#radar',/Basemap unavailable/);
+      assert(await page.evaluate(()=>!!rvMap&&rvBase===null),'a stalled basemap style no longer costs the radar');
+      session.change(config('style recovered',{maps:true}));await page.evaluate(()=>ensureMaps());
+      await page.waitForFunction(()=>rvMap&&rvBase&&radarFrames.length>1);
     });
     await run('map time metadata timeout recovers without reloading',config('time timeout',{maps:true,mapTimeHang:true}),async session=>{
       const {page}=session;

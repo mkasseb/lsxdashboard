@@ -31,6 +31,61 @@ function createRadarLayer(time){
    call sites (the fallback layer, its refresh, and every pooled frame) must agree or a scrub
    would visibly change the weather's weight. */
 var RADAR_OPACITY=0.9;
+/* The basemap is a nice-to-have; the weather is not. OpenFreeMap's vector style needs MapLibre,
+   which needs WebGL, and a locked-down browser, a CDN hiccup or an OpenFreeMap outage used to take
+   the reflectivity down with it. Without them the map still gets GIBS's raster reference features
+   (state lines, coastlines; same origin as the satellite, so no new CSP entry) and a short note
+   saying why the basemap is missing. Level9 = native tiles through z9; Leaflet upscales past it. */
+var GIBS_REF="https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/Reference_Features/default/GoogleMapsCompatible_Level9/{z}/{y}/{x}.png";
+/* The probe runs on every basemap retry (the scheduled radar refresh), and browsers cap live WebGL
+   contexts (~16 in Chrome), dropping the OLDEST, which can be a basemap that is drawing. So the
+   probe releases its context at once, and a success is remembered: WebGL doesn't come and go. */
+var webglSeen=false;
+function webglUnavailableReason(){
+  if(webglSeen) return "";
+  try{
+    var c=document.createElement("canvas"), gl=c.getContext("webgl2")||c.getContext("webgl");
+    if(!gl) return "WebGL unavailable";
+    var lose=gl.getExtension("WEBGL_lose_context"); if(lose) lose.loseContext();
+    webglSeen=true;
+    return "";
+  }catch(e){ return "WebGL unavailable"; }
+}
+function addBasemapStandIn(map,reason){
+  map.getContainer().classList.add("no-basemap");
+  // Over the satellite on the radar map (labelPane), so the state lines survive the cloud shield.
+  var layer=L.tileLayer(GIBS_REF,{maxZoom:12,maxNativeZoom:9,pane:map.getPane("labelPane")?"labelPane":"tilePane",className:"ref-lines"}).addTo(map);
+  var note=L.control({position:"bottomleft"});
+  note.onAdd=function(){
+    var d=L.DomUtil.create("div","basemap-note");
+    d.setAttribute("role","note");
+    d.textContent="Basemap unavailable"+(reason?" ("+reason+")":"");
+    return d;
+  };
+  note.addTo(map);
+  map._basemapStandIn={layer:layer,note:note};
+}
+function removeBasemapStandIn(map){
+  var s=map&&map._basemapStandIn; if(!s) return;
+  map.removeLayer(s.layer); s.note.remove(); map._basemapStandIn=null;
+  map.getContainer().classList.remove("no-basemap");
+}
+var BASEMAP_CREDIT='&copy; <a href="https://openmaptiles.org" target="_blank" rel="noopener">OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
+/* Add MapLibre layers to a live Leaflet map, all or nothing. MapLibre throws from onAdd when it
+   can't get a WebGL context; a half-added layer must not stay behind on the map. */
+function addGlLayers(map,layers){
+  try{ layers.forEach(function(l){ l.addTo(map); }); }
+  catch(e){ layers.forEach(function(l){ try{ map.removeLayer(l); }catch(_){} }); throw e; }
+}
+function attachRadarBasemap(style){
+  if(!rvMap||rvBase) return;
+  var base=L.maplibreGL({style:mapStylePart(style,"base"),attributionControl:false,pane:"tilePane"});
+  var labels=L.maplibreGL({style:mapStylePart(style,"labels"),pane:"labelPane",attributionControl:false});
+  addGlLayers(rvMap,[base,labels]);
+  rvBase=base; baseLabels=labels;
+  removeBasemapStandIn(rvMap);
+  rvMap.attributionControl.addAttribution(BASEMAP_CREDIT);
+}
 /* NASA GIBS serves GOES-East GeoColor as WMTS in the map's own projection (EPSG:3857), which is
    the whole reason the satellite can be a LAYER now instead of a separate view. The old source \u2014
    NESDIS's `SECTOR/umv/GEOCOLOR/600x600.jpg` \u2014 is a finished picture in a fixed frame: nothing in
@@ -139,9 +194,10 @@ function syncSkyHealth(){
   syncRadarBadge();
   syncSkyMeta();
 }
-function initRadarMap(style){
+function initRadarMap(style,basemapReason){
   var el=document.getElementById("radar");
-  if(typeof L==="undefined"||!L.maplibreGL||!el){
+  // style===null: draw radar without the vector basemap (see addBasemapStandIn).
+  if(typeof L==="undefined"||(style&&!L.maplibreGL)||!el){
     if(el) el.innerHTML='<div class="imgfail">Map didn\u2019t load. <a href="https://radar.weather.gov/station/KLSX/standard" target="_blank" rel="noopener">Open KLSX radar \u2197</a></div>';
     return;
   }
@@ -165,22 +221,19 @@ function initRadarMap(style){
      out-rank the labels; a label the storm can't bury, a box nothing can. */
   rvMap.createPane("satPane").style.zIndex=250;
   rvMap.createPane("labelPane").style.zIndex=375;
-  rvBase=L.maplibreGL({style:mapStylePart(style,"base"),attributionControl:false,
-    /* Only the BASEMAP is credited here. The NOAA and NASA lines used to ride along, and on a
-       375px phone the four of them wrapped to three lines — 46px over a 236px map, a fifth of the
-       picture, sitting on top of southern Missouri. They were never load-bearing: #rsCap under the
-       map names every source that is drawing, and the footer links all of them. Basemap credits stay
-       on the map itself; NOAA imagery is public domain and NASA
-       GIBS asks for acknowledgement, which the caption gives. Every source is still credited on
-       the page — the credits just stopped being drawn over the weather. */
-    pane:"tilePane"}).addTo(rvMap);
-  rvMap.attributionControl.addAttribution('&copy; <a href="https://openmaptiles.org" target="_blank" rel="noopener">OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>');
+  /* Only the BASEMAP is credited on the map (see attachRadarBasemap). The NOAA and NASA lines used
+     to ride along, and on a 375px phone the four of them wrapped to three lines — 46px over a 236px
+     map, a fifth of the picture, sitting on top of southern Missouri. They were never load-bearing:
+     #rsCap under the map names every source that is drawing, and the footer links all of them.
+     NOAA imagery is public domain and NASA GIBS asks for acknowledgement, which the caption gives. */
+  if(style) attachRadarBasemap(style);
+  else addBasemapStandIn(rvMap,basemapReason);
   satLayer=L.tileLayer(GIBS_SAT,{maxZoom:12,maxNativeZoom:SAT_MAX_NATIVE,pane:"satPane"});
   bindSkyHealth(satLayer);
   /* Added unconditionally, not tied to the satellite the way it used to be: the nolabels basemap
      carries no names of its own, so this layer is the map's ONLY geography text now and every
      combination of toggles needs it. */
-  baseLabels=L.maplibreGL({style:mapStylePart(style,"labels"),pane:"labelPane",attributionControl:false}).addTo(rvMap);
+  // (baseLabels is created alongside the basemap in attachRadarBasemap.)
   /* Added straight away, not left for the catch in refreshRadarLayer(): the capabilities fetch
      takes a moment, and this paints reflectivity NOW rather than showing an empty map until the
      frame list resolves. The success path removes it once the pooled frames can drive.
@@ -519,6 +572,9 @@ function initRadarCtl(){
 }
 function refreshRadarLayer(){
   if(!rvMap) return ensureMaps();
+  // The scheduled radar refresh is the only periodic path into the maps, so it is also where a
+  // missing basemap gets retried. Not awaited: the sweep below must not wait on OpenFreeMap.
+  if((!rvBase||(stnMap&&!stnBase))&&typeof ensureMaps==="function") ensureMaps();
   if(!skyOn.radar) return;   // layer switched off fetches nothing; applySkyLayers refreshes on the way back
   var request=++radarRequestGen, product=radarProduct();
   return fetchRadarTimes(product).then(function(times){

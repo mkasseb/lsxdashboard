@@ -286,7 +286,14 @@ function alertUpdateNotice(){
     +(feedChecks.alerts.successAt?weatherTime(feedChecks.alerts.successAt,{weekday:"short",hour:"numeric",minute:"2-digit"})+" CT":"earlier")+". ":"No unexpired previously verified alerts remain. ")
     +"New warnings or cancellations cannot be verified. Check weather.gov/lsx.":"";
   var mapNote=document.getElementById("radarAlertNote");
-  if(mapNote){mapNote.hidden=el.hidden;mapNote.textContent=el.textContent;}
+  // The map's own note is shorter on purpose: it only has to say how old the polygons are. The
+  // full explanation lives once, in the alerts card (see paintAlertsChip in dashboard.js).
+  if(mapNote){
+    mapNote.hidden=el.hidden;
+    mapNote.textContent=alertsRetained?(retained?"Warning outlines last verified "
+      +(feedChecks.alerts.successAt?weatherTime(feedChecks.alerts.successAt,{hour:"numeric",minute:"2-digit"})+" CT":"earlier")
+      :"No verified warning outlines")+" · alert updates unavailable.":"";
+  }
 }
 function renderAlertsUnavailable(){
   callLocalAlert=null; callAlertGroups=[];
@@ -809,17 +816,25 @@ function openMeteoLocationQuery(publicDecimals){
   if(decimals!=null){lat=lat.toFixed(decimals);lon=lon.toFixed(decimals);}
   return "latitude="+lat+"&longitude="+lon;
 }
+/* "PM2.5 9" beside "56 Moderate" read as a contradiction: the index is the 24-hour average, the 9
+   is this hour. Name what drives the index, and say "now" on the instantaneous reading. */
+function aqiDetail(compact){
+  var d=aqiState.driver, bits=[];
+  if(d) bits.push((compact?"":"Driven by ")+d.name+" ("+d.window+")");
+  if(aqiState.pm!=null) bits.push("PM2.5 now "+(compact?"<b>"+aqiState.pm+"</b>":aqiState.pm+" µg/m³"));
+  return compact?bits.join(" · "):(bits.length?" · "+bits.join(" · "):"");
+}
 function loadAqi(){
   var fresh=locGuard("aqi");
   var el=document.getElementById("aqi"), card=document.getElementById("aqiCard");
-  var url="https://air-quality-api.open-meteo.com/v1/air-quality?"+openMeteoLocationQuery()+"&current=us_aqi,pm2_5,pm10&timeformat=unixtime";
+  var url="https://air-quality-api.open-meteo.com/v1/air-quality?"+openMeteoLocationQuery()+"&current=us_aqi,pm2_5,pm10,us_aqi_pm2_5,us_aqi_pm10,us_aqi_ozone,us_aqi_nitrogen_dioxide,us_aqi_sulphur_dioxide,us_aqi_carbon_monoxide&timeformat=unixtime";
   return getJSON(url,null,locSignal()).then(function(d){
     if(!fresh()) return;   // user moved while this was in flight
     var value=WeatherContracts.airQuality(d,Date.now());
     if(!value) throw new Error("Air quality failed validation");
     var info=aqiInfo(value.value);
     feedUpdate("aqi","ready",value.time);
-    aqiState={val:value.value,pm:value.pm25==null?null:Math.round(value.pm25),err:false};
+    aqiState={val:value.value,pm:value.pm25==null?null:Math.round(value.pm25),driver:value.driver,err:false};
     // The dedicated card only appears when air quality is a story: AQI > 100 ("Unhealthy for
     // Sensitive Groups" and worse — EPA's literal "Hazardous" is 301+, far too rare a trigger).
     // data-aqibad lets a restored snapshot recover the same visibility decision.
@@ -829,7 +844,7 @@ function loadAqi(){
       ?'<div class="aqi-main" data-aqibad="1"><div class="aqi-chip" style="background:'+info.c+'"></div><div>'
         +'<div class="aqi-num" style="color:'+exposureColor(info.c)+'">'+aqiState.val+'</div>'
         +'<div class="aqi-cat" style="color:'+exposureColor(info.c)+'">'+info.t+'</div>'
-        +'<div class="aqi-sub">'+info.s+(aqiState.pm!=null?' · PM2.5 '+aqiState.pm+' µg/m³':'')+'</div>'
+        +'<div class="aqi-sub">'+info.s+aqiDetail(false)+'</div>'
         +'<div class="aqi-sub aqi-model-note">Modeled AQI (CAMS via Open-Meteo), not a monitor reading. '
         +'<a href="https://gispub.epa.gov/airnow/" target="_blank" rel="noopener">Measured values: AirNow ↗</a></div></div></div>'
       :"";
@@ -839,7 +854,7 @@ function loadAqi(){
   }).catch(function(){
     if(!fresh()) return;   // a superseded request must not paint an error over the new place
     feedUpdate("aqi","unavailable");
-    aqiState={val:null, pm:null, err:true};
+    aqiState={val:null, pm:null, driver:null, err:true};
     if(card) card.classList.remove("show");
     if(el) el.innerHTML="";
     renderAqiMini();
