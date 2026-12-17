@@ -103,6 +103,52 @@ footer{color:var(--muted);font-size:12px;line-height:1.6;border-top:1px solid va
 .save-btn{font-family:var(--fm);font-size:12px;letter-spacing:.02em;padding:6px 10px;display:inline-flex;align-items:center;gap:6px;flex:none;white-space:nowrap}
 .save-btn svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .save-btn:disabled{opacity:.6;cursor:default}
+
+/* Short, shared timeline plus a readout that does not cover the plots. */
+[hidden]{display:none!important}
+:root{--mg-accent:#9cd9f4;--mg-select:#233949;--mg-pin:#1d2e3c;--mg-air:#ffb270;--mg-other:#8ccdf1}
+:root[data-theme="light"]{--mg-accent:#07577c;--mg-select:#e1f0f8;--mg-pin:#eaf4fa;--mg-air:#a6401b;--mg-other:#106794}
+header{max-width:1220px}main,footer{max-width:1220px}
+.mg-location{font:600 clamp(31px,5vw,54px)/1.04 var(--fd);margin:2px 0 6px}
+.mg-kicker,.mg-label{font:11px var(--fm);letter-spacing:.07em;text-transform:uppercase;color:var(--mg-accent)}
+.mg-tabs,.mg-window,.mg-range,.mg-selectors,.mg-step{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.mg-tabs{border-bottom:1px solid var(--border);margin-bottom:10px;gap:16px}
+.mg-tabs button{border:0;border-bottom:2px solid transparent;border-radius:0;padding:6px 1px;font-weight:650;color:var(--muted)}
+.mg-tabs button[aria-selected="true"]{border-bottom-color:var(--mg-accent);color:var(--text)}
+.mg-window{justify-content:space-between;margin-bottom:9px}
+.mg-range button{min-height:44px;padding-inline:10px;font-size:12px}
+.mg-range button[aria-pressed="true"],.mg-day[aria-pressed="true"]{background:var(--mg-select);border-color:var(--mg-accent)}
+.mg-days{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(74px,1fr);gap:5px;min-width:0;overflow-x:auto;padding:3px 3px 6px;margin:0 0 9px;scrollbar-width:thin}
+.mg-day{min-width:0;border-radius:6px;text-align:left;display:grid;gap:2px;background:var(--panel);padding:6px 8px;line-height:1.2}
+.mg-day strong{white-space:nowrap}.mg-day.mg-compare-day{text-align:center;align-content:center}.mg-day span{white-space:nowrap;font-size:11px}.mg-day em{font:11px var(--fm);font-style:normal;color:var(--muted)}
+.mg-day .mg-hi{color:var(--mg-air)}.mg-day .mg-lo{color:var(--mg-other)}
+.mg-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(235px,280px);gap:12px;align-items:start}
+.mg-charts,.mg-charts>*{min-width:0}.mg-side{grid-column:2;grid-row:1;position:sticky;top:12px}.mg-charts{grid-column:1;grid-row:1}
+.mg-charts .card,.mg-detail,.mg-pin{border:1px solid var(--border);border-radius:9px;margin-bottom:9px;background:var(--panel)}
+.mg-pin{border-color:var(--mg-accent);background:var(--mg-pin);padding:10px 12px;min-width:0}
+.mg-pin-head{display:flex;align-items:center;justify-content:space-between;gap:4px}.mg-step button{min-width:44px;font-size:18px;padding:0 8px}
+.mg-time{font:600 25px var(--fd);margin:0 0 6px}.mg-readings{margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 8px}
+.mg-readings div{border-left:1px solid var(--border);padding-inline-start:6px;min-width:0}
+.mg-readings dt{font:10px var(--fm);color:var(--muted)}.mg-readings dd{margin:0;font:600 19px var(--fd);overflow-wrap:anywhere}
+.mg-pin input[type="range"]{padding:0;min-height:36px;border:0;background:none;accent-color:var(--mg-accent)}
+.mg-detail{padding:0 10px}.mg-detail summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px}
+.mg-detail summary b{color:var(--text)}.mg-detail summary::before{content:'▸'}.mg-detail[open] summary::before{content:'▾'}
+.mg-selectors{margin-bottom:10px;gap:10px}.mg-selectors label{display:grid;gap:2px;font:11px var(--fm);color:var(--muted)}
+.mg-selectors select{width:100%;min-width:0;max-width:100%;font:13px system-ui}
+.mg-note{color:var(--muted);font-size:12px;margin:7px 0}.mg-alt-line,.mg-base-line{font-weight:600}.mg-base-line{color:var(--mg-air)}.mg-alt-line{color:var(--mg-other)}
+.mg-night{fill:var(--shade);opacity:.75}.mg-cross-dot{pointer-events:none}.mg-tooltip-details{font-size:12px;color:var(--muted);margin-top:6px}.mg-tooltip-details summary{cursor:pointer;padding:4px 0}
+@media(max-width:720px){
+ body{padding-inline:calc(12px + env(safe-area-inset-left,0px)) calc(12px + env(safe-area-inset-right,0px))}
+ /* Keep the date rail scrollable without letting it or native controls widen the page. */
+ main{overflow-x:clip}
+ .mg-grid{display:flex;flex-direction:column;gap:0}.mg-side,.mg-charts{width:100%}.mg-side{position:static;order:-1}
+ .mg-day{padding:5px 4px}.mg-day strong{font-size:12px}.mg-days{grid-auto-columns:minmax(48px,1fr)}
+ .mg-readings{grid-template-columns:repeat(4,minmax(0,1fr))}.mg-readings dd{font-size:17px}
+ .mg-compare-readings{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .mg-charts .card{padding:8px 8px 3px}.mg-charts .card h2{font-size:21px}.legend{gap:5px 9px;font-size:10px}
+ .save-btn{font-size:10px;min-height:44px;padding:3px 6px}.mg-selectors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.mg-selectors label{min-width:0;grid-template-columns:minmax(0,1fr)}.mg-selectors label:first-child{grid-column:1 / -1}
+}
+
 </style>
 </head>
 <body>
@@ -135,19 +181,32 @@ footer{color:var(--muted);font-size:12px;line-height:1.6;border-top:1px solid va
 
 <main>
   <p class="meta" id="locationNotice" role="status" hidden></p>
-  <div class="meta" id="meta">Loading…</div>
-
-  <section class="card">
-    <h2 id="dailyTitle">Daily High / Low Temperature (°F)</h2>
-    <div class="legend">
-      <span><i class="sq" style="background:var(--hi)"></i>High</span>
-      <span><i class="sq" style="background:var(--lo)"></i>Low</span>
-      <span style="color:#4f9fe0">PoP = max daily precip chance</span>
-      <span style="color:#2fa866">QPF = daily liquid total</span>
-      <span style="color:var(--nhi)"><i class="nmlkey"></i>Normal high</span> <span style="color:var(--nlo)"><i class="nmlkey"></i>Normal low</span> <span class="nml-src"></span>
+  <p class="mg-kicker">Point model guidance</p>
+  <h2 class="mg-location" id="mgLocation"></h2>
+  <div class="meta" id="meta" role="status">Loading…</div>
+  <div class="mg-tabs" role="tablist" aria-label="Meteogram views">
+    <button type="button" id="mgExploreTab" role="tab" aria-selected="true" aria-controls="mgExplore">Explore</button>
+    <button type="button" id="mgCompareTab" role="tab" aria-selected="false" aria-controls="mgCompare" tabindex="-1">Compare models</button>
+  </div>
+  <div class="mg-window">
+    <div class="mg-range" role="group" aria-label="Timeline extent">
+      <button type="button" data-mg-range="48" aria-pressed="true">48 hours</button>
+      <button type="button" data-mg-range="168" aria-pressed="false">7 days</button>
+      <button type="button" data-mg-range="full" aria-pressed="false">Full run</button>
     </div>
-    <div id="daily"></div>
-  </section>
+    <span class="mg-label" id="mgWindow"></span>
+  </div>
+  <div class="mg-days" id="mgDays" role="group" aria-label="Jump to a forecast day"></div>
+  <section id="mgExplore" role="tabpanel" aria-labelledby="mgExploreTab">
+  <div class="mg-grid">
+  <aside class="mg-side"><div class="mg-pin">
+    <div class="mg-pin-head"><span class="mg-label">Selected hour</span><div class="mg-step"><button type="button" data-mg-step="-1" aria-label="Previous hour">‹</button><button type="button" data-mg-step="1" aria-label="Next hour">›</button></div></div>
+    <p class="mg-time" id="mgPinTime">Loading guidance…</p>
+    <dl class="mg-readings" id="mgReadings"></dl>
+    <input type="range" min="0" max="0" value="0" aria-label="Selected forecast hour" id="mgScrubber" disabled>
+    <details class="mg-tooltip-details"><summary>More values at this hour</summary><dl class="mg-readings" id="mgExtra"></dl></details>
+  </div></aside>
+  <div class="mg-charts">
 
   <section class="card" data-panel="temp">
     <h2>Temperature · Dew Point · Feels-Like (°F)</h2>
@@ -171,22 +230,6 @@ footer{color:var(--muted);font-size:12px;line-height:1.6;border-top:1px solid va
     <div id="precip"></div>
   </section>
 
-  <section class="card" data-panel="snow">
-    <h2>Snowfall (in, model ratio)</h2>
-    <div class="legend">
-      <span><i class="sq" style="background:#9b7cf0"></i>Hourly snowfall</span>
-      <span><i style="background:#6d4fd8"></i>Running total</span>
-      <span title="Open-Meteo's snowfall field: the model's own snow ratio for NBM, a fixed 7:1 for GFS, ECMWF, GEM and ICON.">Snow depth, not liquid</span>
-      <span title="The running total sums every hour's new snow, so it doesn't take off for melting or settling.">Sums new snow, no melting</span>
-    </div>
-    <div id="snow"></div>
-  </section>
-
-  <section class="card" data-panel="sky">
-    <h2>Sky Cover (%)</h2>
-    <div id="sky"></div>
-  </section>
-
   <section class="card" data-panel="wind">
     <h2>Wind (mph)</h2>
     <div class="legend">
@@ -197,16 +240,64 @@ footer{color:var(--muted);font-size:12px;line-height:1.6;border-top:1px solid va
     <div id="wind"></div>
   </section>
 
+  <details class="mg-detail" id="mgMore">
+    <summary><b>More charts</b> Cloud cover, pressure, snowfall and daily highs/lows</summary>
+  <section class="card" data-panel="snow">
+    <h2>Snowfall (in, model ratio)</h2>
+    <div class="legend">
+      <span><i class="sq" style="background:#9b7cf0"></i>Hourly snowfall</span>
+      <span><i style="background:#6d4fd8"></i>Running total</span>
+      <span title="Open-Meteo's snowfall field: the model's own snow ratio for NBM, a fixed 7:1 for GFS, ECMWF, GEM and ICON.">Snow depth, not liquid</span>
+      <span title="The running total sums every hour's new snow, so it doesn't take off for melting or settling.">Sums new snow from the visible window’s start, no melting</span>
+    </div>
+    <div id="snow"></div>
+  </section>
+
+  <section class="card" data-panel="sky">
+    <h2>Sky Cover (%)</h2>
+    <div id="sky"></div>
+  </section>
+
   <section class="card" data-panel="pres">
     <h2>Sea-Level Pressure (mb)</h2>
     <div id="pres"></div>
   </section>
-</main>
+  <section class="card">
+    <h2 id="dailyTitle">Daily High / Low Temperature (°F)</h2>
+    <div class="legend">
+      <span><i class="sq" style="background:var(--hi)"></i>High</span>
+      <span><i class="sq" style="background:var(--lo)"></i>Low</span>
+      <span style="color:#4f9fe0">PoP = max daily precip chance</span>
+      <span style="color:#2fa866">QPF = daily liquid total</span>
+      <span style="color:var(--nhi)"><i class="nmlkey"></i>Normal high</span> <span style="color:var(--nlo)"><i class="nmlkey"></i>Normal low</span> <span class="nml-src"></span>
+    </div>
+    <div id="daily"></div>
+  </section>
 
-<div id="tip"></div>
+  </details>
+  </div></div></section>
+  <section id="mgCompare" role="tabpanel" aria-labelledby="mgCompareTab" hidden>
+    <div class="mg-selectors">
+      <label>Variable<select id="mgVariable"><option value="temperature_2m">Air temperature</option><option value="precipitation">Hourly precipitation amount</option><option value="wind_speed_10m">Sustained wind</option></select></label>
+      <label>Model A<select id="mgPrimary"></select></label>
+      <label>Model B<select id="mgSecondary"></select></label>
+    </div>
+    <p id="mgCompareStatus" class="mg-note" role="status"></p>
+    <div class="mg-grid" id="mgCompareGrid" hidden>
+      <aside class="mg-side"><div class="mg-pin">
+        <div class="mg-pin-head"><span class="mg-label">Selected hour</span><div class="mg-step"><button type="button" data-mg-step="-1" aria-label="Previous comparison hour">‹</button><button type="button" data-mg-step="1" aria-label="Next comparison hour">›</button></div></div>
+        <p class="mg-time" id="mgCompareTime"></p><dl class="mg-readings mg-compare-readings" id="mgCompareRead"></dl>
+        <input type="range" min="0" max="0" value="0" aria-label="Selected comparison hour" id="mgCompareScrubber">
+      </div></aside>
+      <div class="mg-charts"><article class="card">
+        <h2 id="mgCompareTitle">Air temperature</h2><div class="legend" id="mgCompareLegend"></div><div id="mgCompareChart"></div>
+      </article><p class="mg-note">Lines show two model estimates, not a probability range. Missing values are left blank.</p></div>
+    </div>
+  </section>
+</main>
 <footer>
   Data: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>) from NOAA/NCEP, ECMWF, CMC and DWD model output.
-  Daily highs and lows run midnight to midnight local time from hourly data, so they can differ a degree or two from NWS max/min periods (7a&ndash;7p highs, 7p&ndash;8a lows). Hover or tap any hourly chart to read values.<br>
+  Daily highs and lows run midnight to midnight local time from hourly data, so they can differ a degree or two from NWS max/min periods (7a&ndash;7p highs, 7p&ndash;8a lows). Tap any hourly chart or use the hour slider to select a time.<br>
   Raw model guidance, not a forecast. Not an official NWS product. During severe weather, always defer to official warnings &amp; a NOAA Weather Radio.
 </footer>
 
@@ -547,7 +638,16 @@ async function load() {
   // The same approximate point drives both the forecast and climate normals lookups.
   const sel = {lat:publicPoint ? lat : +lat.toFixed(2), lon:publicPoint ? lon : +lon.toFixed(2), name, publicPoint, model:state.model};
   const m = MODELS[sel.model];
+  DATA=null; INIT=null; HOURS=null; view.pin=0; view.day=null;
+  $('#mgLocation').textContent=sel.name;
   $('#meta').textContent = `Loading ${m.name}…`;
+  $('#mgPinTime').textContent='Loading guidance…';
+  $('#mgReadings').replaceChildren();$('#mgExtra').replaceChildren();
+  $('#mgScrubber').disabled=true;
+  document.querySelectorAll('#mgExplore [data-mg-step]').forEach(b=>b.disabled=true);
+  ['daily','temp','precip','snow','sky','wind','pres'].forEach(id=>$('#'+id).replaceChildren());
+  renderTimeline();
+  if(view.mode==='compare')loadComparison();
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${sel.lat}&longitude=${sel.lon}` +
     `&hourly=${HOURLY}&daily=${DAILY}&models=${sel.model}&forecast_days=${m.days}` +
     `&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=auto`;
@@ -578,6 +678,7 @@ async function load() {
     if (my !== gen || e.name === 'AbortError') return;
     DATA = null; INIT = null;
     $('#meta').innerHTML = `<b>${esc(sel.name)}</b> · ${esc(m.name)}`;
+    $('#mgPinTime').textContent='Guidance unavailable';
     ['daily','temp','precip','snow','sky','wind','pres'].forEach(id => $('#' + id).innerHTML = `<div class="err">Could not load: ${esc(e.message)}</div>`);
   }
 }
@@ -622,6 +723,220 @@ function fmtHour(s) {
 function todayIn(tz) { try { return new Intl.DateTimeFormat('en-CA', {timeZone: tz}).format(new Date()); } catch (e) { return ''; } }
 function qpf(v) { return v == null ? '–' : v < 0.005 ? '0"' : v.toFixed(2).replace(/^0/, '') + '"'; }
 
+const view = {mode:'explore', range:'48', day:null, pin:0};
+const comp = {gen:0, ctrl:null, data:null};
+let HOURS = null;
+const HOUR = 3600;
+const validNumber = v => typeof v === 'number' && Number.isFinite(v);
+const asValue = (v, formatter) => validNumber(v) ? formatter(v) : '—';
+const degree = v => r1(v) + '°F', mph = v => r1(v) + ' mph';
+const amount = v => v.toFixed(2) + '″';
+const COMPARE_FIELDS = {
+  temperature_2m:{label:'Air temperature',unit:'°F',fmt:degree},
+  precipitation:{label:'Hourly precipitation amount',unit:'in',fmt:amount},
+  wind_speed_10m:{label:'Sustained wind',unit:'mph',fmt:mph}
+};
+const formatters = new Map();
+function localStamp(epoch, tz){
+  if(!formatters.has(tz)) formatters.set(tz,new Intl.DateTimeFormat('sv-SE',{
+    timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'
+  }));
+  return formatters.get(tz).format(new Date(epoch*1000)).replace(' ','T');
+}
+function zoneAt(epoch,tz){
+  return new Intl.DateTimeFormat('en-US',{timeZone:tz,timeZoneName:'short'}).formatToParts(new Date(epoch*1000)).find(p=>p.type==='timeZoneName')?.value || tz;
+}
+function hourWindow(h,tz){
+  if(!h.time.length) return {start:0,end:0};
+  const now=Date.now()/1000, epoch=Math.floor(now/HOUR)*HOUR;
+  const target=view.day||localStamp(epoch,tz);
+  let start=h.time.findIndex((t,i)=>!view.day && h.epoch ? h.epoch[i]>=epoch : t>=target);
+  if(start<0) start=0;
+  // Keep the provider's earlier hours reachable in the full run. An empty jump never falls
+  // through to the next day: disabled day buttons distinguish missing hours from a forecast.
+  if(!view.day && view.range==='full') start=0;
+  return {start,end:view.range==='full'?h.time.length:Math.min(h.time.length,start+Number(view.range))};
+}
+function cutHours(h,tz){
+  const {start,end}=hourWindow(h,tz);
+  return Object.fromEntries(Object.entries(h).map(([k,v])=>[k,v.slice(start,end)]));
+}
+function renderTimeline(){
+  const h=HOURS, tz=view.mode==='compare'?comp.data?.tz:DATA?.tz;
+  const start=h?.time[0], end=h?.time.at(-1);
+  $('#mgWindow').textContent=start?fmtHour(start)+' → '+fmtHour(end)+' · '+(h.epoch?zoneAt(h.epoch[0],tz):(DATA?.tzAbbr||tz)):'';
+  document.querySelectorAll('[data-mg-range]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mgRange===view.range)));
+  const strip=$('#mgDays'), compare=view.mode==='compare';
+  const source=compare?comp.data?.h:DATA?.h;
+  const dates=new Set((source?.time||[]).map(t=>t.slice(0,10)));
+  const d=DATA?.d, days=compare?[...dates]:(d?.time||[]);
+  const focused=strip.contains(document.activeElement)?document.activeElement.dataset.date:null;
+  const active=h?.time[view.pin]?.slice(0,10), scroll=strip.scrollLeft;
+  strip.setAttribute('aria-label',compare?'Jump to a shared model date':'Jump to a forecast day');
+  strip.replaceChildren(...days.map((t,i)=>{
+    const dt=parseDay(t), label=DOW[dt.getDay()]+' '+dt.getDate();
+    const b=document.createElement('button');b.type='button';b.className=compare?'mg-day mg-compare-day':'mg-day';
+    b.dataset.date=t;b.disabled=!dates.has(t);b.setAttribute('aria-pressed',String(t===active));
+    if(compare){
+      b.setAttribute('aria-label','Compare '+label+' '+MON[dt.getMonth()]);
+      const title=document.createElement('strong');title.textContent=label;b.append(title);
+    }else{
+      const pop=d.precipitation_probability_max?.[i],p=d.precipitation_sum?.[i],snow=d.snowfall_sum?.[i];
+      const hi=asValue(d.temperature_2m_max[i],v=>r1(v)+'°'), lo=asValue(d.temperature_2m_min[i],v=>r1(v)+'°');
+      b.setAttribute('aria-label',label+', '+MODELS[DATA.sel.model].short+' high '+hi+', low '+lo+', jump to hourly guidance');
+      b.innerHTML='<strong>'+label+'</strong><span><b class="mg-hi">'+hi+'</b> <b class="mg-lo">'+lo+'</b></span>'+
+        '<em>'+(snow>=0.1?'Snow':validNumber(pop)?r1(pop)+'% precip':p>=0.01?qpf(p)+' precip':'')+'</em>';
+    }
+    b.onclick=()=>{view.day=t;view.range='48';view.pin=0;paintActive()};
+    return b;
+  }));
+  strip.scrollLeft=scroll;
+  if(focused) strip.querySelector('[data-date="'+focused+'"]')?.focus({preventScroll:true});
+}
+function readingRows(rows){
+  return rows.map(([label,value])=>'<div><dt>'+esc(label)+'</dt><dd>'+esc(value)+'</dd></div>').join('');
+}
+function selectHour(i){
+  if(!HOURS?.time.length) return;
+  view.pin=Math.max(0,Math.min(HOURS.time.length-1,i));
+  paintPin(view.pin);
+  const h=HOURS, index=view.pin, compare=view.mode==='compare';
+  const get=(key,fmt)=>asValue(h[key]?.[index],fmt);
+  const time=fmtHour(h.time[index])+' '+(h.epoch?zoneAt(h.epoch[index],comp.data.tz):DATA.tzAbbr||DATA.tz);
+  const slider=$(compare?'#mgCompareScrubber':'#mgScrubber');
+  slider.disabled=h.time.length<2;slider.max=h.time.length-1;slider.value=index;slider.setAttribute('aria-valuetext',time);
+  $(compare?'#mgCompareTime':'#mgPinTime').textContent=time;
+  if(compare){
+    const f=COMPARE_FIELDS[$('#mgVariable').value].fmt;
+    $('#mgCompareRead').innerHTML=readingRows([[MODELS[comp.data.a].short,get('a',f)],[MODELS[comp.data.b].short,get('b',f)]]);
+  }else{
+    $('#mgReadings').innerHTML=readingRows([
+      ['Temp',get('temperature_2m',degree)],['Precip chance',get('precipitation_probability',v=>r1(v)+'%')],
+      ['Precip amount',get('precipitation',amount)],['Gusts',get('wind_gusts_10m',mph)]
+    ]);
+    const r=moreAt(h,index);$('#mgExtra').innerHTML=readingRows(r);
+  }
+  const panel=$(compare?'#mgCompare':'#mgExplore');
+  panel.querySelector('[data-mg-step="-1"]').disabled=index===0;
+  panel.querySelector('[data-mg-step="1"]').disabled=index===h.time.length-1;
+  document.querySelectorAll('#mgDays button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.date===h.time[index].slice(0,10))));
+}
+function moreAt(h,i){
+  const get=(key,fmt)=>asValue(h[key]?.[i],fmt);
+  const time=h.time[i].slice(0,10);
+  const speed=h.wind_speed_10m?.[i], direction=h.wind_direction_10m?.[i];
+  const snow=h.snowfall?.[i], total=h._snowAcc?.[i];
+  const out=[
+    ['Dew point',get('dew_point_2m',degree)],['Feels like',get('apparent_temperature',degree)],
+    ['Wind from',validNumber(speed)?((speed>0&&validNumber(direction)?cardinal(direction)+' ':'')+mph(speed)):'—'],
+    ['Sky cover',get('cloud_cover',v=>r1(v)+'%')],['Pressure',get('pressure_msl',v=>v.toFixed(1)+' mb')],
+    ['Normal high / low',fmtN(nml(time,'hi'))+' / '+fmtN(nml(time,'lo'))]
+  ];
+  if(snow>0||total>0){
+    const liq=h._snowLiqHr?.[i], totalLiq=h._snowLiq?.[i];
+    out.push(['New snow',asValue(snow,v=>v.toFixed(1)+'″'+(liq>=.01?' ('+Math.round(v/liq)+':1)':''))]);
+    out.push(['Snow since window start',asValue(total,v=>v.toFixed(1)+'″'+(totalLiq>=.01?' · '+amount(totalLiq)+' liquid':''))]);
+  }
+  return out;
+}
+function paintActive(){
+  panels=[];
+  if(view.mode==='compare'){
+    const d=comp.data, grid=$('#mgCompareGrid');
+    if(d&&view.day&&!d.h.time.some(t=>t.startsWith(view.day+'T'))){view.day=null;view.pin=0;}
+    HOURS=d?cutHours(d.h,d.tz):null;
+    const f=COMPARE_FIELDS[$('#mgVariable').value];
+    const vals=HOURS?nn([...HOURS.a,...HOURS.b]):[];
+    grid.hidden=!vals.length;
+    if(vals.length){
+      $('#mgCompareTitle').textContent=f.label+' ('+f.unit+')';
+      const model=(k,cls,label)=>'<span class="'+cls+'"><i class="'+(label==='Model B'?'dash':'')+'" style="background:currentColor"></i>'+esc(MODELS[k].name)+'</span>';
+      $('#mgCompareLegend').innerHTML=model(d.a,'mg-base-line','Model A')+model(d.b,'mg-alt-line','Model B');
+      hourlyPanel('mgCompareChart',{title:f.label+' by model',h:285,y:nice(f.unit==='in'?0:Math.min(...vals),f.unit==='in'?Math.max(.01,...vals):Math.max(...vals)),fmt:v=>f.unit==='in'?v.toFixed(2):String(v),
+        layers:[{key:'a',type:'line',color:'var(--mg-air)'},{key:'b',type:'line',color:'var(--mg-other)',dash:'5 4'}]});
+      $('#mgCompareStatus').textContent=MODELS[d.a].short+' vs '+MODELS[d.b].short+' · shared hourly timeline'+(d.hasA&&d.hasB?'':'. One model has no values for this variable.');
+    }else if(d) $('#mgCompareStatus').textContent='No overlapping values in this window. Try a different variable, model pair or range.';
+  }else{
+    HOURS=DATA?cutHours(DATA.h,DATA.tz):null;
+    if(HOURS?.time.length)renderHourly();
+  }
+  if(HOURS?.time.length)selectHour(view.pin);
+  renderTimeline();
+}
+function setMode(mode){
+  view.mode=mode;view.pin=0;view.day=null;
+  const compare=mode==='compare';
+  $('#mgExplore').hidden=compare;$('#mgCompare').hidden=!compare;
+  for(const [id,on] of [['#mgExploreTab',!compare],['#mgCompareTab',compare]]){
+    const button=$(id);button.setAttribute('aria-selected',String(on));button.tabIndex=on?0:-1;
+  }
+  if(compare) loadComparison(); else {cancelComparison();paintActive();}
+}
+const primary=$('#mgPrimary'),secondary=$('#mgSecondary');
+for(const [id,m] of Object.entries(MODELS)){
+  if(id==='best_match')continue; // This product can switch the model behind the line.
+  primary.add(new Option(m.name,id));secondary.add(new Option(m.name,id));
+}
+primary.value=Object.hasOwn(MODELS,state.model)&&state.model!=='best_match'?state.model:'ncep_nbm_conus';
+secondary.value=primary.value==='ecmwf_ifs025'?'gfs_seamless':'ecmwf_ifs025';
+function pairOptions(){
+  for(const o of primary.options)o.disabled=o.value===secondary.value;
+  for(const o of secondary.options)o.disabled=o.value===primary.value;
+}
+function cancelComparison(){comp.gen++;comp.ctrl?.abort();comp.data=null;}
+function series(raw,key){
+  if(!Array.isArray(raw?.hourly?.time)||!Array.isArray(raw.hourly[key])) throw new Error('This model did not return hourly data.');
+  const byTime=new Map();
+  raw.hourly.time.forEach((t,i)=>{if(Number.isSafeInteger(t)&&t>0)byTime.set(t,validNumber(raw.hourly[key][i])?raw.hourly[key][i]:null);});
+  return byTime;
+}
+function alignComparison(ra,rb,key){
+  const a=series(ra,key), b=series(rb,key), aa=[...a.keys()].sort((x,y)=>x-y), bb=[...b.keys()].sort((x,y)=>x-y);
+  const lo=Math.max(aa[0],bb[0]), hi=Math.min(aa.at(-1),bb.at(-1));
+  const tz=ra.timezone||'America/Chicago', h={time:[],epoch:[],a:[],b:[]};
+  // On a shared grid, a genuinely missing hour is a null rather than a shifted or joined line.
+  if(Number.isFinite(lo)&&hi>=lo&&hi-lo<=17*86400)for(let t=lo;t<=hi;t+=HOUR){
+    h.time.push(localStamp(t,tz));h.epoch.push(t);h.a.push(a.get(t)??null);h.b.push(b.get(t)??null);
+  }
+  return {h,tz,hasA:h.a.some(validNumber),hasB:h.b.some(validNumber)};
+}
+async function loadComparison(){
+  cancelComparison();
+  if(view.mode!=='compare')return;
+  pairOptions();const id=comp.gen, a=primary.value, b=secondary.value, key=$('#mgVariable').value;
+  $('#mgCompareStatus').textContent='Loading both models…';paintActive();
+  if(a===b){$('#mgCompareStatus').textContent='Choose two different models.';return;}
+  comp.ctrl=new AbortController();const signal=comp.ctrl.signal;
+  const {lat,lon,publicPoint}=state.point, y=publicPoint?lat:+lat.toFixed(2), x=publicPoint?lon:+lon.toFixed(2);
+  async function get(model){
+    const q=new URLSearchParams({latitude:y,longitude:x,hourly:key,models:model,forecast_days:MODELS[model].days,temperature_unit:'fahrenheit',wind_speed_unit:'mph',precipitation_unit:'inch',timezone:'auto',timeformat:'unixtime'});
+    const r=await fetch('https://api.open-meteo.com/v1/forecast?'+q,{signal});
+    if(!r.ok)throw new Error('Model data unavailable');
+    return r.json();
+  }
+  try{
+    const [ra,rb]=await Promise.all([get(a),get(b)]);
+    if(id!==comp.gen)return;
+    comp.data={...alignComparison(ra,rb,key),a,b};
+    paintActive();
+  }catch(e){
+    if(id!==comp.gen||e.name==='AbortError')return;
+    comp.data=null;paintActive();$('#mgCompareStatus').textContent='Could not load both models. Try another model pair or switch back to Explore.';
+  }
+}
+$('#mgExploreTab').onclick=()=>setMode('explore');
+$('#mgCompareTab').onclick=()=>setMode('compare');
+$('.mg-tabs').onkeydown=e=>{
+  if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+  e.preventDefault();const compare=e.key==='End'||(e.key!=='Home'&&view.mode==='explore');
+  setMode(compare?'compare':'explore');$(compare?'#mgCompareTab':'#mgExploreTab').focus();
+};
+document.querySelectorAll('[data-mg-range]').forEach(b=>b.onclick=()=>{view.day=null;view.range=b.dataset.mgRange;view.pin=0;paintActive();});
+document.querySelectorAll('[data-mg-step]').forEach(b=>b.onclick=()=>selectHour(view.pin+Number(b.dataset.mgStep)));
+for(const id of ['#mgScrubber','#mgCompareScrubber'])$(id).oninput=e=>selectHour(Number(e.target.value));
+for(const id of ['#mgVariable','#mgPrimary','#mgSecondary'])$(id).onchange=()=>{view.pin=0;loadComparison();};
+$('#mgMore').addEventListener('toggle',()=>{if($('#mgMore').open&&DATA)render();});
+
 // ---------- render ----------
 function renderMeta() {
   const D = DATA, m = MODELS[D.sel.model];
@@ -636,9 +951,8 @@ function render() {
   $('#dailyTitle').textContent = `${m.short} · Daily High / Low Temperature (°F)`;
   document.title = `${D.sel.name.split('(')[0].trim()} · ${m.short} Meteograms`;
   setNormalsLegend();
-  renderDaily();
-  panels = [];
-  renderHourly();
+  if($('#mgMore').open && view.mode==='explore')renderDaily();
+  paintActive();
 }
 
 function renderDaily() {
@@ -648,6 +962,7 @@ function renderDaily() {
   const H = narrow ? 330 : 420;
   const M = {l: 40, r: narrow ? 30 : 52, t: 26, b: 74};
   const n = d.time.length, pw = W - M.l - M.r, ph = H - M.t - M.b;
+  if(!n){box.textContent='No daily values available.';return;}
   const vals = nn([...d.temperature_2m_max, ...d.temperature_2m_min, ...d.time.map(t => nml(t, 'hi')), ...d.time.map(t => nml(t, 'lo'))]);
   const lo = Math.min(0, Math.floor((Math.min(...vals) - 5) / 10) * 10);
   const hi = Math.ceil((Math.max(...vals) + 6) / 10) * 10;
@@ -687,7 +1002,8 @@ function renderDaily() {
     const pop = d.precipitation_probability_max ? d.precipitation_probability_max[i] : null;
     txt(s, cx, H - M.b + 48, pop == null ? '–' : tight ? String(r1(pop)) : `${r1(pop)}%`, {'text-anchor': 'middle', 'font-size': fs - 2, style: 'fill:#4f9fe0'});
     const snowS = d.snowfall_sum ? d.snowfall_sum[i] : 0;
-    const qs = tight ? (d.precipitation_sum[i] >= 0.01 ? d.precipitation_sum[i].toFixed(2).replace(/^0/, '') : '0') : qpf(d.precipitation_sum[i]) + (snowS >= 0.1 ? ` · ${snowS.toFixed(1)}" sn` : '');
+    const q = d.precipitation_sum?.[i];
+    const qs = tight ? (q == null ? '–' : q >= 0.01 ? q.toFixed(2).replace(/^0/, '') : '0') : qpf(q) + (snowS >= 0.1 ? ` · ${snowS.toFixed(1)}" sn` : '');
     txt(s, cx, H - M.b + 63, qs, {'text-anchor': 'middle', 'font-size': fs - 2, style: 'fill:#2fa866'});
   });
   const lastY = {};
@@ -714,7 +1030,7 @@ function renderDaily() {
 }
 
 function renderHourly() {
-  const h = DATA.h;
+  const h = HOURS;
   const any = k => h[k] && nn(h[k]).length > 0;
 
   // Temperature
@@ -804,29 +1120,37 @@ function renderHourly() {
 function show(id, on) { document.querySelector(`[data-panel="${id}"]`).classList.toggle('hidden', !on); }
 
 function hourlyPanel(id, cfg) {
-  const h = DATA.h, box = $('#' + id);
+  const h = HOURS, box = $('#' + id);
   box.innerHTML = '';
-  const W = Math.max(box.clientWidth, 320), narrow = W < 640;
-  const H = cfg.h ? (narrow ? cfg.h * .9 : cfg.h) : (narrow ? 170 : 210);
-  const M = {l: 42, r: 42, t: cfg.top || 8, b: 30};
+  const W = Math.max(box.clientWidth, 260), narrow = W < 640;
+  const H = cfg.h ? (narrow ? cfg.h * .78 : cfg.h) : (narrow ? 114 : 150);
+  const M = {l: 38, r: 44, t: cfg.top || 8, b: 24};
   const n = h.time.length, pw = W - M.l - M.r, ph = H - M.t - M.b;
-  const x = i => M.l + pw * i / (n - 1);
+  const x = i => n===1?M.l+pw/2:M.l + pw * i / (n - 1);
   const ys = cfg.y, y = v => M.t + ph * (1 - (v - ys.lo) / (ys.hi - ys.lo));
   const y2s = cfg.y2, y2 = y2s ? v => M.t + ph * (1 - (v - y2s.lo) / (y2s.hi - y2s.lo)) : null;
-  const s = svgEl('svg', {viewBox: `0 0 ${W} ${H}`}, box);
+  const s = svgEl('svg', {viewBox: `0 0 ${W} ${H}`,role:'img','aria-label':cfg.title||box.closest('.card')?.querySelector('h2')?.textContent}, box);
   svgEl('rect', {x: M.l, y: M.t, width: pw, height: ph, class: 'plotbg'}, s);
 
-  // day spans
+  // Night shading is a clock guide (roughly 6 PM–6 AM), not a sunrise calculation.
+  const night = t => {const hr=Number(t.slice(11,13));return hr<6||hr>=18;};
+  let shadeStart=null;
+  h.time.forEach((t,i)=>{
+    if(night(t)&&shadeStart===null)shadeStart=i;
+    if(shadeStart!==null&&(!night(t)||i===n-1)){
+      svgEl('rect',{x:x(shadeStart),y:M.t,width:x(i)-x(shadeStart),height:ph,class:'mg-night'},s);
+      shadeStart=null;
+    }
+  });
   const starts = [0];
   h.time.forEach((t, i) => { if (i > 0 && t.endsWith('T00:00')) starts.push(i); });
   starts.forEach((st, k) => {
     const en = k + 1 < starts.length ? starts[k + 1] : n - 1;
-    if (k % 2 === 1) svgEl('rect', {x: x(st), y: M.t, width: x(en) - x(st), height: ph, class: 'shade'}, s);
     if (st > 0) svgEl('line', {x1: x(st), x2: x(st), y1: M.t, y2: M.t + ph, class: 'daysep'}, s);
     const span = x(en) - x(st);
     if (span > 26) {
       const dt = parseDay(h.time[st]);
-      const lbl = span > 70 ? `${DOW[dt.getDay()]} ${dt.getDate()}` : span > 40 ? DOW[dt.getDay()] : DOW[dt.getDay()][0];
+      const lbl = span > 60 ? `${DOW[dt.getDay()]} ${dt.getDate()}` : span > 34 ? DOW[dt.getDay()] : DOW[dt.getDay()][0];
       txt(s, (x(st) + x(en)) / 2, H - M.b + 14, lbl, {'text-anchor': 'middle', 'font-size': 10.5, class: 'ax'});
     }
     if (cfg.dayTotals && span > 34) {
@@ -835,6 +1159,9 @@ function hourlyPanel(id, cfg) {
     }
   });
 
+  if(n<=48)h.time.forEach((t,i)=>{
+    if(i>1&&i<n-2&&t.endsWith('T12:00'))svgEl('line',{x1:x(i),x2:x(i),y1:M.t,y2:M.t+ph,class:'gridl'},s);
+  });
   // grid + axes
   for (let v = ys.lo; v <= ys.hi + 1e-9; v += ys.step) {
     const vv = +v.toFixed(6);
@@ -869,6 +1196,7 @@ function hourlyPanel(id, cfg) {
         svgEl('path', {d: a, fill: L.color, 'fill-opacity': .35}, g);
       }
       svgEl('path', {d, fill: 'none', stroke: L.color, 'stroke-width': L.width || 2, 'stroke-dasharray': L.dash, 'stroke-linejoin': 'round', 'stroke-linecap': 'round'}, g);
+      segs.filter(seg=>seg.length===1).forEach(seg=>svgEl('circle',{cx:seg[0][0],cy:seg[0][1],r:2,fill:L.color},g));
     }
   });
 
@@ -892,7 +1220,7 @@ function hourlyPanel(id, cfg) {
   if (cfg.arrows) {
     const dir = h[cfg.arrows], every = pw / n < 3 ? 6 : 3, ay = M.t + ph - 10;
     for (let i = 0; i < n; i += every) {
-      if (dir[i] == null) continue;
+      if (dir[i] == null || !(h.wind_speed_10m?.[i]>0)) continue;
       const a = svgEl('g', {transform: `translate(${x(i).toFixed(1)},${ay}) rotate(${(dir[i] + 180) % 360})`}, g);
       svgEl('path', {d: 'M0,6 L0,-5 M-3.2,-1.5 L0,-6 L3.2,-1.5', stroke: 'currentColor', 'stroke-width': 1.4, fill: 'none', style: 'color:var(--muted);stroke:var(--muted)'}, a);
     }
@@ -900,69 +1228,32 @@ function hourlyPanel(id, cfg) {
 
   // crosshair + hover
   const line = svgEl('line', {y1: M.t, y2: M.t + ph, class: 'cross', visibility: 'hidden'}, s);
-  const dot = cfg.layers.filter(Boolean).filter(L => L.type !== 'bar').map(L => ({L, c: svgEl('circle', {r: 3.5, fill: L.color, visibility: 'hidden', 'pointer-events': 'none'}, s)}));
+  const dot = cfg.layers.filter(Boolean).filter(L => L.type !== 'bar').map(L => ({L, c: svgEl('circle', {r: 3.5, fill: L.color, visibility: 'hidden', class:'mg-cross-dot', 'pointer-events': 'none'}, s)}));
   const P = {s, x, line, dot, y, y2, W, M, pw, n};
   panels.push(P);
   const ov = svgEl('rect', {x: M.l, y: M.t, width: pw, height: ph, fill: 'transparent', style: 'cursor:crosshair'}, s);
-  const move = (cx, cy) => {
-    const r = s.getBoundingClientRect(), px = (cx - r.left) * (W / r.width);
-    const i = Math.max(0, Math.min(n - 1, Math.round((px - M.l) / pw * (n - 1))));
-    hoverAt(i, cx, cy);
-  };
-  ov.addEventListener('mousemove', e => move(e.clientX, e.clientY));
-  ov.addEventListener('mouseleave', hoverOff);
-  ov.addEventListener('touchstart', e => { const t = e.touches[0]; move(t.clientX, t.clientY); }, {passive: true});
-  ov.addEventListener('touchmove', e => { const t = e.touches[0]; move(t.clientX, t.clientY); }, {passive: true});
+  ov.addEventListener('click',e=>{
+    const r=s.getBoundingClientRect(), px=(e.clientX-r.left)*(W/r.width);
+    selectHour(Math.round((px-M.l)/pw*(n-1)));
+  });
 }
-
-const tip = $('#tip');
-function hoverAt(i, cx, cy) {
-  const h = DATA.h;
-  panels.forEach(P => {
-    const X = P.x(i);
-    P.line.setAttribute('x1', X); P.line.setAttribute('x2', X); P.line.setAttribute('visibility', 'visible');
-    P.dot.forEach(({L, c}) => {
-      const v = h[L.key][i];
-      if (v == null) { c.setAttribute('visibility', 'hidden'); return; }
-      c.setAttribute('cx', X); c.setAttribute('cy', (L.axis === 2 ? P.y2 : P.y)(v)); c.setAttribute('visibility', 'visible');
+function paintPin(i){
+  const h=HOURS;
+  panels.forEach(P=>{
+    const X=P.x(i);
+    P.line.setAttribute('x1',X);P.line.setAttribute('x2',X);P.line.setAttribute('visibility','visible');
+    P.dot.forEach(({L,c})=>{
+      const v=h[L.key]?.[i];
+      if(!validNumber(v)){c.setAttribute('visibility','hidden');return;}
+      c.setAttribute('cx',X);c.setAttribute('cy',(L.axis===2?P.y2:P.y)(v));c.setAttribute('visibility','visible');
     });
   });
-  const v = k => h[k] ? h[k][i] : null;
-  const ratio = (sn, lq) => lq >= 0.01 ? ` (${Math.round(sn / lq)}:1)` : '';
-  const rows = [
-    ['Temp', v('temperature_2m'), x => r1(x) + '°F'],
-    ['Dew point', v('dew_point_2m'), x => r1(x) + '°F'],
-    ['Feels-like', v('apparent_temperature'), x => r1(x) + '°F'],
-    ['Normal hi/lo', nml(h.time[i].slice(0, 10), 'hi') ?? nml(h.time[i].slice(0, 10), 'lo'), () => `${fmtN(nml(h.time[i].slice(0, 10), 'hi'))} / ${fmtN(nml(h.time[i].slice(0, 10), 'lo'))}`],
-    ['Precip chance', v('precipitation_probability'), x => r1(x) + '%'],
-    ['QPF', v('precipitation'), x => x.toFixed(2) + '"'],
-    ['Snow', v('snowfall'), x => x > 0 ? x.toFixed(1) + '"' + ratio(x, v('_snowLiqHr')) : null],
-    ['Snow total', v('_snowAcc'), x => x > 0 ? `${x.toFixed(1)}" from ${(v('_snowLiq') || 0).toFixed(2)}" liq` + ratio(x, v('_snowLiq')) : null],
-    ['Sky cover', v('cloud_cover'), x => r1(x) + '%'],
-    ['Wind', v('wind_speed_10m'), x => `${cardinal(v('wind_direction_10m'))} ${r1(x)} mph`],
-    ['Gusts', v('wind_gusts_10m'), x => r1(x) + ' mph'],
-    ['Pressure', v('pressure_msl'), x => x.toFixed(1) + ' mb']
-  ];
-  tip.innerHTML = `<div class="t">${fmtHour(h.time[i])}</div>` + rows.map(([k, val, f]) => {
-    if (val == null) return ''; const o = f(val); return o == null ? '' : `<div class="r"><span>${k}</span><span>${o}</span></div>`;
-  }).join('');
-  tip.style.display = 'block';
-  const tw = tip.offsetWidth, th = tip.offsetHeight;
-  let left = cx + 16, top = cy + 16;
-  if (left + tw > innerWidth - 8) left = cx - tw - 16;
-  if (top + th > innerHeight - 8) top = cy - th - 16;
-  tip.style.left = Math.max(8, left) + 'px'; tip.style.top = Math.max(8, top) + 'px';
 }
 function fmtN(v) { return v == null ? '–' : r1(v) + '°'; }
-function hoverOff() {
-  tip.style.display = 'none';
-  panels.forEach(P => { P.line.setAttribute('visibility', 'hidden'); P.dot.forEach(d => d.c.setAttribute('visibility', 'hidden')); });
-}
-document.addEventListener('touchstart', e => { if (!e.target.closest('svg')) hoverOff(); }, {passive: true});
 function cardinal(d) { if (d == null) return ''; return ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'][Math.round(d / 22.5) % 16]; }
 
 let rz, lastW = innerWidth;
-addEventListener('resize', () => { if (innerWidth === lastW) return; lastW = innerWidth; clearTimeout(rz); rz = setTimeout(() => { if (!DATA) return; const busy = $('#meta').textContent.startsWith('Loading'); const t = $('#meta').innerHTML; render(); if (busy) $('#meta').innerHTML = t; }, 150); });
+addEventListener('resize', () => { if (innerWidth === lastW) return; lastW = innerWidth; clearTimeout(rz); rz = setTimeout(() => { if (!DATA && !comp.data) return; if (!DATA){paintActive();return;} const busy = $('#meta').textContent.startsWith('Loading'); const t = $('#meta').innerHTML; render(); if (busy) $('#meta').innerHTML = t; }, 150); });
 
 // ---------- export ----------
 // Each card can be saved as a PNG: the chart's SVG is cloned with computed styles inlined (so
@@ -1008,7 +1299,7 @@ function snapshotChart(card, svg) {
   const vb = svg.viewBox.baseVal, W = vb.width, Hs = vb.height;
   const clone = svg.cloneNode(true);
   inlineStyles(svg, clone);
-  clone.querySelectorAll('.cross').forEach(e => e.remove());
+  clone.querySelectorAll('.cross,.mg-cross-dot').forEach(e => e.remove());
   clone.setAttribute('xmlns', NS); clone.setAttribute('width', W); clone.setAttribute('height', Hs);
   const css = getComputedStyle(document.documentElement), col = v => css.getPropertyValue(v).trim();
   const items = [...card.querySelectorAll('.legend > span')].map(sp => {
@@ -1095,7 +1386,7 @@ async function deliver(blob, name) {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 const SAVE_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M2.5 13.5h11"/></svg>';
-document.querySelectorAll('main .card').forEach(card => {
+document.querySelectorAll('#mgExplore .card').forEach(card => {
   const h2 = card.querySelector('h2'), head = document.createElement('div'), b = document.createElement('button');
   head.className = 'card-head'; h2.before(head); head.append(h2);
   b.type = 'button'; b.className = 'save-btn'; b.innerHTML = SAVE_ICON + '<span>Save image</span>';
@@ -1103,7 +1394,7 @@ document.querySelectorAll('main .card').forEach(card => {
   b.onclick = async () => {
     const svg = card.querySelector('div[id] > svg'), label = b.querySelector('span');
     if (!svg || !DATA) { label.textContent = 'Nothing to save'; setTimeout(() => label.textContent = 'Save image', 1500); return; }
-    hoverOff(); b.disabled = true; label.textContent = 'Saving…';
+    b.disabled = true; label.textContent = 'Saving…';
     try { const snap = snapshotChart(card, svg); await deliver(await renderSnapshot(snap), snap.name); label.textContent = 'Save image'; }
     catch (e) { console.error(e); label.textContent = 'Could not save'; setTimeout(() => label.textContent = 'Save image', 2000); }
     finally { b.disabled = false; }
@@ -1111,7 +1402,7 @@ document.querySelectorAll('main .card').forEach(card => {
   head.append(b);
 });
 
-window.__meteo = {load, render, get data() { return DATA; }, set data(v) { DATA = v; }, clean};
+window.__meteo = {load, render, alignComparison, get data() { return DATA; }, set data(v) { DATA = v; }, clean};
 load();
 })();
 </script>
