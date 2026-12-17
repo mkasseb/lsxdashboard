@@ -564,6 +564,9 @@ function initRadarCtl(){
 }
 function refreshRadarLayer(){
   if(!rvMap) return ensureMaps();
+  // The scheduled radar refresh is the only periodic path into the maps, so it is also where a
+  // missing basemap gets retried. Not awaited: the sweep below must not wait on OpenFreeMap.
+  if((!rvBase||(stnMap&&!stnBase))&&typeof ensureMaps==="function") ensureMaps();
   if(!skyOn.radar) return;   // layer switched off fetches nothing; applySkyLayers refreshes on the way back
   var request=++radarRequestGen, product=radarProduct();
   return fetchRadarTimes(product).then(function(times){

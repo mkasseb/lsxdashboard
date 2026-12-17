@@ -678,9 +678,17 @@ function prevDate(date) {
 function nwsPeriodDaily(D) {
   const h = D.h, at = new Map(h.time.map((t, i) => [t, h.temperature_2m[i]]));
   const span = keys => {
-    // One missing hour is tolerated: the spring-forward night has no 2 AM at all.
-    const v = keys.map(k => at.get(k)).filter(x => x != null && Number.isFinite(x));
-    return v.length >= keys.length - 1 ? v : null;
+    // Every hour must be present, except a 2 AM the series doesn't contain at all with 3 AM
+    // present: that is the spring-forward night, when the hour doesn't exist. A null value, or a
+    // series that simply ends early, still withholds the period.
+    const v = [];
+    for (const k of keys) {
+      const x = at.get(k);
+      if (x != null && Number.isFinite(x)) { v.push(x); continue; }
+      if (!at.has(k) && k.endsWith('T02:00') && at.get(k.replace('T02:00', 'T03:00')) != null) continue;
+      return null;
+    }
+    return v;
   };
   const max = [], min = [];
   D.d.time.forEach(date => {

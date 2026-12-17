@@ -1925,7 +1925,8 @@ async function main() {
       assert.equal(await page.evaluate(()=>rvBase),null);
       await page.waitForFunction(()=>radarFrames.length>1&&radarFrames.every(f=>f.layer._ok>0));
       assert.equal(await page.locator('#radar [data-retry-maps]').count(),0);
-      session.change(config('map recovered',{maps:true}));await page.evaluate(()=>refreshAll());
+      // The scheduled radar refresh (runDue -> refreshRadarLayer), not just refreshAll(), must heal it.
+      session.change(config('map recovered',{maps:true}));await page.evaluate(()=>refreshRadarLayer());
       await page.waitForFunction(()=>rvMap&&stnMap&&rvBase&&stnBase&&radarFrames.length>1&&radarFrames.every(f=>f.layer._ok>0));
       assert.equal(await page.locator('#radar .basemap-note, #stnmap .basemap-note').count(),0);
       assert.equal(await page.locator('#radar.no-basemap, #stnmap.no-basemap').count(),0);
