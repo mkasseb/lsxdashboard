@@ -77,6 +77,12 @@ main{padding:14px 0 24px}
 .legend i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:6px}
 .legend i.sq{height:10px;width:10px}
 .nml-src{color:var(--muted)}
+.dperiods{display:inline-flex;gap:0;margin:2px 0 4px}
+.dperiods button{min-height:32px;padding:4px 10px;font-size:12px;border-radius:0}
+.dperiods button:first-child{border-radius:3px 0 0 3px}
+.dperiods button:last-child{border-radius:0 3px 3px 0;border-left:0}
+.dperiods button[aria-pressed="true"]{background:var(--text);color:var(--bg);border-color:var(--text)}
+.dnote{font-size:11.5px;color:var(--muted);margin:0 0 6px;font-family:var(--fm)}
 .legend i.nmlkey{width:18px;background:repeating-linear-gradient(90deg,currentColor 0 8px,transparent 8px 11px)!important}
 .legend i.dot{background:repeating-linear-gradient(90deg,currentColor 0 2px,transparent 2px 5px)!important}
 .nlab{font-size:10px;font-weight:500}
@@ -139,6 +145,11 @@ footer{color:var(--muted);font-size:12px;line-height:1.6;border-top:1px solid va
 
   <section class="card">
     <h2 id="dailyTitle">Daily High / Low Temperature (°F)</h2>
+    <div class="dperiods" role="group" aria-label="Daily high/low periods">
+      <button type="button" data-periods="calendar" aria-pressed="true">Calendar day</button>
+      <button type="button" data-periods="nws" aria-pressed="false">NWS periods</button>
+    </div>
+    <p class="dnote" id="dailyNote"></p>
     <div class="legend">
       <span><i class="sq" style="background:var(--hi)"></i>High</span>
       <span><i class="sq" style="background:var(--lo)"></i>Low</span>
@@ -286,12 +297,27 @@ let state = {
   model: Object.hasOwn(MODELS, params.get('model')) ? params.get('model') : 'ncep_nbm_conus'
 };
 let DATA = null, INIT = null, panels = [];
+// Daily bars: calendar-day max/min straight from Open-Meteo, or NWS max/min periods (7a–7p highs,
+// 7p–8a lows) computed from the hourly series so they line up with the dashboard's 7-day card.
+let periods = 'calendar';
+try { if (localStorage.getItem('lsxMeteoPeriods') === 'nws') periods = 'nws'; } catch (e) {}
 
 // ---------- controls ----------
 const sel = $('#model');
 for (const [k, v] of Object.entries(MODELS)) sel.add(new Option(v.name, k));
 sel.value = state.model;
 sel.onchange = () => { state.model = sel.value; load(); };
+
+function syncPeriods() {
+  document.querySelectorAll('[data-periods]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.periods === periods)));
+}
+syncPeriods();
+document.querySelectorAll('[data-periods]').forEach(b => b.onclick = () => {
+  periods = b.dataset.periods;
+  try { localStorage.setItem('lsxMeteoPeriods', periods); } catch (e) {}
+  syncPeriods();
+  if (DATA) render();
+});
 
 const pre = $('#presets');
 PRESETS.forEach(p => {
@@ -641,13 +667,50 @@ function render() {
   renderHourly();
 }
 
+/* NWS max/min periods from the hourly series: high = max of 7a–7p local on that date, low = min of
+   7p the evening before through 8a. A period with any hour missing gets no value rather than a
+   partial one (today's low, for instance, began before the hourly series does). Hourly values are
+   instantaneous, so a peak between hours can be missed by a degree. */
+function hourKey(date, hh) { return `${date}T${String(hh).padStart(2, '0')}:00`; }
+function prevDate(date) {
+  const t = new Date(date + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() - 1); return t.toISOString().slice(0, 10);
+}
+function nwsPeriodDaily(D) {
+  const h = D.h, at = new Map(h.time.map((t, i) => [t, h.temperature_2m[i]]));
+  const span = keys => {
+    // One missing hour is tolerated: the spring-forward night has no 2 AM at all.
+    const v = keys.map(k => at.get(k)).filter(x => x != null && Number.isFinite(x));
+    return v.length >= keys.length - 1 ? v : null;
+  };
+  const max = [], min = [];
+  D.d.time.forEach(date => {
+    const day = span(Array.from({length: 13}, (_, k) => hourKey(date, 7 + k)));
+    const prev = prevDate(date);
+    const night = span([...Array.from({length: 5}, (_, k) => hourKey(prev, 19 + k)), ...Array.from({length: 9}, (_, k) => hourKey(date, k))]);
+    max.push(day ? Math.max(...day) : null);
+    min.push(night ? Math.min(...night) : null);
+  });
+  return {...D.d, temperature_2m_max: max, temperature_2m_min: min};
+}
+function dailyNoteText(m, model) {
+  if (periods === 'nws') return `NWS periods from hourly ${m.short}: highs 7a–7p, lows 7p–8a ending that morning. No bar where the hourly series doesn't cover the whole period (today's low began before it).`;
+  return `${model === 'ncep_nbm_conus' ? 'NBM deterministic' : m.short} via Open-Meteo, calendar-day (midnight–midnight) max/min.`
+    + (model === 'ncep_nbm_conus' ? ' The dashboard\'s NBM ranges are QMD percentiles over 18-hour max/min windows, so a few degrees\' difference is expected.' : '');
+}
+
 function renderDaily() {
-  const d = DATA.d, box = $('#daily');
+  const d = periods === 'nws' ? nwsPeriodDaily(DATA) : DATA.d, box = $('#daily');
+  $('#dailyNote').textContent = dailyNoteText(MODELS[DATA.sel.model], DATA.sel.model);
   box.innerHTML = '';
   const W = Math.max(box.clientWidth, 320), narrow = W < 640;
-  const H = narrow ? 330 : 420;
   const M = {l: 40, r: narrow ? 30 : 52, t: 26, b: 74};
-  const n = d.time.length, pw = W - M.l - M.r, ph = H - M.t - M.b;
+  const n = d.time.length, pw = W - M.l - M.r;
+  // On a phone the QPF cell has no room for the snow suffix, so snow gets a row of its own —
+  // added only when some day has measurable snow, so dry weeks keep the compact chart.
+  const tight = pw / n < 46;
+  const snowRow = tight && (d.snowfall_sum || []).some(v => v >= 0.1);
+  if (snowRow) M.b += 14;
+  const H = (narrow ? 330 : 420) + (snowRow ? 14 : 0), ph = H - M.t - M.b;
   const vals = nn([...d.temperature_2m_max, ...d.temperature_2m_min, ...d.time.map(t => nml(t, 'hi')), ...d.time.map(t => nml(t, 'lo'))]);
   const lo = Math.min(0, Math.floor((Math.min(...vals) - 5) / 10) * 10);
   const hi = Math.ceil((Math.max(...vals) + 6) / 10) * 10;
@@ -681,7 +744,6 @@ function renderDaily() {
     }
     const dt = parseDay(t);
     const isToday = t === today;
-    const tight = slot < 46;
     txt(s, cx, H - M.b + 15, tight ? String(dt.getDate()) : isToday ? 'Today' : `${dt.getDate()} ${MON[dt.getMonth()]}`, {'text-anchor': 'middle', 'font-size': fs - 1, 'font-weight': isToday ? 700 : 400});
     txt(s, cx, H - M.b + 29, tight ? DOW[dt.getDay()].slice(0, 2) : DOW[dt.getDay()], {'text-anchor': 'middle', 'font-size': fs - 1, class: 'ax'});
     const pop = d.precipitation_probability_max ? d.precipitation_probability_max[i] : null;
@@ -689,6 +751,7 @@ function renderDaily() {
     const snowS = d.snowfall_sum ? d.snowfall_sum[i] : 0;
     const qs = tight ? (d.precipitation_sum[i] >= 0.01 ? d.precipitation_sum[i].toFixed(2).replace(/^0/, '') : '0') : qpf(d.precipitation_sum[i]) + (snowS >= 0.1 ? ` · ${snowS.toFixed(1)}" sn` : '');
     txt(s, cx, H - M.b + 63, qs, {'text-anchor': 'middle', 'font-size': fs - 2, style: 'fill:#2fa866'});
+    if (snowRow && snowS >= 0.1) txt(s, cx, H - M.b + 77, snowS.toFixed(1).replace(/^0/, '') + '❄', {'text-anchor': 'middle', 'font-size': fs - 2, style: 'fill:#9b7cf0'});
   });
   const lastY = {};
   ['hi', 'lo'].forEach(side => {
@@ -711,6 +774,7 @@ function renderDaily() {
   normalLabels(s, M.l + pw + 4, lastY.hi, lastY.lo, narrow);
   txt(s, M.l - 6, H - M.b + 48, 'PoP', {'text-anchor': 'end', 'font-size': 10, class: 'ax'});
   txt(s, M.l - 6, H - M.b + 63, 'QPF', {'text-anchor': 'end', 'font-size': 10, class: 'ax'});
+  if (snowRow) txt(s, M.l - 6, H - M.b + 77, 'Snow', {'text-anchor': 'end', 'font-size': 10, class: 'ax'});
 }
 
 function renderHourly() {

@@ -40,22 +40,35 @@ function focusRadarControl(){
     .filter(function(n){return !radar.contains(n)&&n.getClientRects().length;})[0]||document.getElementById("rsFull");
   if(target) target.focus({preventScroll:true});
 }
-function mapFallback(id){
+/* A short, human reason for the fallback text, so "the map didn't load" reports can be told apart
+   (WebGL off vs. a blocked CDN vs. a timeout) without asking the reader to open ?debug. */
+function mapFailureReason(error){
+  var m=String(error&&error.message||error||"").replace(/^Download\/integrity\/CORS failure: /,"");
+  if(/webgl/i.test(m)) return "WebGL unavailable";
+  if(/timed out/i.test(m)) return "map download timed out";
+  if(/dependency unavailable|Failed to fetch|NetworkError|Load failed|HTTP \d/i.test(m)) return "map library blocked or offline";
+  return m.slice(0,80);
+}
+function mapFallback(id,reason){
   var el=document.getElementById(id);
   if(el&&el.closest(".maplock-wrap"))el.closest(".maplock-wrap").classList.add("map-unavailable");
   var href=id==="radar"?"https://radar.weather.gov/station/KLSX/standard":"https://www.weather.gov/wrh/timeseries?site=KSTL";
   if(!el) return;
   // Rebuilding the panel replaces the focused retry button; hand focus to its replacement.
   var hadFocus=focusInside(el);
-  el.innerHTML='<div class="imgfail">Map didn’t load. <button type="button" data-retry-maps>Retry maps</button> <a href="'+href+'" target="_blank" rel="noopener">'+(id==="radar"?"Open NWS radar":"Open NWS obs")+' ↗</a></div>';
+  el.innerHTML='<div class="imgfail">Map didn’t load<span data-map-reason></span>. <button type="button" data-retry-maps>Retry maps</button> <a href="'+href+'" target="_blank" rel="noopener">'+(id==="radar"?"Open NWS radar":"Open NWS obs")+' ↗</a></div>';
+  if(reason) el.querySelector('[data-map-reason]').textContent=": "+reason;
   if(hadFocus) el.querySelector('[data-retry-maps]').focus({preventScroll:true});
 }
-function ensureMapLibraries(){
+/* group: "leaflet" (enough for radar and stations without a basemap), "gl" (the MapLibre basemap
+   on top of it) or nothing for both. Split so a failed MapLibre download cannot cost the radar. */
+function ensureMapLibraries(group){
   var libraries=[
-    {part:"leaflet/1.9.4/",ready:function(){return !!window.L;}},
-    {part:"maplibre-gl@5.24.0/",ready:function(){return !!window.maplibregl;}},
-    {part:"maplibre-gl-leaflet@",ready:function(){return !!(window.L&&L.maplibreGL);}}
-  ];
+    {part:"leaflet/1.9.4/",group:"leaflet",ready:function(){return !!window.L;}},
+    {part:"maplibre-gl@5.24.0/",group:"gl",ready:function(){return !!window.maplibregl;}},
+    {part:"maplibre-gl-leaflet@",group:"gl",ready:function(){return !!(window.L&&L.maplibreGL);}}
+  ].filter(function(lib){return !group||lib.group===group;});
+  var cssPattern=group==="leaflet"?/leaflet\/1\.9\.4\//:group==="gl"?/maplibre-gl@5\.24\.0\//:/leaflet\/1\.9\.4\/|maplibre-gl@5\.24\.0\//;
   var retryStyles=libraries.some(function(lib){return !lib.ready();});
   return libraries.reduce(function(chain,lib){return chain.then(function(){
     if(lib.ready()) return;
@@ -85,7 +98,7 @@ function ensureMapLibraries(){
   });},Promise.resolve()).then(function(){
     // A CDN outage can also leave the map stylesheets unloaded.
     return Promise.all([].slice.call(document.querySelectorAll('link[data-map-style]')).filter(function(node){
-      return /leaflet\/1\.9\.4\/|maplibre-gl@5\.24\.0\//.test(node.href)&&(retryStyles||!node.sheet||node.media==="print");
+      return cssPattern.test(node.href)&&(retryStyles||!node.sheet||node.media==="print");
     }).map(function(original){
       return new Promise(function(resolve,reject){
         var link=document.createElement("link"),timer;
@@ -108,9 +121,29 @@ function removePartialMap(map){
   // too. Teardown must not prevent the fallback or leave a failed map eligible for reuse.
   try{if(map) map.remove();}catch(e){}
 }
+/* A map built without its basemap keeps working; each later ensureMaps() (the refresh cycle, a
+   tab click) tries to put the basemap back under it, so a passing outage heals without a reload.
+   With WebGL absent there is nothing to try, and the check costs no request. A MapLibre that throws
+   despite a WebGL context gets one attempt per page load rather than one per refresh. */
+var basemapGlBroken=false;
+function upgradeBasemaps(){
+  if(basemapGlBroken||webglUnavailableReason()) return Promise.resolve();
+  var theme=effectiveLight()?"light":"dark";
+  mapStage("Retrying basemap");
+  mapsInFlight=ensureMapLibraries("gl").then(function(){return loadMapStyle(theme);}).then(function(style){
+    try{
+      if(rvMap&&!rvBase) attachRadarBasemap(style);
+      if(stnMap&&!stnBase) attachStationBasemap(style);
+      mapStage("Basemap restored");
+    }catch(e){basemapGlBroken=true;mapStage("Basemap attach failed: "+e.message);}
+  }).catch(function(e){mapStage("Basemap retry failed: "+e.message);}).finally(function(){mapsInFlight=null;});
+  return mapsInFlight;
+}
 function ensureMaps(){
-  if(!mapsCanStart||!mapsRequested||rvMap&&(stnMap||!feedRequested("stations"))) return Promise.resolve();
+  if(!mapsCanStart||!mapsRequested) return Promise.resolve();
   if(mapsInFlight) return mapsInFlight;
+  if(rvMap&&(stnMap||!feedRequested("stations")))
+    return (rvMap&&!rvBase)||(stnMap&&!stnBase)?upgradeBasemaps():Promise.resolve();
   var theme=effectiveLight()?"light":"dark";
   mapBoot.phase="loading";mapStage("Starting maps");
   if(!rvMap){
@@ -132,31 +165,62 @@ function ensureMaps(){
     else if(stnEl&&!stnEl.querySelector('[data-retry-maps]')) stnEl.innerHTML='<div class="imgfail" role="status">Loading station map…</div>';
   }
   syncRadarBadge();syncSkyMeta();
-  mapsInFlight=ensureMapLibraries().then(function(){mapStage("Requesting basemap style (tiles.openfreemap.org)");return loadMapStyle(theme);}).then(function(style){
+  /* Leaflet alone can draw the radar. The vector basemap (MapLibre + WebGL + OpenFreeMap style) is
+     attempted on top; if any part of it fails, both maps are built without it instead of failing. */
+  mapsInFlight=ensureMapLibraries("leaflet").then(function(){
+    var noGl=webglUnavailableReason();
+    if(noGl){mapStage("Basemap skipped: "+noGl);return {style:null,reason:noGl};}
+    return ensureMapLibraries("gl").then(function(){mapStage("Requesting basemap style (tiles.openfreemap.org)");return loadMapStyle(theme);})
+      .then(function(style){return {style:style};},function(error){
+        mapStage("Basemap failed: "+error.message);
+        return {style:null,reason:window.L&&L.maplibreGL?"basemap style blocked or offline":mapFailureReason(error)};
+      });
+  }).then(function(base){
     if(!rvMap){
       var radarFocus=focusInside(document.getElementById("radar"));
-      try{document.getElementById("radar").innerHTML="";initRadarMap(style);document.getElementById("radar").closest(".maplock-wrap").classList.remove("map-unavailable");
-        if(radarFocus) focusRadarControl();}
+      var buildRadar=function(style,reason){
+        document.getElementById("radar").innerHTML="";initRadarMap(style,reason);
+        if(!rvMap) throw new Error("Radar map unavailable");
+        document.getElementById("radar").closest(".maplock-wrap").classList.remove("map-unavailable");
+        if(radarFocus) focusRadarControl();
+      };
+      var dropRadar=function(){var failedRadar=rvMap;rvMap=null;rvBase=null;baseLabels=null;removePartialMap(failedRadar);};
+      try{buildRadar(base.style,base.reason);}
       catch(e){
-        var failedRadar=rvMap;rvMap=null;rvBase=null;baseLabels=null;
-        removePartialMap(failedRadar);mapBoot.phase="error";mapStage("Radar initialization: "+e.message);mapFallback("radar");
+        dropRadar();mapStage("Radar initialization: "+e.message);
+        // MapLibre throws here when WebGL context creation fails; the radar doesn't need it.
+        if(base.style){
+          basemapGlBroken=true;
+          try{buildRadar(null,mapFailureReason(e));}
+          catch(e2){dropRadar();mapBoot.phase="error";mapStage("Radar without basemap: "+e2.message);mapFallback("radar",mapFailureReason(e2));}
+        }else{mapBoot.phase="error";mapFallback("radar",mapFailureReason(e));}
       }
     }
     if(!stnMap&&feedRequested("stations")){
       var stnFocus=focusInside(document.getElementById("stnmap"));
-      try{document.getElementById("stnmap").innerHTML="";document.getElementById("stnmap").removeAttribute("aria-busy");initStationMap(style);renderStationLayer();
+      var buildStations=function(style,reason){
+        document.getElementById("stnmap").innerHTML="";document.getElementById("stnmap").removeAttribute("aria-busy");initStationMap(style,reason);
+        if(!stnMap) throw new Error("Station map unavailable");
+        renderStationLayer();
         // Leaflet makes the station map container focusable (keyboard navigation is on).
-        if(stnFocus) document.getElementById("stnmap").focus({preventScroll:true});}
+        if(stnFocus) document.getElementById("stnmap").focus({preventScroll:true});
+      };
+      var dropStations=function(){var failedStation=stnMap;stnMap=null;stnBase=null;removePartialMap(failedStation);};
+      try{buildStations(base.style,base.reason);}
       catch(e){
-        var failedStation=stnMap;stnMap=null;stnBase=null;
-        removePartialMap(failedStation);mapStage("Station initialization: "+e.message);mapFallback("stnmap");
+        dropStations();mapStage("Station initialization: "+e.message);
+        if(base.style){
+          basemapGlBroken=true;
+          try{buildStations(null,mapFailureReason(e));}
+          catch(e2){dropStations();mapStage("Stations without basemap: "+e2.message);mapFallback("stnmap",mapFailureReason(e2));}
+        }else mapFallback("stnmap",mapFailureReason(e));
       }
     }
-    if((effectiveLight()?"light":"dark")!==theme){updateRadarBase();updateStationBase();}
+    if(base.style&&(effectiveLight()?"light":"dark")!==theme){updateRadarBase();updateStationBase();}
   }).catch(function(error){
     mapBoot.phase="error";mapStage("Startup failed: "+error.message);
-    if(!rvMap)mapFallback("radar");
-    if(!stnMap&&feedRequested("stations"))mapFallback("stnmap");
+    if(!rvMap)mapFallback("radar",mapFailureReason(error));
+    if(!stnMap&&feedRequested("stations"))mapFallback("stnmap",mapFailureReason(error));
   }).finally(function(){
     mapsInFlight=null;if(rvMap)mapBoot.phase="ready";
     var radarEl=document.getElementById("radar"), retry=radarEl.querySelector('[data-retry-maps]');

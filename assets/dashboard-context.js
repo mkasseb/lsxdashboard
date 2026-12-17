@@ -142,8 +142,12 @@ function renderMeteogramPreview(){
         +'<span '+tvAttr(day.lo,"lo")+'><span class="tl" aria-hidden="true">L</span><span class="sr">Low </span>'+day.lo+'°</span></span></li>';
     }).join("")+'</ul>';
   }else{
+    // Blame NBM only when NBM itself failed. With NBM loaded, the missing piece is the NWS
+    // 7-day forecast the extension hands off from (outage, still loading, or short).
     var message=!deferredFeeds.meteogram?"Extended guidance loads as you scroll here…":
-      mgpSeq===locSeq?"Extended NBM guidance is unavailable right now.":"Checking extended guidance…";
+      mgpSeq!==locSeq?"Checking extended guidance…":
+      mgpState==="ready"?"Extended NBM shows days 8–10 after the NWS 7-day forecast loads.":
+      "Extended NBM guidance is unavailable right now.";
     markup='<p class="extended-nbm-note">'+message+'</p>';
   }
   if(box._markup!==markup||!box.firstElementChild||days.length!==box.querySelectorAll("li").length){

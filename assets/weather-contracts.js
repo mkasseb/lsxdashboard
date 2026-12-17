@@ -78,8 +78,22 @@ var WeatherContracts=(function(){
     var current=data&&data.current;
     if(!current||number(current.us_aqi,0)==null||!finite(current.time))return null;
     var stamp=sourceState(current.time*1000,now,policy.airQualityAge);
-    return stamp.state==='ready'?{value:current.us_aqi,pm25:number(current.pm2_5,0),time:stamp.time}:null;
+    if(stamp.state!=='ready')return null;
+    // The pollutant whose sub-index equals the overall AQI drives it. Each sub-index uses EPA's
+    // averaging window (PM 24-hour, ozone/CO 8-hour), which is why an AQI of 56 can sit beside a
+    // current-hour PM2.5 that would read Good on its own.
+    var driver=null;
+    AQI_POLLUTANTS.forEach(function(p){
+      var v=number(current['us_aqi_'+p.key],0);
+      if(v!=null&&v===current.us_aqi&&!driver)driver={key:p.key,name:p.name,window:p.window};
+    });
+    return {value:current.us_aqi,pm25:number(current.pm2_5,0),driver:driver,time:stamp.time};
   }
+  var AQI_POLLUTANTS=[
+    {key:'pm2_5',name:'PM2.5',window:'24-h avg'},{key:'ozone',name:'ozone',window:'8-h avg'},
+    {key:'pm10',name:'PM10',window:'24-h avg'},{key:'nitrogen_dioxide',name:'NO₂',window:'1-h'},
+    {key:'sulphur_dioxide',name:'SO₂',window:'1-h'},{key:'carbon_monoxide',name:'CO',window:'8-h avg'}
+  ];
   function uv(data,now){
     var hourly=data&&data.hourly||{},times=hourly.time,values=hourly.uv_index;
     if(!Array.isArray(times)||!Array.isArray(values))return null;
