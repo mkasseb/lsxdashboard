@@ -125,22 +125,33 @@ function removePartialMap(map){
    tab click) tries to put the basemap back under it, so a passing outage heals without a reload.
    With WebGL absent there is nothing to try, and the check costs no request. A MapLibre that throws
    despite a WebGL context gets one attempt per page load rather than one per refresh. */
-var basemapGlBroken=false;
+var basemapGlBroken=false, mapsUpgrading=false;
+// A lost or refused WebGL context is worth re-probing later (the probe is cheap and leaks nothing);
+// any other MapLibre construction error stops further attempts for this page load.
+function noteBasemapFailure(e){
+  if(/webgl/i.test(e&&e.message||"")) webglSeen=false; else basemapGlBroken=true;
+}
 function upgradeBasemaps(){
   if(basemapGlBroken||webglUnavailableReason()) return Promise.resolve();
   var theme=effectiveLight()?"light":"dark";
   mapStage("Retrying basemap");
+  mapsUpgrading=true;
   mapsInFlight=ensureMapLibraries("gl").then(function(){return loadMapStyle(theme);}).then(function(style){
     try{
       if(rvMap&&!rvBase) attachRadarBasemap(style);
       if(stnMap&&!stnBase) attachStationBasemap(style);
       mapStage("Basemap restored");
-    }catch(e){basemapGlBroken=true;mapStage("Basemap attach failed: "+e.message);}
-  }).catch(function(e){mapStage("Basemap retry failed: "+e.message);}).finally(function(){mapsInFlight=null;});
+    }catch(e){noteBasemapFailure(e);mapStage("Basemap attach failed: "+e.message);}
+    // The theme can flip while the style downloads; updateRadarBase() was a no-op then (no base yet).
+    if((effectiveLight()?"light":"dark")!==theme){updateRadarBase();updateStationBase();}
+  }).catch(function(e){mapStage("Basemap retry failed: "+e.message);}).finally(function(){mapsInFlight=null;mapsUpgrading=false;});
   return mapsInFlight;
 }
 function ensureMaps(){
   if(!mapsCanStart||!mapsRequested) return Promise.resolve();
+  // A basemap-only retry never builds a missing map. A caller that needs one (stations requested
+  // mid-retry) waits for it, then gets a full pass; otherwise nothing would build stnMap later.
+  if(mapsInFlight&&mapsUpgrading&&(!rvMap||!stnMap&&feedRequested("stations"))) return mapsInFlight.then(ensureMaps);
   if(mapsInFlight) return mapsInFlight;
   if(rvMap&&(stnMap||!feedRequested("stations")))
     return (rvMap&&!rvBase)||(stnMap&&!stnBase)?upgradeBasemaps():Promise.resolve();
@@ -190,7 +201,7 @@ function ensureMaps(){
         dropRadar();mapStage("Radar initialization: "+e.message);
         // MapLibre throws here when WebGL context creation fails; the radar doesn't need it.
         if(base.style){
-          basemapGlBroken=true;
+          noteBasemapFailure(e);
           try{buildRadar(null,mapFailureReason(e));}
           catch(e2){dropRadar();mapBoot.phase="error";mapStage("Radar without basemap: "+e2.message);mapFallback("radar",mapFailureReason(e2));}
         }else{mapBoot.phase="error";mapFallback("radar",mapFailureReason(e));}
@@ -210,7 +221,7 @@ function ensureMaps(){
       catch(e){
         dropStations();mapStage("Station initialization: "+e.message);
         if(base.style){
-          basemapGlBroken=true;
+          noteBasemapFailure(e);
           try{buildStations(null,mapFailureReason(e));}
           catch(e2){dropStations();mapStage("Stations without basemap: "+e2.message);mapFallback("stnmap",mapFailureReason(e2));}
         }else mapFallback("stnmap",mapFailureReason(e));

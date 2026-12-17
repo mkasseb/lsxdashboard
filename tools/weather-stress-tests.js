@@ -1937,6 +1937,16 @@ async function main() {
       assert.equal(await page.locator('#radar .leaflet-container').count(),0);
       assert.equal(await page.locator('#radar').evaluate(el=>el.classList.contains('leaflet-container')),true);
     },1280);
+    await run('stations requested during a basemap-only retry still get their map',config('upgrade race',{maps:true,mapStyleDown:true}),async session=>{
+      const {page}=session;
+      await page.waitForFunction(()=>mapsInFlight===null&&rvMap&&!rvBase);
+      assert.equal(await page.evaluate(()=>stnMap),null);
+      session.change(config('upgrade race recovered',{maps:true}));
+      // Same tick: the scheduled radar refresh starts the upgrade, then the reader reaches the obs card.
+      assert(await page.evaluate(()=>{refreshRadarLayer();const upgrading=mapsInFlight!==null;requestContext('stations');return upgrading;}));
+      await page.waitForFunction(()=>mapsInFlight===null&&rvBase&&stnMap&&stnBase);
+      assert.equal(await page.locator('#stnmap .leaflet-map-pane').count(),1);
+    },1280);
     await run('real map libraries recover after an initial CDN failure',config('map CDN retry',{maps:true,mapLibrariesDown:true}),async session=>{
       const {page}=session;
       await page.waitForFunction(()=>mapsInFlight===null);

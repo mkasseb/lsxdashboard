@@ -37,10 +37,18 @@ var RADAR_OPACITY=0.9;
    (state lines, coastlines; same origin as the satellite, so no new CSP entry) and a short note
    saying why the basemap is missing. Level9 = native tiles through z9; Leaflet upscales past it. */
 var GIBS_REF="https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/Reference_Features/default/GoogleMapsCompatible_Level9/{z}/{y}/{x}.png";
+/* The probe runs on every basemap retry (the scheduled radar refresh), and browsers cap live WebGL
+   contexts (~16 in Chrome), dropping the OLDEST, which can be a basemap that is drawing. So the
+   probe releases its context at once, and a success is remembered: WebGL doesn't come and go. */
+var webglSeen=false;
 function webglUnavailableReason(){
+  if(webglSeen) return "";
   try{
-    var c=document.createElement("canvas");
-    return (c.getContext("webgl2")||c.getContext("webgl"))?"":"WebGL unavailable";
+    var c=document.createElement("canvas"), gl=c.getContext("webgl2")||c.getContext("webgl");
+    if(!gl) return "WebGL unavailable";
+    var lose=gl.getExtension("WEBGL_lose_context"); if(lose) lose.loseContext();
+    webglSeen=true;
+    return "";
   }catch(e){ return "WebGL unavailable"; }
 }
 function addBasemapStandIn(map,reason){
