@@ -62,6 +62,11 @@ async function checkArea(start){
     s.change({...c,alertsDown:true});
     await p.evaluate(()=>loadAlerts());
     assert.match(await p.innerText('#areaAlerts'),/unavailable[\s\S]*Marion, IL/);
+    assert(await p.evaluate(()=>{
+      const note=document.getElementById('radarAlertNote').getBoundingClientRect();
+      const fit=document.getElementById('areaFit').getBoundingClientRect();
+      return note.height>0&&fit.height>0&&note.bottom<=fit.top;
+    }),'outage notice stays clear of the area control');
     await p.clock.fastForward(101*60000);
     await p.evaluate(()=>tickCountdowns());
     assert.equal(await alerts.count(),0);

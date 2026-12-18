@@ -14,7 +14,10 @@ var AreaDesk=WeatherDesk&&(function(){
   band.after(local);
   local.onclick=()=>scope(false,true);
   document.querySelector(".sticky-context").prepend(area,town);
-  get("radarTime").after(fit);
+  const radarStamp=document.createElement("div");
+  radarStamp.id="areaRadarStamp";
+  get("radarTime").before(radarStamp);
+  radarStamp.append(get("radarTime"),fit);
   const regional=()=>root.classList.contains("area-mode");
 
   // Keep one map and playback state. Deliberate pans are respected until

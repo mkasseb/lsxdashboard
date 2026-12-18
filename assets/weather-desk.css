@@ -323,6 +323,7 @@
   .desk #forecastCard #daily .day{grid-template-columns:minmax(48px,1fr) 24px 50px 30px minmax(26px,1fr) 30px 10px}
 }
 
+.desk #areaRadarStamp{display:contents}
 /* LSX regional desk. The point view keeps its own weather, alerts and camera. */
 .desk{
   & #areaButton,& #townButton,& #areaFit,& #townForecast{
@@ -393,8 +394,9 @@
   & .area-samples td b{font:800 17px var(--fd);margin-right:2px}
   & .area-samples tr td:last-child b{color:var(--accent)}
   & #areaDataNote{margin:9px 0 0;font-size:12px;color:var(--muted)}
-  & #areaFit:not([hidden]){position:absolute;top:58px;right:0;min-height:36px}
-  & #main .top-band #radarCard #radarTime{padding-right:112px;min-height:46px}
+  & body:not(.radar-full) #areaRadarStamp{display:flex;align-items:center;justify-content:space-between;gap:4px}
+  & #areaFit:not([hidden]){flex:none;min-height:40px}
+  & #main .top-band #radarCard #areaRadarStamp #radarTime{padding-right:4px;min-width:0;line-height:1.4}
 }
 @media(max-width:900px){
   .desk.area-mode{
@@ -422,18 +424,14 @@
   .desk:not(.area-mode) #stickyKind{display:none}
 }
 @media(max-width:375px){
-  .desk.area-mode #areaFit:not([hidden]){position:static}
-  .desk.area-mode #main .top-band #radarCard #radarTime{padding-right:12px;min-height:0}
+  .desk.area-mode #areaRange>div{display:grid;grid-template-columns:1fr;gap:0}
+  .desk.area-mode #areaRange>div+div{margin-top:6px}
 }
 .desk.area-mode{
   & #areaRange,& #sampleLink{display:none}
   & #main .top-band #radarCard .maplock{justify-content:flex-end;padding-right:9px}
   & #main .top-band #radarCard .maplock-pill{font-size:12px;padding:7px 10px}
   & #areaSamples{scroll-margin-top:76px}
-  & #main .top-band #radarCard #radarTime{min-height:42px}
-  & #areaFit:not([hidden]){top:52px}
-  & #main .top-band #radarCard{position:relative}
-  & body.radar-full #main .top-band #radarCard{position:fixed}
   & body.radar-full #areaFit{display:none}
 }
 @media(max-width:900px){
