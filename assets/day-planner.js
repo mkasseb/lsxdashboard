@@ -6,7 +6,7 @@ var DayPlanner=(function(){
   const strip=get("briefHours"), chart=get("briefChart"), modal=get("hourCompare");
   const station=get("stationToggle"), rows=get("compareRows");
   const hour=3600000, units={t:"°",pop:"%",mph:" mph"};
-  let metric="pop", periods=[], pairs=[], selected=null, compared=null, block=0, stamp="", source;
+  let metric="pop", periods=[], hours=[], pairs=[], selected=null, compared=null, block=0, stamp="", source;
   const narrow=matchMedia("(max-width:1000px)");
   function placeGlance(){
     const card=get("glanceCard"), parent=document.querySelector(brief()&&narrow.matches?".top-band":".now-stack");
@@ -24,6 +24,19 @@ var DayPlanner=(function(){
   function press(nodes,name,choice){
     for(const node of nodes) node.setAttribute("aria-pressed",String(node.dataset[name]===String(choice)));
   }
+  // Keep keyboard order aligned with the map-first layout. Move only the
+  // controls, leaving the Leaflet and playback nodes intact.
+  function placeRadarOptions(){
+    const options=get("radarCard").querySelector(".radar-options");
+    const first=!radarFull&&(brief()||document.documentElement.classList.contains("lsx-active"));
+    const next=get(first?"rsCap":"radarProductNote");
+    if(options.nextElementSibling===next) return;
+    const focused=document.activeElement;
+    next.before(options);
+    if(options.contains(focused)) focused.focus({preventScroll:true});
+  }
+  document.addEventListener("radarfullscreenchange",placeRadarOptions);
+
   function stationState(open){
     station.setAttribute("aria-expanded",String(open));
     get("currentCard").classList.toggle("station-open",open);
@@ -62,9 +75,24 @@ var DayPlanner=(function(){
     if(b.dataset.at){selected=Number(b.dataset.at);readHour();}
   });
 
+  function navigate(group,previous,next){
+    group.addEventListener("keydown",e=>{
+      if(e.altKey||e.ctrlKey||e.metaKey) return;
+      const buttons=Array.from(group.querySelectorAll("button")), i=buttons.indexOf(e.target);
+      if(i<0) return;
+      const index=e.key===previous?i-1:e.key===next?i+1:e.key==="Home"?0:e.key==="End"?buttons.length-1:null;
+      if(index===null) return;
+      e.preventDefault();
+      if(buttons[index]){buttons[index].focus();buttons[index].click();}
+    });
+  }
+  navigate(chart,"ArrowLeft","ArrowRight");
+  navigate(rows,"ArrowUp","ArrowDown");
+  for(const tabs of document.querySelectorAll(".plan-tabs")) navigate(tabs,"ArrowLeft","ArrowRight");
+
   // Match calendar hours in Central time, not instants 24 hours apart. Skip
   // ambiguous pairs on the fall-back night and never invent a missing spring hour.
-  function calendarPairs(hours,now){
+  function calendarPairs(now){
     const today=weatherParts(now).key;
     const tomorrow=weatherParts(+weatherDay(now)+24*hour).key;
     const columns=[new Map(),new Map()];
@@ -84,28 +112,32 @@ var DayPlanner=(function(){
       '</b> · '+value(h,"pop")+' precip.<div>Wind '+value(h,"mph")+'</div></div>').join("");
   }
   function paintCompare(){
-    if(!pairs.length){modal.close();return;}
-    if(!pairs.some(p=>+p[0].d===compared)) compared=+pairs[0][0].d;
+    pairs=calendarPairs(compared);
+    const matched=pairs.some(p=>+p[0].d===compared);
     const focus=rows.contains(document.activeElement);
     const top=rows.scrollTop;
     get("comparePlace").textContent=current.name+" · NWS hourly forecast";
-    get("compareDates").innerHTML='<span>'+esc(dateText(pairs[0][0].d))+'</span><span>CT</span><span>'+esc(dateText(pairs[0][1].d))+'</span>';
+    const left=dateText(compared), right=dateText(+weatherDay(compared)+24*hour);
+    get("compareDates").innerHTML='<span>'+esc(left)+'</span><span>CT</span><span>'+esc(right)+'</span>';
     const numbers=pairs.flat().map(h=>h[metric]).filter(Number.isFinite);
-    const min=Math.min(0,...numbers), max=metric==="pop"?100:Math.max(1,...numbers);
+    const min=metric==="t"&&numbers.length?Math.min(0,Math.min(...numbers)-1):0;
+    const max=metric==="pop"?100:Math.max(1,...numbers);
     function bar(h){
       const fraction=Number.isFinite(h[metric])?(h[metric]-min)/(max-min):0;
-      return '<span class="comparison-value"><i style="width:'+fraction*70+'%"></i>'+value(h,metric)+'</span>';
+      return '<span class="comparison-value"><i style="width:'+fraction*100+'%"></i>'+value(h,metric)+'</span>';
     }
     press(modal.querySelectorAll("[data-metric]"),"metric",metric);
     rows.dataset.measure=metric;
     rows.innerHTML=pairs.map(([a,b])=>'<button type="button" class="compare-line" data-at="'+(+a.d)+
-      '" aria-description="Today on the left, tomorrow on the right">'+
+      '" aria-description="'+esc(left+' on the left, '+right+' on the right')+'">'+
       bar(a)+'<strong>'+esc(clock(a.d))+'</strong>'+bar(b)+'</button>').join("");
-    get("compareNote").textContent="Matching hours still ahead today. — means unavailable. "+
+    get("compareNote").textContent="Matching hours in Central time. — means unavailable. "+
       (metric==="pop"?"Each chance covers one hour.":metric==="mph"?"Wind shows the upper speed when a range is forecast.":"Temperature scale starts at "+min+"°F.");
-    compareSelection();
+    if(matched) compareSelection();
+    else get("compareDetail").textContent="No matching forecast for "+stampTime(compared)+" on these dates.";
     rows.scrollTop=top;
-    if(focus) rows.querySelector('[aria-pressed="true"]').focus({preventScroll:true});
+    if(focus&&!matched) get("compareClose").focus();
+    if(focus&&matched) rows.querySelector('[aria-pressed="true"]').focus({preventScroll:true});
   }
   modal.addEventListener("click",e=>{
     const b=e.target.closest("button");
@@ -116,16 +148,16 @@ var DayPlanner=(function(){
   get("compareClose").onclick=()=>modal.close();
   for(const button of document.querySelectorAll(".compare-open")) button.onclick=()=>{
     update();
-    if(!pairs.length||button.disabled) return;
-    if(get("currentCard").contains(button)) compared=selected;
-    else if(pairs.some(p=>+p[0].d===renderHourly24._selectedTime)) compared=renderHourly24._selectedTime;
+    if(button.disabled) return;
+    compared=get("currentCard").contains(button)?selected:renderHourly24._selectedTime;
+    if(compared==null) compared=+hours[0].d;
     paintCompare(); modal.showModal();
-    rows.querySelector('[aria-pressed="true"]').scrollIntoView({block:"nearest"});
+    rows.querySelector('[aria-pressed="true"]')?.scrollIntoView({block:"nearest"});
   };
 
   function reset(){
     modal.close();stationState(false);
-    selected=compared=null;block=0;stamp="";source=null;periods=[];pairs=[];
+    selected=compared=null;block=0;stamp="";source=null;periods=[];hours=[];pairs=[];
     strip.hidden=station.hidden=get("briefLead").hidden=true;
     chart.replaceChildren();rows.replaceChildren();get("compareDetail").replaceChildren();
     for(const button of document.querySelectorAll(".compare-open")) button.disabled=true;
@@ -135,6 +167,7 @@ var DayPlanner=(function(){
     const ready=feedState(feedChecks.hourly,now,FEEDS.hourly.age)==="ready";
     const key=[locSeq,start,ready,brief(),activeState.active,activeState.optOut].join("|");
     placeGlance();
+    placeRadarOptions();
     station.hidden=!brief()||!get("current").querySelector(".cc-grid");
     const lead=get("briefLead"), summary=get("dayAheadText").textContent;
     lead.hidden=!brief()||!ready||!summary||get("dayAhead").hidden||!!get("ccTake")?.textContent;
@@ -144,8 +177,10 @@ var DayPlanner=(function(){
     }
     if(key===stamp&&source===smart.hourlyAll) return;
     stamp=key;source=smart.hourlyAll;
-    const all=ready?forecastWindowHours(source,50,now):[];
-    const hours=all.flatMap(p=>bottomLineHours([p]));
+    // The last selectable hour in a 72-hour plot can fall on day four.
+    // Keep its entire following Central day, including a fall-back hour.
+    const all=ready?forecastWindowHours(source,122,now):[];
+    hours=all.flatMap(p=>bottomLineHours([p]));
     periods=hours.slice(0,12);
     const complete=n=>periods.length>=n&&periods.slice(0,n).every((h,i)=>+h.d===start+i*hour&&+h.end===+h.d+hour);
     const second=complete(12);
@@ -160,13 +195,13 @@ var DayPlanner=(function(){
       });
       paintStrip();
     }
-    pairs=calendarPairs(hours,now);
-    for(const button of document.querySelectorAll(".compare-open")) button.disabled=!pairs.length;
+    for(const button of document.querySelectorAll(".compare-open")) button.disabled=!hours.length;
     if(modal.open){
       if(document.documentElement.classList.contains("lsx-active")){
         modal.close();
         const alerts=get("alertsCard");alerts.tabIndex=-1;alerts.focus();alerts.scrollIntoView({block:"start"});
-      }else paintCompare();
+      }else if(!hours.length) modal.close();
+      else paintCompare();
     }
   }
   return {update,reset};

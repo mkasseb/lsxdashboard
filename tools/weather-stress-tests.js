@@ -2184,7 +2184,10 @@ async function main() {
     await run('storm layout respects the onset of a second segment',config('segments',{alerts:[pendingWarning,countyWarning]}),async({page})=>{
       await expectText(page,'#activeBarText',/selected county/);
       await expectText(page,'.priority-action',/Current county guidance/);
-      assert.equal(await page.locator('#stormCountdown').getAttribute('data-exp'),String(base+10*60000));
+      assert.equal(await page.locator('#stormCountdown').getAttribute('data-exp'),String(base+H),'Show the official event end');
+      assert.equal(await page.evaluate(()=>activeState.warning.ends),base+10*60000,'Withdraw when evidence expires');
+      await expectText(page,'.warning-segment',/New polygon guidance/);
+      assert(await page.locator('.warning-segment').isVisible());
       await page.clock.fastForward(31000);
       await expectText(page,'#activeBarText',/Town point inside/);
       await expectText(page,'.priority-action',/New polygon guidance/);

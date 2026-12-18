@@ -57,7 +57,7 @@
 <link rel="preload" href="/assets/fonts/barlow-condensed-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/ibm-plex-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/ibm-plex-mono-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/dashboard.css?v=83af2234e2919804">
+<link rel="stylesheet" href="/assets/dashboard.css?v=10d112549572106a">
 </head>
 <body>
 <!-- First focusable thing on the page, and deliberately ahead of the sprite so it stays that way.
@@ -417,6 +417,7 @@
 <section class="card " id="h24Card">
     <div class="hourly-head">
       <h2><span class="hourly-title-mobile">Plan your day</span><span class="hourly-title-desktop">Hourly forecast</span></h2>
+      <button type="button" class="compare-open" aria-haspopup="dialog" disabled>Compare days</button>
       <span class="hourly-duration" id="h24Title">Next 24 hours</span>
       <div class="hourly-options" id="hourlyOptions" role="group" aria-label="Hourly forecast duration">
         <button type="button" data-hours="24" aria-pressed="true" disabled>24 hours</button>
@@ -425,7 +426,6 @@
       </div>
     </div>
     <div class="mg-row">
-      <button type="button" class="compare-open" aria-haspopup="dialog" disabled>Compare days</button>
       <p class="hourly-forecast-source">NWS point forecast · <span id="h24loc">selected location</span></p>
       <a class="source-link mg-link" href="/meteograms" data-meteogram-link><svg class="ic" aria-hidden="true"><use href="#i-stats"/></svg>Hour-by-hour model graphs</a>
     </div>
@@ -698,21 +698,21 @@
 <script type="application/json" data-map-src="https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js"
   integrity="sha384-tXYNKOHx4T02jMP7YYCtBxPIv1B5gaA5mcVPBzqMp6d7VzWzxJgI2aWF/nJLrQdS" crossorigin="anonymous"></script>
 <script src="/assets/weather-contracts.js?v=a347b2177fb1f0ed"></script>
-<script src="/assets/weather-core.js?v=82e6af1772738bd9"></script>
-<script src="/assets/weather-feeds.js?v=26fb561968964188"></script>
+<script src="/assets/weather-core.js?v=815d5b5bf4f535c2"></script>
+<script src="/assets/weather-feeds.js?v=1725ae3d80e3821c"></script>
 <script src="/assets/forecast-view.js?v=0440d8ca635a225b"></script>
-<script src="/assets/dashboard-context.js?v=b05695ca87f89570"></script>
+<script src="/assets/dashboard-context.js?v=0cdbeaf83299485b"></script>
 <script src="/assets/dashboard-view.js?v=85100ecaa6742f9c"></script>
 <script src="/assets/model-data.js?v=aa9f38687b71f14d" data-worker-src="/assets/model-worker.js?v=3df9c3b9bd2c3bc4"></script>
 <script src="/assets/forecast-range.js?v=1f03ffd57cdb960b"></script>
 <script src="/assets/hourly-range.js?v=1b6f8ee2cab42123"></script>
-<script src="/assets/radar-map.js?v=aff518a5d517ce98"></script>
+<script src="/assets/radar-map.js?v=87ffd2f2afb74053"></script>
 <script src="/assets/station-map.js?v=a0bb062224e47d11"></script>
 <script src="/assets/map-runtime.js?v=a95fbf38cd126425"></script>
 <script src="/assets/location-controls.js?v=3b3f79c25df6d084"></script>
 <script src="/assets/saved-view.js?v=6eab124901607437"></script>
 <script src="/assets/climate-view.js?v=c568583d28292d60"></script>
-<script src="/assets/day-planner.js?v=039860bb5822eee9"></script>
+<script src="/assets/day-planner.js?v=e2e0033fb23cf495"></script>
 <script src="/assets/dashboard.js?v=f17ad8433a74bee1"></script>
 </body>
 </html>

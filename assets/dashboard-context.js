@@ -441,7 +441,7 @@ function activeBarText(){
   }
   var w=activeState.warning, prefix=activeState.optOut?"Usual layout. ":"Storm layout. ";
   if(!w||w.scope!=="here") return prefix+ev+" in the LSX area. Local coverage is unverified. Check the NWS alert above.";
-  var end=w.ends?" until "+weatherTime(w.ends,{weekday:"short",hour:"numeric",minute:"2-digit"})+" CT":"";
+  var end=w.eventEnds===Infinity?" until further notice":w.eventEnds?" until "+alertEndText(w.eventEnds)+" CT":"";
   if(w.hit==="polygon"){
     var point=current.precision==="representative"?" Town point inside the polygon. Check your exact location."
       :" Selected point inside the warning polygon.";
@@ -460,8 +460,10 @@ function applyActiveMode(){
   var words=activeBarText(); if(text.textContent!==words) text.textContent=words;
   var w=activeState.warning, countdown=document.getElementById("stormCountdown");
   var verified=!!(w&&w.scope==="here"&&w.ends>Date.now());
-  // Keep the full explanation for ambiguous coverage, multiple local alerts and outages.
-  var single=on&&verified&&w.hit==="polygon"&&document.querySelectorAll("#alerts .alert.hits-me").length===1;
+  // The event end is the public clock. The earlier evidence deadline only
+  // decides when to withdraw it. The banner DOM may still be from the last poll.
+  var timed=verified&&Number.isFinite(w.eventEnds)&&w.eventEnds>Date.now();
+  var single=on&&verified&&w.hit==="polygon"&&callAlertGroups.length===1&&callAlertGroups[0].segs.length===1;
   bar.classList.toggle("single-warning",single);
   if(single){
     var caveat=current.precision==="representative"?"Town point inside. Check your exact location.":"Selected point inside the warning area.";
@@ -471,15 +473,15 @@ function applyActiveMode(){
   link.classList.toggle("warning-live",verified);
   var label=verified?"Warning":"Alerts";
   if(link.textContent!==label) link.textContent=label;
-  if(verified){
-    if(countdown.dataset.exp!==String(w.ends)){
-      countdown.dataset.exp=w.ends;
-      countdown.textContent=fmtLeft(w.ends-Date.now());
+  if(timed){
+    if(countdown.dataset.exp!==String(w.eventEnds)){
+      countdown.dataset.exp=w.eventEnds;
+      countdown.textContent=fmtLeft(w.eventEnds-Date.now());
     }
   }else if(countdown.hasAttribute("data-exp")){
     countdown.removeAttribute("data-exp"); countdown.textContent="";
   }
-  countdown.hidden=!verified;
+  countdown.hidden=!timed;
   var action=on?"Show the usual layout":"Show the storm layout";
   if(toggle.textContent!==action) toggle.textContent=action;
   if(reports) reports.hidden=!on;

@@ -1675,7 +1675,13 @@ header .top{grid-column:1/-1;gap:16px;margin-bottom:10px;flex-wrap:nowrap}
 .bl-detail,.bl-action{font-size:15px}.bl-sheadline,.bl-sdetail{font-size:14px}
 .brief-author{font-size:12px}.disclosure{font-size:14px}
 .planning-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:start}
-.hourly-head{flex-wrap:wrap;gap:8px}.hourly-head h2{margin:0;flex:1 1 100%}
+.hourly-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px}
+.hourly-head .compare-open{justify-self:end}
+.hourly-head .compare-open:disabled + .hourly-duration{grid-column:1}
+@media(max-width:420px){
+  .hourly-head{grid-template-columns:1fr auto}
+  .hourly-head .hourly-duration,.hourly-head .hourly-options{grid-column:1/-1}
+}
 .hourly-duration{font-size:13px;color:var(--muted)}.hourly-options{margin-left:auto}
 #radarCard .rs-head{flex-wrap:wrap;gap:12px}#radarCard .rs-head h2{font-size:20px}
 body:not(.radar-full) #radarCard .imgwrap{aspect-ratio:1/1;max-height:600px}
@@ -2509,12 +2515,14 @@ html:has(#viewDialog[open]){overflow:hidden}
 #compareRows{max-height:40dvh;overflow-y:auto;scrollbar-width:thin}
 .compare-line{width:100%;display:grid;grid-template-columns:minmax(0,1fr) 64px minmax(0,1fr);align-items:center;text-align:center;gap:4px;color:var(--text);background:none;border:1px solid transparent;border-top-color:var(--border);min-height:46px;font:500 13px var(--fm);cursor:pointer}
 #compareDates{border:0;cursor:default;font:600 14px/1.2 var(--fd);letter-spacing:.03em}
-.comparison-value{display:flex;align-items:center;gap:5px;white-space:nowrap;min-width:0}
-.comparison-value:first-child{flex-direction:row-reverse}
-.comparison-value i{height:11px;background:var(--rain);border-radius:2px;min-width:0}
+.comparison-value{display:flex;--label:calc(4ch + 5px);padding-right:var(--label);align-items:center;gap:5px;white-space:nowrap;min-width:0}
+.comparison-value:first-child{flex-direction:row-reverse;padding:0 0 0 var(--label)}
+[data-measure=mph] .comparison-value{--label:calc(7ch + 5px)}
+.comparison-value i{flex-shrink:0;height:11px;background:var(--rain);border-radius:2px;min-width:0}
 [data-measure=t] i{background:#c77c0b}
 [data-measure=mph] i{background:#198573}
 #compareDetail{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:12px;background:var(--inset);font-size:14px;line-height:1.45;margin-top:10px}
+#compareDetail:not(:has(strong)){display:block}
 #compareDetail strong{font:600 20px/1.3 var(--fd)}
 #compareRows button:focus-visible,.plan-tabs button:focus-visible{outline-offset:-3px}
 @media(max-width:600px){
@@ -2542,11 +2550,14 @@ html:has(#viewDialog[open]){overflow:hidden}
 .lsx-active .single-warning .active-dot{display:none}
 .lsx-active .single-warning #activeBarText{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
 .lsx-active .single-warning .active-toggle{padding:0;border:0;text-decoration:underline;background:none}
+.warning-segment{display:block;margin-top:8px;font-size:16px;overflow-wrap:anywhere}
 .lsx-active #alerts .priority-action{font-size:18px}
 .lsx-active #alerts .ab-title{font:600 23px/1.15 var(--fd)}
-.lsx-active body:not(.radar-full) #radarCard:not(.rs-failed){display:flex;flex-direction:column}
-.lsx-active body:not(.radar-full) #radarCard .radar-options{order:1;margin-top:10px}
-.lsx-active body:not(.radar-full) #radarCard .resource-links{order:2}
+:is(.daily-brief,.lsx-active) body:not(.radar-full) #radarCard .radar-options{margin-top:10px}
+:is(.daily-brief,.lsx-active) body:not(.radar-full) #radarCard .rs-head{margin-bottom:6px}
+@media(max-width:800px){
+  :root.daily-brief body:not(.radar-full) .top-band #radarCard .imgwrap{aspect-ratio:1.34}
+}
 @media(max-width:680px){
   .lsx-active .single-warning:before{flex-basis:100%}
   .lsx-active .single-warning .active-toggle{flex-grow:0}

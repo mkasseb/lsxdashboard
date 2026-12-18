@@ -65,6 +65,39 @@ async function checkDayPlanner(){
       assert(await p.locator('#briefHours').isHidden());
       assert(await p.locator('#h24Card .compare-open').isDisabled());
     });
+    await test(config('keyboard hourly comparisons',{now,search:'?view=essential',timezone:'Asia/Tokyo'}),320,async p=>{
+      const selected=p.locator('#compareRows [aria-pressed="true"]');
+      for(const duration of [24,48,72]){
+        await p.locator('#hourlyOptions [data-hours="'+duration+'"]').press('Enter');
+        await p.locator('#hourlyCursor').press('End');
+        const expected=Math.floor(now/H)*H+(duration-1)*H;
+        await p.locator('#h24Card .compare-open').press('Enter');
+        assert.equal(Number(await selected.getAttribute('data-at')),expected);
+        await selected.press('ArrowDown');
+        assert.equal(Number(await selected.getAttribute('data-at')),expected+H);
+        for(const metric of ['t','mph','pop']){
+          await p.locator('[data-metric="'+metric+'"]').press('Enter');
+          assert.equal(Number(await selected.getAttribute('data-at')),expected+H);
+          assert.equal(await p.locator('#compareRows').getAttribute('data-measure'),metric);
+        }
+        await p.keyboard.press('Escape');
+        assert(await p.locator('#h24Card .compare-open').evaluate(b=>document.activeElement===b));
+      }
+    });
+    await test(config('overnight strip',{now:Date.parse('2026-10-01T02:10Z'),search:'?view=essential'}),768,async p=>{
+      await p.locator('[data-block="0"]').press('ArrowRight');
+      await p.locator('#briefChart button').first().press('ArrowRight');
+      await p.locator('#currentCard .compare-open').press('Enter');
+      const expected=Date.parse('2026-10-01T09:00Z');
+      assert.equal(Number(await p.locator('#compareRows [aria-pressed="true"]').getAttribute('data-at')),expected);
+      assert.match(await p.innerText('#compareDates'),/Oct 1.*Oct 2/s);
+    });
+    for(const mode of ['detailed','custom'])await test(config('saved '+mode+' overrides entry link',{
+      search:'?view=essential',storage:{'lsxDashboardView.v1':{mode,hidden:['contextPack']}}
+    }),390,async p=>{
+      assert(await p.locator('#briefHours').isHidden());
+      assert.equal(await p.locator('#contextPack').evaluate(n=>n.classList.contains('view-off')),mode==='custom');
+    });
     await test(config('missing value',{missingHourly:true}),390,async p=>{
       assert(await p.locator('#briefHours').isHidden());
       await p.click('#h24Card .compare-open');
@@ -77,6 +110,11 @@ async function checkDayPlanner(){
       await p.locator('#hourCompare').waitFor();
       const labels=(await p.locator('#compareRows strong').allTextContents()).map(t=>t.replace(/\s/g,' '));
       assert(!labels.includes('2 AM'));
+      await p.keyboard.press('Escape');
+      await p.locator('#briefChart button').nth(2).press('Enter');
+      await p.locator('#currentCard .compare-open').press('Enter');
+      assert.match(await p.innerText('#compareDetail'),/No matching forecast/);
+      assert.equal(await p.locator('#compareRows [aria-pressed="true"]').count(),0);
       assert(labels.includes('3 AM'));
       const offset=await p.locator('#compareRows [data-at]').nth(2).getAttribute('data-at');
       assert.equal(Number(offset),Date.parse('2026-03-07T06:00Z')+3*H);

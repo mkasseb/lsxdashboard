@@ -2089,7 +2089,7 @@ function stormPriority(groups,now){
   var best=bottomLineLocalAlert(choices,now);
   if(!best) return null;
   var selected=choices.find(function(p){return p.ev===best.event;});
-  return Object.assign(best,{hit:selected.hit,scope:selected.scope,product:selected.best,eventEnds:selected.eventLatest||best.ends});
+  return Object.assign(best,{hit:selected.hit,scope:selected.scope,product:selected.best,eventEnds:selected.best?alertEventEnd(selected.best.properties):selected.eventLatest||best.ends});
 }
 function activeModeNext(prev,local,nowMs,alertsHealthy){
   prev=prev||{};
