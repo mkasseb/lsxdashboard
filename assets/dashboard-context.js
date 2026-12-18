@@ -460,6 +460,13 @@ function applyActiveMode(){
   var words=activeBarText(); if(text.textContent!==words) text.textContent=words;
   var w=activeState.warning, countdown=document.getElementById("stormCountdown");
   var verified=!!(w&&w.scope==="here"&&w.ends>Date.now());
+  // Keep the full explanation for ambiguous coverage, multiple local alerts and outages.
+  var single=on&&verified&&w.hit==="polygon"&&document.querySelectorAll("#alerts .alert.hits-me").length===1;
+  bar.classList.toggle("single-warning",single);
+  if(single){
+    var caveat=current.precision==="representative"?"Town point inside. Check your exact location.":"Selected point inside the warning area.";
+    bar.setAttribute("data-coverage",caveat);
+  }else bar.removeAttribute("data-coverage");
   var link=document.querySelector('#jumpNav a[href="#alertsCard"]');
   link.classList.toggle("warning-live",verified);
   var label=verified?"Warning":"Alerts";
@@ -481,6 +488,10 @@ function applyActiveMode(){
   placeRadar(on);
   if(on===was){ syncFoldChips(); return; }
   root.classList.toggle("lsx-active",on);
+  // Keep road resources available without pushing radar below another row of links.
+  var roads=document.getElementById("roadLinks");
+  if(on) document.querySelector(".top-band").after(roads);
+  else bar.after(roads);
   if(typeof DashboardView!=="undefined") DashboardView.stormChanged();
   if(!on) ACTIVE_SHOW.forEach(function(k){ root.classList.remove("show-"+k); });
   if(on){

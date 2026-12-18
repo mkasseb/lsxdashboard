@@ -18,7 +18,7 @@ var DashboardView=(function(){
     rainCard:"Observed rainfall",winterCard:"Winter guidance"
   };
   var MODES={
-    essential:"Keep the hourly and 7-day forecasts and the NWS briefing.",
+    essential:"Start with a daily brief and 12-hour preview. Keep radar, full forecasts and NWS messages.",
     detailed:"Show all sections in the standard order.",
     custom:"Your own selection and order, saved in this browser."
   };
@@ -47,12 +47,16 @@ var DashboardView=(function(){
           hidden:unique(data.hidden,Object.keys(SECTIONS).concat(Object.keys(CARDS)))};
       }
     }catch(e){} // Storage can be unavailable even when the browser exposes the API.
-    return preset("detailed");
+    return preset(new URLSearchParams(location.search).get("prototype")==="1"?"essential":"detailed");
   }
 
   function apply(){
     var storm=document.documentElement.classList.contains("lsx-active");
     var view=storm?preset("detailed"):effective(saved);
+    if(typeof DayPlanner!=="undefined"){
+      document.documentElement.classList.toggle("daily-brief",view.mode==="essential");
+      DayPlanner.update();
+    }
     var off=function(id){return view.hidden.indexOf(id)>=0&&!temporary.has(id);};
     var pack=get("contextPack"), head=document.querySelector(".railhead");
     var cursor=get("attention"), grid=cursor.parentNode, focused=document.activeElement;

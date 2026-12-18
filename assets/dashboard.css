@@ -2461,3 +2461,112 @@ html:has(#viewDialog[open]){overflow:hidden}
   .view-top,.view-actions{padding-block:3px}
   #viewForm{max-height:96vh;max-height:96dvh}
 }
+
+/* Essential view. Keep observation, forecast and alert provenance separate. */
+.daily-brief #dayAhead,.daily-brief #currentCard:not(.station-open) :is(.cc-grid,.cc-ctx,.cc-track,.cr-delta,.cc-sun .cs-sep,.cc-sun .cs-sep~span){display:none}
+.daily-brief #main .now-stack #currentCard{display:flex;flex-direction:column;gap:6px;background:var(--panel);padding:12px 16px}
+.daily-brief #main #currentCard #current{display:contents}
+.daily-brief #currentCard h2{order:-4;margin:0;font-size:21px}
+.daily-brief #currentCard .cc-main{order:-2;display:flex;flex-wrap:wrap;gap:10px;margin:0;align-items:center}
+.daily-brief #currentCard .cc-main>div:nth-child(2){display:grid;align-items:center;grid-template-columns:auto minmax(0,1fr);gap:0 12px}
+.daily-brief #currentCard .cc-temp{font-size:76px;grid-row:1/3}
+.daily-brief #currentCard .cc-desc{font-size:24px;margin:0;align-self:end}
+.daily-brief #currentCard .cc-feels{margin:0;align-self:start}
+.daily-brief #currentCard .cc-observation-source{order:-3;margin:0;font-size:12px}
+.daily-brief #currentCard .cc-today{margin:0}
+.daily-brief #currentCard:not(.station-open) :is(.cc-range,.cc-sun){display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin:0}
+.daily-brief #currentCard:not(.station-open) .cc-expo{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0}
+.daily-brief #currentCard:not(.station-open) .cc-expo>div:not(:empty){display:flex;align-items:center;gap:6px;padding:0}
+.daily-brief #currentCard:not(.station-open) .cc-expo .v{font-size:17px}
+#briefLead{font-size:14px;line-height:1.45;margin:10px 0 0}
+#briefLead strong{display:block;font:600 clamp(26px,3vw,36px)/1.12 var(--fd);margin-bottom:4px}
+#stationToggle,.compare-open,#briefHours a,#compareClose{color:var(--text);background:none;border:0;min-height:44px;font-size:14px;font-weight:600;cursor:pointer;text-decoration:underline;text-underline-offset:3px;padding:0}
+#stationToggle:not([hidden]){display:flex;gap:6px;align-items:center;text-decoration:none}
+#stationToggle:after{content:"+";font-size:20px}
+#stationToggle[aria-expanded=true]:after{content:"−"}
+#main #briefHours:not([hidden]){margin-top:16px;padding-block:12px 0;border-top:2px solid var(--text)}
+#briefHours[hidden],.plan-tabs[hidden],#stationToggle[hidden],.compare-open:disabled{display:none}
+.brief-head{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.brief-head h2{margin:0}
+.plan-tabs{display:inline-flex;border:1px solid var(--border);border-radius:4px}
+.plan-tabs button{color:var(--text);background:none;border:0;padding:0 10px;min-height:44px;cursor:pointer;font-weight:600;font-size:13px}
+.plan-tabs [aria-pressed=true]{background:var(--text);color:var(--bg)}
+#briefChart{position:relative;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));margin-top:8px}
+#briefChart button{color:var(--text);background:none;display:grid;justify-items:center;gap:2px;min-width:0;border:1px solid transparent;padding:8px 0;cursor:pointer;border-radius:4px;font-size:13px}
+#briefChart button[aria-pressed=true],#compareRows [aria-pressed=true]{border-color:var(--text);background:var(--inset)}
+#briefChart b{font:600 23px/1 var(--fd);margin-bottom:55px}
+#briefChart>svg{position:absolute;width:100%;height:52px;bottom:28px;pointer-events:none;fill:var(--text)}
+.brief-pop{color:var(--rain);font:500 13px var(--fm)}
+.missing-sky{height:36px}
+#briefReading{padding:10px 0;border-block:1px solid var(--border);font-size:14px;margin-top:6px}
+#briefHours a{display:flex;align-items:center}
+#hourCompare{width:min(580px,96vw);max-height:94dvh;overflow:auto;color:var(--text);background:var(--panel);padding:16px;border:1px solid var(--border);margin:auto;border-radius:8px}
+#hourCompare::backdrop{background:#081119a8}
+#hourCompare h2{font:600 30px/1 var(--fd)}
+#compareClose{width:44px;text-decoration:none;font-size:28px}
+#comparePlace,#compareNote{margin:4px 0 12px;color:var(--muted);font-size:13px}
+#compareNote{margin:12px 0 0}
+#compareRows{max-height:40dvh;overflow-y:auto;scrollbar-width:thin}
+.compare-line{width:100%;display:grid;grid-template-columns:minmax(0,1fr) 64px minmax(0,1fr);align-items:center;text-align:center;gap:4px;color:var(--text);background:none;border:1px solid transparent;border-top-color:var(--border);min-height:46px;font:500 13px var(--fm);cursor:pointer}
+#compareDates{border:0;cursor:default;font:600 14px/1.2 var(--fd);letter-spacing:.03em}
+.comparison-value{display:flex;align-items:center;gap:5px;white-space:nowrap;min-width:0}
+.comparison-value:first-child{flex-direction:row-reverse}
+.comparison-value i{height:11px;background:var(--rain);border-radius:2px;min-width:0}
+[data-measure=t] i{background:#c77c0b}
+[data-measure=mph] i{background:#198573}
+#compareDetail{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:12px;background:var(--inset);font-size:14px;line-height:1.45;margin-top:10px}
+#compareDetail strong{font:600 20px/1.3 var(--fd)}
+#compareRows button:focus-visible,.plan-tabs button:focus-visible{outline-offset:-3px}
+@media(max-width:600px){
+  .daily-brief #main .now-stack #currentCard{padding:10px 12px 0}
+  .daily-brief #currentCard .cc-main>div:nth-child(2){flex:1}
+  .daily-brief #currentCard .cc-temp{font-size:64px}
+  .daily-brief #currentCard .cc-desc{font-size:21px}
+  .daily-brief #briefHours h2{font-size:21px}
+  #briefChart button{font-size:12px}
+  #hourCompare{padding:12px}
+  .plan-tabs button{padding-inline:7px;font-size:12px}
+  .compare-line{font-size:12px;grid-template-columns:minmax(0,1fr) 51px minmax(0,1fr);padding:0}
+  #compareDetail{font-size:13px;padding:8px}
+}
+@media(max-width:360px){
+  .daily-brief #currentCard .cc-icon{display:none}
+  #briefHours .plan-tabs button{padding:0 4px}
+  .compare-line{font-size:11px}
+  #hourCompare h2{font-size:23px}
+}
+/* The original NWS banner owns the warning text. Follow a single verified
+   warning with a compact control row. Keep uncertain status fully visible. */
+.lsx-active .single-warning{padding:0 10px;gap:0 12px;border:0;border-left:4px solid var(--danger);margin-top:-12px}
+.lsx-active .single-warning:before{content:attr(data-coverage);flex:1 1 220px;font-weight:500;padding-top:4px}
+.lsx-active .single-warning .active-dot{display:none}
+.lsx-active .single-warning #activeBarText{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.lsx-active .single-warning .active-toggle{padding:0;border:0;text-decoration:underline;background:none}
+.lsx-active #alerts .priority-action{font-size:18px}
+.lsx-active #alerts .ab-title{font:600 23px/1.15 var(--fd)}
+.lsx-active body:not(.radar-full) #radarCard:not(.rs-failed){display:flex;flex-direction:column}
+.lsx-active body:not(.radar-full) #radarCard .radar-options{order:1;margin-top:10px}
+.lsx-active body:not(.radar-full) #radarCard .resource-links{order:2}
+@media(max-width:680px){
+  .lsx-active .single-warning:before{flex-basis:100%}
+  .lsx-active .single-warning .active-toggle{flex-grow:0}
+  .lsx-active #main .top-band #radarCard{padding:8px 0}
+  .lsx-active #radarCard:not(.full) .imgwrap{aspect-ratio:1.4}
+}
+.daily-brief #briefLead{order:-1;margin:4px 0 6px}
+.daily-brief #currentCard:not(.station-open) .cc-today{display:flex;flex-wrap:wrap;gap:5px 14px}
+.daily-brief #currentCard:not(.station-open) .cc-range .cr-lbl{flex-basis:auto}
+.daily-brief #currentCard:not(.station-open) .cc-sun .wxi{display:none}
+.daily-brief #currentCard:not(.station-open) .cc-expo .v:has(.ex-cat)~.s{display:none}
+.brief-actions{display:none}
+.daily-brief .brief-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;border-top:1px solid var(--border);margin-top:4px}
+.brief-actions .compare-open{margin-left:auto}
+.brief-zone{font:12px var(--fm);color:var(--muted)}
+.daily-brief .top-band>#glanceCard{border-top:2px solid var(--text);padding-inline:0;background:none}
+.daily-brief #briefChart button span:first-child{overflow-wrap:anywhere}
+.daily-brief #alertsCard.calm{padding-block:8px}
+.daily-brief #alertsCard.calm .calmrow{font-size:13px}
+.daily-brief #alertsCard.calm #fresh-alerts{margin-top:4px}
+#compareRows [aria-pressed=true],#briefChart button[aria-pressed=true]{background:color-mix(in srgb,var(--rain) 10%,var(--panel));border-color:var(--rain)}
+#compareRows [aria-pressed=true] strong{color:var(--rain)}
+#compareRows .compare-line:hover,#briefChart button:hover{background:color-mix(in srgb,var(--rain) 6%,var(--panel))}
