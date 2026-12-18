@@ -950,6 +950,7 @@ try{
    satellite frame), so it can never promise a satellite that is switched off. The ↗ link follows the same rule; radar wins when both are on, because the loop and the
    warning polygons are its. */
 function syncSkyMeta(){
+  if(typeof WeatherDesk!=="undefined"&&WeatherDesk) WeatherDesk.radarTitle();
   var lk=document.getElementById("rsLink");
   if(lk) lk.innerHTML = skyOn.radar
     ? (radarView.source==="klsx"
@@ -970,7 +971,7 @@ function syncSkyMeta(){
     : (satPinned
         ? 'GOES-19 GeoColor at <b>'+esc(satClock(satPinned))+'</b>, following the radar'
         : 'GOES-19 GeoColor via NASA GIBS'));
-  if(!skyOn.radar&&!skyOn.sat) bits.push('Both layers are off — the buttons above bring them back');
+  if(!skyOn.radar&&!skyOn.sat) bits.push('Both layers are off — select Radar or Satellite to restore imagery');
   // The basemap is credited on the map itself and in the footer.
   var cap=document.getElementById("rsCap");
   if(cap){ cap.innerHTML=bits.length?'<span>'+bits.join(' &middot; ')+'</span>':''; cap.hidden=!bits.length; }

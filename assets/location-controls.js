@@ -160,6 +160,7 @@ function resetLocationState(){
        dry:null, hist:null, normWeek:{}, recStation:""};
   uv={now:null, peak:null, daily:{}};
   smart.hourly=[]; smart.hourlyAll=[]; smart.days=[]; smart.weekDays=[];
+  if(typeof WeatherDesk!=="undefined"&&WeatherDesk) WeatherDesk.reset();
   forecastGrid={status:"loading",properties:null,gusts:[]};
   heroNow.temp=null; heroNow.observation=null;   // discard the previous location's reading
   aqiState={val:null, pm:null, err:false}; callAqi=null; callRisk=null; callLocalAlert=null; callAlertGroups=[];
