@@ -47,7 +47,8 @@ var DashboardView=(function(){
           hidden:unique(data.hidden,Object.keys(SECTIONS).concat(Object.keys(CARDS)))};
       }
     }catch(e){} // Storage can be unavailable even when the browser exposes the API.
-    return preset(new URLSearchParams(location.search).get("prototype")==="1"?"essential":"detailed");
+    // A direct link can open Essential without changing an existing preference.
+    return preset(new URLSearchParams(location.search).get("view")==="essential"?"essential":"detailed");
   }
 
   function apply(){
