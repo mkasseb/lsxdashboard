@@ -1,0 +1,88 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {config,alert}=require('./weather-stress-tests');
+const now=Date.parse(require('./fixtures/weather/lsx-recorded.json').recordedAt);
+const deskSites=[
+  ['KUIN','39.94,-91.19',58,64,'Cloudy','Mostly Cloudy'],
+  ['KCOU','38.82,-92.22',61,72,'Clear','Sunny'],
+  ['KSTL','38.75,-90.37',65,74,'Fair','Sunny'],
+  ['KSLO','38.64,-88.96',62,70,'Fair','Partly Cloudy'],
+  ['KFAM','37.76,-90.43',68,79,'Clear','Sunny']
+].map(([station,point,temp,next,condition,outlook],i)=>({station,point,grid:(10+i)+',25',temp,next,condition,outlook}));
+
+function bulletin(area,zone,x,y,minutes){
+  const f=alert('Severe Thunderstorm Warning',now);
+  f.id+='-'+zone;
+  f.geometry.coordinates=[[[x,y],[x+.18,y],[x+.18,y+.12],[x,y+.12],[x,y]]];
+  Object.assign(f.properties,{id:f.id,areaDesc:area,affectedZones:['https://api.weather.gov/zones/county/'+zone],
+    ends:new Date(now+minutes*60000).toISOString(),expires:new Date(now+100*60000).toISOString()});
+  return f;
+}
+function disjoint(){
+  const west=bulletin('Boone','MOC019',-92.4,38.92,30);
+  const east=bulletin('Marion','ILC121',-89.05,38.6,90);
+  east.properties.senderName='NWS backup office';
+  const outside=bulletin('Jackson','MOC095',-94.5,39,50);
+  return [west,east,outside];
+}
+async function checkArea(start){
+  const c=config('disjoint warnings',{search:'?desk=1',now,touch:true,recorded:true,deskSites,maps:true,mapTilesDown:true,alerts:disjoint()});
+  const s=await start(c,390), p=s.page;
+  try{
+    await p.setViewportSize({width:390,height:844});
+    await p.waitForFunction(()=>rvMap&&radarDown());
+    await p.waitForFunction(()=>document.querySelector('#areaSites').textContent.includes('79°'));
+    const alerts=p.locator('#areaAlerts .area-event'), story=p.locator('#areaMessages');
+    assert.equal(await alerts.count(),2);
+    assert.match(await alerts.first().innerText(),/Boone, MO[\s\S]*8:34\sAM\sCT/);
+    assert.match(await alerts.last().innerText(),/Marion, IL[\s\S]*9:34\sAM\sCT/);
+    assert(await alerts.evaluateAll(nodes=>nodes.every(el=>el.getBoundingClientRect().top>0&&el.getBoundingClientRect().bottom<innerHeight-70)));
+    assert.match(await p.innerText('#radarTime'),/unavailable/i);
+    assert(await p.evaluate(()=>!activeState.active&&LsxBoundary.ring.every(([x,y])=>rvMap.getBounds().contains([y,x]))));
+    await p.evaluate(()=>warnLayer.getLayers().find(l=>l.feature.properties.areaDesc==='Marion').fire('click'));
+    assert(await alerts.last().evaluate(d=>d.open));
+    assert(await alerts.first().evaluate(d=>!d.open));
+    await alerts.last().locator('summary').click();
+    const copy=await story.innerText(), range=await p.innerText('#areaRange');
+    assert.match(copy,/Dry weather/);
+    assert.match(range,/Quincy 58°/);
+    assert.match(range,/Farmington 79°/);
+    await p.evaluate(()=>setLocation({name:'Chesterfield, MO',station:'KSUS',lat:38.65,lon:-90.55,precision:'representative'},{url:false}));
+    await p.waitForFunction(()=>snapSafeSeq===locSeq);
+    assert.equal(await story.innerText(),copy);
+    assert.equal(await p.innerText('#areaRange'),range);
+    assert.equal(await alerts.count(),2);
+    const pair=disjoint();
+    pair[0].properties.ends=new Date(now-1000).toISOString();
+    s.change({...c,alerts:pair});
+    await p.evaluate(()=>loadAlerts());
+    assert.equal(await alerts.count(),1);
+    assert.match(await alerts.innerText(),/Marion, IL/);
+    assert.doesNotMatch(await p.innerText('#areaAlerts'),/Boone/);
+    s.change({...c,alertsDown:true});
+    await p.evaluate(()=>loadAlerts());
+    assert.match(await p.innerText('#areaAlerts'),/unavailable[\s\S]*Marion, IL/);
+    await p.clock.fastForward(101*60000);
+    await p.evaluate(()=>tickCountdowns());
+    assert.equal(await alerts.count(),0);
+    assert.doesNotMatch(await p.innerText('#areaAlerts'),/No active|all clear/i);
+    assert.match(await p.innerText('#areaAlerts'),/unavailable/);
+    const zone=disjoint()[0];
+    zone.geometry=null;
+    zone.properties.ends=new Date(now+200*60000).toISOString();
+    zone.properties.expires=zone.properties.ends;
+    zone.properties.senderName='Another office';
+    s.change({...c,alerts:[zone]});
+    await p.evaluate(()=>loadAlerts());
+    assert.match(await alerts.innerText(),/Boone, MO/);
+    s.change({...c,alerts:[]});
+    await p.evaluate(()=>loadAlerts());
+    assert.match(await p.innerText('#areaAlerts'),/No active/);
+    await p.evaluate(()=>{feedChecks.alerts.successAt=Date.now()-FEEDS.alerts.age-1;freshnessCheck();});
+    assert.match(await p.innerText('#areaAlerts'),/unavailable/);
+    assert.doesNotMatch(await p.innerText('#areaAlerts'),/No active/);
+    assert.deepEqual(s.errors,[]);
+    console.log('PASS LSX independent warnings, town change, radar failure and lost verification');
+  }finally{await s.context.close();}
+}
+module.exports={checkArea,disjoint,deskSites};

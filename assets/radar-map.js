@@ -250,6 +250,7 @@ function initRadarMap(style,basemapReason){
     interactive:false,keyboard:false
   }).addTo(rvMap);
   applySkyLayers(true);
+  if(typeof AreaDesk!=="undefined"&&AreaDesk) AreaDesk.attachMap();
   setTimeout(function(){ if(rvMap) rvMap.invalidateSize(); },250);
   /* The radar now stretches to whatever height the hero column ends up at, and that height moves
      as feeds land — not only on window resize, which is the only thing Leaflet watches by itself.
@@ -657,7 +658,7 @@ function loadWarnPolygons(feats){
         var scope=scopeAttr(alertCoversMe(f),zonesResolved());
         layer.on("click",function(e){
           if(e.originalEvent) e.originalEvent.stopPropagation();
-          focusAlertCard(ev,scope);
+          focusAlertCard(ev,scope,typeof AreaDesk!=="undefined"&&AreaDesk?AreaDesk.bulletinKey(f.properties):null);
         });
       }
     }).addTo(rvMap);
@@ -674,6 +675,7 @@ function loadRadar(){  // recenter on location change
   // A location selection is the only recenter trigger; ordinary resize preserves a user's view.
   // Keep ResizeObserver's last stable size here: the synchronous forecast reset can
   // shrink and restore the DOM before the observer sees any net size change.
+  if(typeof AreaDesk!=="undefined"&&AreaDesk&&AreaDesk.regional()) return AreaDesk.fitArea();
   rvMap.setView([current.lat,current.lon], rvMap.getZoom()||7, {animate:false});
   if(rvMarker) rvMarker.setLatLng([current.lat,current.lon]);
 }
@@ -859,8 +861,9 @@ function findAlertCard(ev,scope){
   }
   return any;
 }
-function focusAlertCard(ev,scope){
-  var card=findAlertCard(ev,scope);
+function focusAlertCard(ev,scope,key){
+  if(typeof AreaDesk!=="undefined"&&AreaDesk&&AreaDesk.regional())return AreaDesk.focusAlert(ev,key);
+  var card=key?Array.from(document.querySelectorAll("#alerts .alert")).find(function(a){return a.dataset.bulletin===key;}):findAlertCard(ev,scope);
   if(!card) return;
   var hint=card.querySelector(".ab-head");   // the banner head owns aria-expanded
   if(hint) setOpen(card,hint,true);
@@ -873,13 +876,14 @@ function focusAlertCard(ev,scope){
   setTimeout(function(){ card.classList.remove("flash"); },2200);
 }
 var flashLayer=null, flashTimer=null;
-function showAlertOnRadar(ev,scope){
+function showAlertOnRadar(ev,scope,key){
   if(!rvMap) return;
   var evs=String(ev||"").split("|");   // a folded card sends every product it holds
   /* Scoped to the card that asked. Without this, "Show on radar" on the Severe Thunderstorm Warning
      over this location would fit the map to every severe thunderstorm in the office's area — zooming
      the reader out and away from the one polygon they tapped the button to look at. */
   var feats=lastWarnFeats.filter(function(f){
+    if(key&&AreaDesk.bulletinKey(f.properties)!==key) return false;
     if(!isMappedAlert(f) || evs.indexOf((f.properties&&f.properties.event)||"")<0) return false;
     if(!scope) return true;
     return (scope==="here")===!!alertCoversMe(f);

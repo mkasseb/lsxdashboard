@@ -410,6 +410,11 @@ function sameCameraView(a,b){
   return rvMap.project([a.lat,a.lng],a.zoom).distanceTo(rvMap.project([b.lat,b.lng],b.zoom))<3;
 }
 function enterStormCamera(){
+  if(typeof AreaDesk!=="undefined"&&AreaDesk&&AreaDesk.regional()){
+    stormCamera.pending=false;
+    AreaDesk.fitArea();
+    return;
+  }
   if(typeof rvMap==="undefined"||!rvMap||typeof L==="undefined"||!current) return;
   stormCamera.pending=false;
   stormCamera.before=stormCameraView();
@@ -465,8 +470,9 @@ function applyActiveMode(){
   var w=activeState.warning, countdown=document.getElementById("stormCountdown");
   var verified=!!(w&&w.scope==="here"&&w.ends>Date.now());
   var link=document.querySelector('#jumpNav a[href="#alertsCard"]');
-  link.classList.toggle("warning-live",verified);
-  var label=verified?"Warning":"Alerts";
+  var showWarning=typeof AreaDesk!=="undefined"&&AreaDesk&&AreaDesk.regional()?AreaDesk.warning():verified;
+  link.classList.toggle("warning-live",showWarning);
+  var label=showWarning?"Warning":"Alerts";
   if(link.textContent!==label) link.textContent=label;
   // The bulletin expiry controls verification. The desk clock follows the
   // official event end in the NWS banner, including open-ended events.

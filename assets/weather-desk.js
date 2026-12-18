@@ -66,7 +66,7 @@ var WeatherDesk=(function(){
   });
   function radarTitle(){
     get("skyTitle").textContent=skyOn.radar?(radarView.source==="regional"?"Regional radar":
-      radarView.product==="velocity"?"KLSX velocity":"Local radar")+(skyOn.sat?" + satellite":""):skyOn.sat?"Satellite":"Map";
+      radarView.product==="velocity"?"KLSX velocity":root.classList.contains("area-mode")?"LSX radar":"Local radar")+(skyOn.sat?" + satellite":""):skyOn.sat?"Satellite":"Map";
   }
 
   let source, stamp, selected, slots=[];

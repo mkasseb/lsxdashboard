@@ -5,11 +5,18 @@ const {open,config,setBrowser,alert,openLocationPanel}=require('./weather-stress
 const now=Date.parse(require('./fixtures/weather/lsx-recorded.json').recordedAt);
 
 async function checkDesk(start=open){
+  await require("./area-desk-tests").checkArea(start);
   for(const width of [320,390,768,1366]){
-    const c=config('weather desk',{search:'?desk=1',recorded:true,now,aqi:32,uv:4,maps:true,touch:width<600});
+    const c=config('weather desk',{search:'?desk=1',recorded:true,now,deskSites:require("./area-desk-tests").deskSites,aqi:32,uv:4,maps:true,touch:width<600});
     const session=await start(c,width), p=session.page;
     const fits=async()=>assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'horizontal overflow at '+width);
     try{
+      await p.waitForFunction(()=>document.querySelector("#areaSites").textContent.includes("79°"));
+      await fits();
+      assert.match(await p.innerText("#areaAlerts"),/No active NWS alerts/);
+      assert(await p.isHidden("#currentCard"));
+      await p.waitForFunction(()=>rvMap&&LsxBoundary.ring.every(([x,y])=>rvMap.getBounds().contains([y,x])));
+      await p.click('#townButton');
       await p.locator('#deskRail button').first().waitFor();
       await p.evaluate(()=>document.fonts.ready);
       await fits();

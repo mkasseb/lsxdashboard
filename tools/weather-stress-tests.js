@@ -217,6 +217,17 @@ async function open(c, width=390) {
       let id='0';
       if(u.pathname.startsWith('/points/')) id=u.pathname.split('/').pop();
       else if(u.pathname.startsWith('/gridpoints/LSX/')) id=u.pathname.split('/').slice(3,u.pathname.endsWith('/forecast/hourly')?-2:u.pathname.endsWith('/forecast')||u.pathname.endsWith('/stations')?-1:undefined).join('/');
+      // Isolated regional station observations and their corresponding grids.
+      const sample=c.deskSites?.find(x=>id===x.point||id===x.grid||u.pathname==='/stations/'+x.station+'/observations/latest');
+      if(sample){
+        const data=feeds({...c,recorded:false,temp:sample.temp,condition:sample.condition},sample.grid);
+        if(u.pathname.startsWith('/points/'))return reply(data.points);
+        if(u.pathname.endsWith('/observations/latest')){
+          data.observation.properties.station='https://api.weather.gov/stations/'+sample.station;
+          return reply(data.observation);
+        }
+        return reply(feeds({...c,temp:sample.next,condition:sample.outlook},sample.grid).hourly);
+      }
       const chosen=scenario.byId?.[id]||c;
       const f=chosen.recorded?clone(recorded.responses):feeds(chosen,id);
       if(chosen.cwa)f.points.properties.cwa=chosen.cwa;

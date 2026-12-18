@@ -21,6 +21,7 @@ function feedUpdate(key,status,issued){
   freshnessCheck();
 }
 function freshnessCheck(){
+  if(typeof AreaDesk!=="undefined"&&AreaDesk) AreaDesk.tick();
   if(typeof renderForecastRecords==="function") renderForecastRecords();
   var now=Date.now(), total=0, counts={deferred:0,ready:0,partial:0,unavailable:0,stale:0,saved:0,loading:0};
   Object.keys(FEEDS).forEach(function(k){
@@ -1934,6 +1935,7 @@ function fmtSpan(ms){   // bare duration, no framing
 }
 function fmtLeft(ms){ return ms<=0?null:(fmtSpan(ms)+(ms<60000?"":" left")); }
 function tickCountdowns(){
+  if(typeof AreaDesk!=="undefined"&&AreaDesk) AreaDesk.renderAlerts();
   var now=Date.now();
   if(alertsRetained) renderRetainedAlerts();
   else if(lastAlertData&&lastAlertData.features.some(function(f){return alertEvidenceEnd(f.properties)<=now;})){
@@ -2017,6 +2019,7 @@ function refreshAll(){
      in its disabled "Refreshing…" state. allSettled can isolate failures only after it receives
      them, so each invocation has to cross that boundary deliberately. */
   var tasks=keys.map(runFeed);
+  if(typeof AreaDesk!=="undefined"&&AreaDesk) AreaDesk.refresh(true);
   tasks.push(ensureMaps());
   refreshInFlight=Promise.allSettled(tasks).then(function(){
     freshnessCheck();
@@ -2137,7 +2140,7 @@ document.getElementById("alerts").addEventListener("click",function(e){
     var rc=e.target.closest(".alert");
     e.stopPropagation();
     if(rc) showAlertOnRadar(rc.getAttribute("data-evs")||rc.getAttribute("data-aid"),
-                            rc.getAttribute("data-scope"));
+                            rc.getAttribute("data-scope"),rc.getAttribute("data-bulletin"));
     return;
   }
   if(e.target.closest(".a2-more")){        // "+N more" reveals counties in place, doesn't open details
@@ -2165,6 +2168,7 @@ var SCHED=Object.keys(FEEDS).filter(function(k){return FEEDS[k].load&&FEEDS[k].e
 var schedTimer=null, clockTimer=null;
 var scheduleDate=weatherParts().key;
 function runDue(){
+  if(typeof AreaDesk!=="undefined"&&AreaDesk) AreaDesk.refresh(false);
   var now=Date.now(), today=weatherParts(now).key;
   if(today!==scheduleDate){
     scheduleDate=today;

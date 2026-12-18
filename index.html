@@ -58,7 +58,7 @@
 <link rel="preload" href="/assets/fonts/ibm-plex-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/ibm-plex-mono-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/dashboard.css?v=e2b58c20e5f96a5a">
-<link rel="stylesheet" href="/assets/weather-desk.css?v=3d2354036af25ce8">
+<link rel="stylesheet" href="/assets/weather-desk.css?v=cf3f3c895a58e403">
 </head>
 <body>
 <!-- First focusable thing on the page, and deliberately ahead of the sprite so it stays that way.
@@ -666,14 +666,14 @@
   integrity="sha384-tXYNKOHx4T02jMP7YYCtBxPIv1B5gaA5mcVPBzqMp6d7VzWzxJgI2aWF/nJLrQdS" crossorigin="anonymous"></script>
 <script src="/assets/weather-contracts.js?v=a347b2177fb1f0ed"></script>
 <script src="/assets/weather-core.js?v=82e6af1772738bd9"></script>
-<script src="/assets/weather-feeds.js?v=26fb561968964188"></script>
+<script src="/assets/weather-feeds.js?v=21e60b50c6d79e37"></script>
 <script src="/assets/forecast-view.js?v=0440d8ca635a225b"></script>
-<script src="/assets/dashboard-context.js?v=068a705cd1bfa2f8"></script>
+<script src="/assets/dashboard-context.js?v=94f94c54638c48df"></script>
 <script src="/assets/dashboard-view.js?v=f9134a8078e52697"></script>
 <script src="/assets/model-data.js?v=aa9f38687b71f14d" data-worker-src="/assets/model-worker.js?v=3df9c3b9bd2c3bc4"></script>
 <script src="/assets/forecast-range.js?v=1f03ffd57cdb960b"></script>
 <script src="/assets/hourly-range.js?v=1b6f8ee2cab42123"></script>
-<script src="/assets/radar-map.js?v=fafae5cc46c40ed9"></script>
+<script src="/assets/radar-map.js?v=98963aea473b5ba0"></script>
 <script src="/assets/station-map.js?v=a0bb062224e47d11"></script>
 <script src="/assets/map-runtime.js?v=a95fbf38cd126425"></script>
 <script src="/assets/location-controls.js?v=a8a78ea9b4be7fcc"></script>
@@ -682,6 +682,29 @@
 <!-- The desk is an opt-in presentation of the same dashboard. Its illustration
      depicts the riverfront. Weather information always comes from the feeds. -->
 <template id="deskTemplate">
+  <button type="button" id="areaButton">LSX area</button>
+  <button type="button" id="townButton"></button>
+  <div id="areaAlerts" role="region" aria-label="LSX area alerts" aria-live="polite"></div>
+  <section id="areaBrief" aria-labelledby="areaTitle">
+    <div class="area-lead">
+      <h2 id="areaTitle">St. Louis forecast area</h2>
+      <div class="area-credit"><strong>NWS LSX Key Messages</strong><span id="areaIssued"></span></div>
+      <div id="areaMessages"></div>
+      <a id="sampleLink" href="#areaSamples"><span>Station samples · °F · CT</span><span>All stations ↓</span></a>
+      <div id="areaRange"></div>
+    </div>
+    <div class="area-samples" id="areaSamples">
+      <table>
+        <caption>Across the region</caption>
+        <thead><tr><th scope="col">Station</th><th scope="col">Observed</th>
+          <th scope="col">Forecast <span id="areaTarget"></span></th></tr></thead>
+        <tbody id="areaSites"></tbody>
+      </table>
+      <p id="areaDataNote"></p>
+    </div>
+  </section>
+  <button type="button" id="areaFit" aria-label="Fit LSX forecast area on radar">Fit LSX</button>
+  <button type="button" id="townForecast"></button>
   <svg class="desk-mark" viewBox="0 0 44 40" fill="none" aria-hidden="true">
     <path d="M7 22a15 15 0 1 1 30 0" fill="#ffbd47"/>
     <path d="M2 25c12 5 22-6 40-1M6 31c12 4 20-5 33-2M12 36c9 1 15-3 20-2" stroke="#a0e3ff" stroke-width="3" stroke-linecap="round"/>
@@ -739,7 +762,9 @@
     <div id="deskReading" role="status"></div>
   </section>
 </template>
-<script src="/assets/weather-desk.js?v=f553a941aab96494"></script>
-<script src="/assets/dashboard.js?v=d56c50cb3fd6062a"></script>
+<script src="/assets/weather-desk.js?v=d0b7e7f33959a549"></script>
+<script src="/assets/lsx-boundary.js?v=9633b808c828475b"></script>
+<script src="/assets/area-desk.js?v=9de74acab73e1086"></script>
+<script src="/assets/dashboard.js?v=6681d422572dd6b5"></script>
 </body>
 </html>

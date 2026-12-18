@@ -12,7 +12,11 @@ Not an official NWS product. During severe weather, defer to official warnings a
 
 Open [the branch preview](https://codex-weather-desk.lsxdashboard2.pages.dev/?desk=1) or add `?desk=1` to the local dashboard. The default route keeps the current layout. The preview uses the same live weather feeds, location controls, themes and saved views.
 
-Tap **Details** for station readings and **Layers** for radar products. Select an hour to move the full forecast cursor. Arrow keys, Home and End work on the timeline. During a verified warning the dashboard prioritizes the NWS instructions and radar. The illustrated skyline is decorative.
+The first screen covers the entire NWS St. Louis forecast area. Expand a warning to read the bulletin for that area and time. **Fit LSX** returns the radar to the office boundary. The overview keeps verified LSX Key Messages separate from the five airport observations and NWS hourly point forecasts. The phone summary lists the lowest and highest available samples. Each forecast is for the hour starting three clock hours after the current hour. Unavailable data stays blank or explicitly marked.
+
+The boundary and zone membership come from the [NOAA NWS reference layers](https://mapservices.weather.noaa.gov/static/rest/services/nws_reference_maps/nws_reference_map/MapServer). Run `python3 tools/lsx-boundary.py` to refresh the checked-in geometry and codes after a boundary update, then run `python3 tools/version_assets.py --write` and review the diff.
+
+Tap the town name to open the point forecast and **LSX area** to return. Tap **Details** for station readings and **Layers** for radar products. Select an hour to move the full forecast cursor. Arrow keys, Home and End work on the timeline. During a verified warning the dashboard prioritizes the NWS instructions and radar. The illustrated skyline is decorative.
 
 Run `node tools/weather-desk-tests.js` with the browser test dependencies installed to exercise the preview with recorded weather. The self-hosted Manrope font is licensed under the [SIL Open Font License](assets/fonts/OFL-manrope.txt).
 
