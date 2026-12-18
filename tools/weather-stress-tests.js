@@ -2429,7 +2429,9 @@ async function main() {
       assert(!/Excellent outdoor|Good window-opening/.test(await page.locator('#callRow').innerText()));await expectText(page,'#alerts',new RegExp(event));
     });
     await run('complete outage renders explicit unavailable states',config('offline',{offline:true}),async({page})=>{
-      await expectText(page,'#hourly24',/unavailable/);await expectText(page,'#precipEvents',/unavailable/);assert.equal(await page.locator('.spc-threat-value').filter({hasText:'Unavailable'}).count(),6);assert(!(await page.locator('#refresh').isDisabled()));
+      await expectText(page,'#hourly24',/unavailable/);await expectText(page,'#precipEvents',/unavailable/);
+      assert.doesNotMatch(await page.locator('#precipEvents').innerText(),/remain in the hourly forecast/);
+      assert.equal(await page.locator('.spc-threat-value').filter({hasText:'Unavailable'}).count(),6);assert(!(await page.locator('#refresh').isDisabled()));
       assert.equal(await page.locator('#statusDot').getAttribute('data-state'),'unavailable');
       await expectText(page,'#lastUpdate',/Weather data unavailable/);
       assert(!/Last updated/.test(await page.locator('#lastUpdate').innerText()));

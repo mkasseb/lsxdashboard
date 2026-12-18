@@ -12,7 +12,7 @@ var AreaDesk=WeatherDesk&&(function(){
   band.prepend(brief);
   const local=take("townForecast");
   band.after(local);
-  local.onclick=()=>scope(false,true);
+  local.onclick=openTown;
   document.querySelector(".sticky-context").prepend(area,town);
   const radarStamp=document.createElement("div");
   radarStamp.id="areaRadarStamp";
@@ -68,7 +68,12 @@ var AreaDesk=WeatherDesk&&(function(){
   }
   fit.onclick=fitArea;
   area.onclick=()=>scope(true,true);
-  town.onclick=()=>{scope(false,true);get("stickyLocation").focus({preventScroll:true});};
+  function openTown(){
+    scope(false,true);
+    // Both area-to-town controls hide on entry; keep focus in the visible view.
+    get("stickyLocation").focus({preventScroll:true});
+  }
+  town.onclick=openTown;
   // Select the right scope before existing anchor, focus and saved-view handlers.
   document.addEventListener("click",e=>{
     const link=e.target.closest('#jumpNav a[href^="#"]');
@@ -132,8 +137,9 @@ var AreaDesk=WeatherDesk&&(function(){
     row.querySelector("summary").focus({preventScroll:true});
     row.scrollIntoView({block:"center"});
   }
+  const onset=p=>Date.parse(p.onset||p.effective);
   function alertRow(f,now){
-    const p=f.properties, start=Date.parse(p.onset||p.effective), end=alertEventEnd(p);
+    const p=f.properties, start=onset(p), end=alertEventEnd(p);
     const timing=(start>now?"Starts "+alertEndText(start)+" CT · ":"")+
       (end===Infinity?"Until further notice":(Date.parse(p.ends)?"Until ":"Bulletin expires ")+alertEndText(end)+" CT");
     const text=[p.headline,p.instruction,p.description].filter(Boolean).map(t=>'<p>'+esc(t)+'</p>').join("");
@@ -160,7 +166,12 @@ var AreaDesk=WeatherDesk&&(function(){
       if((p.status&&p.status!=="Actual")||p.messageType==="Cancel") continue;
       if(typeof p.areaDesc!=="string"&&!codes(p).length) unknown=true;
       const end=alertEvidenceEnd(p);
-      if(end&&end<=now) continue;
+      if(end&&end<=now){
+        // A successful fetch can still replay a bulletin whose expiry
+        // has passed before its event ends. It cannot verify an all-clear.
+        if(alertEventEnd(p)>now&&coverage(f)!==false) unknown=true;
+        continue;
+      }
       const match=coverage(f);
       if(match===false) continue;
       if(!end||match==null){unknown=true;continue;}
@@ -191,10 +202,11 @@ var AreaDesk=WeatherDesk&&(function(){
     const markup='<div class="area-status"><strong>'+status+'</strong><span>'+stamp+'</span></div>'+
       (uncertain?'<p>New warnings or cancellations may be missing. <a href="https://www.weather.gov/lsx/">Check NWS St. Louis ↗</a></p>':"")+
       rows(warnings)+(other.length>2?'<details><summary>'+other.length+' watches, advisories and other alerts</summary>'+rows(other)+'</details>':rows(other));
-    syncWarning(warnings.length>0);
+    const activeWarning=warnings.some(f=>!(onset(f.properties)>now));
+    syncWarning(activeWarning);
     if(markup===lastMarkup)return;
     lastMarkup=markup;
-    alerts.dataset.state=uncertain?"unknown":warnings.length?"warning":!checked?"pending":"ready";
+    alerts.dataset.state=uncertain?"unknown":activeWarning?"warning":!checked?"pending":"ready";
     const opened=new Set([...alerts.querySelectorAll("details[open]")].map(d=>d.firstElementChild.textContent));
     const focused=alerts.contains(document.activeElement)&&document.activeElement.textContent;
     alerts.innerHTML=markup;
@@ -300,6 +312,6 @@ var AreaDesk=WeatherDesk&&(function(){
     renderMessages();
     renderSites();
   }
-  scope(!location.hash||["#alertsCard","#radarCard"].includes(location.hash),false);
+  scope(!location.hash||["#alertsCard","#radarCard","#areaBrief","#areaAlerts","#areaSamples"].includes(location.hash),false);
   return {regional,uncertain:()=>failed||incomplete,bulletinKey,focusAlert,warning:()=>warning,fitArea,attachMap,coverage,receiveAlerts,receiveMessages,refresh,tick,renderAlerts};
 })();

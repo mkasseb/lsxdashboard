@@ -72,6 +72,15 @@ async function checkArea(start){
     assert.equal(await alerts.count(),0);
     assert.doesNotMatch(await p.innerText('#areaAlerts'),/No active|all clear/i);
     assert.match(await p.innerText('#areaAlerts'),/unavailable/);
+    // A successful response can replay a bulletin past its CAP expiry
+    // while the event itself still runs. It does not verify an all-clear.
+    const replay=disjoint()[0];
+    replay.properties.ends=new Date(now+180*60000).toISOString();
+    s.change({...c,alerts:[replay]});
+    await p.evaluate(()=>loadAlerts());
+    assert.equal(await alerts.count(),0);
+    assert.doesNotMatch(await p.innerText('#areaAlerts'),/No active|all clear/i);
+    assert.match(await p.innerText('#areaAlerts'),/unverified|unavailable/);
     const zone=disjoint()[0];
     zone.geometry=null;
     zone.properties.ends=new Date(now+200*60000).toISOString();
@@ -86,6 +95,20 @@ async function checkArea(start){
     await p.evaluate(()=>{feedChecks.alerts.successAt=Date.now()-FEEDS.alerts.age-1;freshnessCheck();});
     assert.match(await p.innerText('#areaAlerts'),/unavailable/);
     assert.doesNotMatch(await p.innerText('#areaAlerts'),/No active/);
+    const upcoming=disjoint()[0];
+    const justNow=await p.evaluate(()=>Date.now());
+    upcoming.properties.onset=new Date(justNow+30000).toISOString();
+    upcoming.properties.ends=new Date(justNow+600000).toISOString();
+    upcoming.properties.expires=upcoming.properties.ends;
+    s.change({...c,alerts:[upcoming]});
+    await p.evaluate(()=>loadAlerts());
+    const nav=p.locator('#jumpNav a[href="#alertsCard"]');
+    assert.match(await alerts.innerText(),/Starts/);
+    assert.equal(await nav.innerText(),'Alerts');
+    await p.clock.setSystemTime(new Date(justNow+31000));
+    await p.evaluate(()=>tickCountdowns());
+    assert.doesNotMatch(await alerts.innerText(),/Starts/);
+    assert.equal(await nav.innerText(),'Warning');
     assert.deepEqual(s.errors,[]);
     console.log('PASS LSX independent warnings, town change, radar failure and lost verification');
   }finally{await s.context.close();}

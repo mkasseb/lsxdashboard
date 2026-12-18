@@ -212,7 +212,7 @@ function renderPrecipEvents(){
   var el=document.getElementById("precipEvents"); if(!el) return;
   if(forecastGrid.status==="loading"){ el.innerHTML='<div class="loading">Loading precipitation amounts\u2026</div>'; return; }
   if(!forecastGrid.properties){
-    el.innerHTML='<div class="precip-note">Precipitation amounts unavailable. Precipitation chances remain in the hourly forecast.</div>'; return;
+    el.innerHTML='<div class="precip-note">Precipitation amounts unavailable.</div>'; return;
   }
   var p=forecastGrid.properties, summary=precipEventSummary(p,Date.now(),72), html='';
   summary.events.forEach(function(e){

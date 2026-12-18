@@ -16,6 +16,16 @@ async function checkDesk(start=open){
       assert.match(await p.innerText("#areaAlerts"),/No active NWS alerts/);
       assert(await p.isHidden("#currentCard"));
       await p.waitForFunction(()=>rvMap&&LsxBoundary.ring.every(([x,y])=>rvMap.getBounds().contains([y,x])));
+      if(width===390){
+        await p.click('#sampleLink');
+        assert.equal(new URL(p.url()).hash,'#areaSamples');
+        await p.reload();
+        assert(await p.isVisible('#areaSamples'),'station link reload keeps the area open');
+        await p.locator('#townForecast').press('Enter');
+        assert.equal(await p.evaluate(()=>document.activeElement.id),'stickyLocation');
+        await p.locator('#areaButton').press('Enter');
+        assert(await p.isVisible('#areaBrief'));
+      }
       await p.click('#townButton');
       await p.locator('#deskRail button').first().waitFor();
       await p.evaluate(()=>document.fonts.ready);
