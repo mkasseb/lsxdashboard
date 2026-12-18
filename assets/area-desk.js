@@ -199,21 +199,34 @@ var AreaDesk=WeatherDesk&&(function(){
     // unexpired bulletin separate, including disjoint same-type warnings.
     const warnings=live.filter(f=>rank(f.properties)<=1), other=live.filter(f=>rank(f.properties)>1);
     const rows=list=>list.map(f=>alertRow(f,now)).join("");
-    const markup='<div class="area-status"><strong>'+status+'</strong><span>'+stamp+'</span></div>'+
+    const markup='<div class="area-status" tabindex="-1"><strong>'+status+'</strong><span>'+stamp+'</span></div>'+
       (uncertain?'<p>New warnings or cancellations may be missing. <a href="https://www.weather.gov/lsx/">Check NWS St. Louis ↗</a></p>':"")+
-      rows(warnings)+(other.length>2?'<details><summary>'+other.length+' watches, advisories and other alerts</summary>'+rows(other)+'</details>':rows(other));
+      rows(warnings)+(other.length>2?'<details id="areaOtherAlerts"><summary>'+other.length+' watches, advisories and other alerts</summary>'+rows(other)+'</details>':rows(other));
     const activeWarning=warnings.some(f=>!(onset(f.properties)>now));
     syncWarning(activeWarning);
     if(markup===lastMarkup)return;
     lastMarkup=markup;
     alerts.dataset.state=uncertain?"unknown":activeWarning?"warning":!checked?"pending":"ready";
-    const opened=new Set([...alerts.querySelectorAll("details[open]")].map(d=>d.firstElementChild.textContent));
-    const focused=alerts.contains(document.activeElement)&&document.activeElement.textContent;
+    // The warning label changes at onset, but the bulletin itself is the same.
+    // Preserve expanded instructions and keyboard focus by identity, not copy.
+    const rowKey=d=>d.dataset.bulletin||d.id;
+    const opened=new Set([...alerts.querySelectorAll("details[open]")].map(rowKey));
+    const active=document.activeElement, hadFocus=alerts.contains(active);
+    const activeRow=hadFocus&&active.closest("details");
+    const activeLink=hadFocus&&active.matches("a")&&active.getAttribute("href");
+    const key=activeRow&&rowKey(activeRow);
     alerts.innerHTML=markup;
-    alerts.querySelectorAll("summary").forEach(s=>{
-      if(opened.has(s.textContent)) s.parentElement.open=true;
-      if(s.textContent===focused) s.focus({preventScroll:true});
-    });
+    let focusTarget;
+    for(const row of alerts.querySelectorAll("details")){
+      if(opened.has(rowKey(row))) row.open=true;
+      if(key&&rowKey(row)===key){
+        focusTarget=(activeLink&&[...row.querySelectorAll("a")].find(a=>a.closest("details")===row&&a.getAttribute("href")===activeLink))||row.querySelector("summary");
+      }
+    }
+    if(hadFocus){
+      if(!key&&activeLink) focusTarget=[...alerts.querySelectorAll("a")].find(a=>!a.closest("details")&&a.getAttribute("href")===activeLink);
+      (focusTarget||alerts.querySelector(".area-status")).focus({preventScroll:true});
+    }
   }
 
   let messages=null, messagesAt=0;

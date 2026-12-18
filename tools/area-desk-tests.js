@@ -105,10 +105,25 @@ async function checkArea(start){
     const nav=p.locator('#jumpNav a[href="#alertsCard"]');
     assert.match(await alerts.innerText(),/Starts/);
     assert.equal(await nav.innerText(),'Alerts');
+    const summary=alerts.locator('summary');
+    await summary.press('Enter');
+    assert(await alerts.evaluate(d=>d.open));
     await p.clock.setSystemTime(new Date(justNow+31000));
     await p.evaluate(()=>tickCountdowns());
     assert.doesNotMatch(await alerts.innerText(),/Starts/);
     assert.equal(await nav.innerText(),'Warning');
+    assert(await alerts.evaluate(d=>d.open),'the same warning remains expanded at onset');
+    assert(await summary.evaluate(el=>el===document.activeElement),'keyboard focus stays on the same warning');
+    const source=alerts.locator('a');
+    await source.focus();
+    s.change({...c,alertsDown:true});
+    await p.evaluate(()=>loadAlerts());
+    assert(await alerts.evaluate(d=>d.open),'open warning stays open after an outage');
+    assert(await source.evaluate(el=>el===document.activeElement),'focus stays on the warning’s source link');
+    s.change({...c,alerts:[]});
+    await p.evaluate(()=>loadAlerts());
+    assert.equal(await alerts.count(),0);
+    assert(await p.locator('#areaAlerts .area-status').evaluate(el=>el===document.activeElement),'if a focused warning is removed, focus stays in regional alerts');
     assert.deepEqual(s.errors,[]);
     console.log('PASS LSX independent warnings, town change, radar failure and lost verification');
   }finally{await s.context.close();}
