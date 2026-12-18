@@ -441,10 +441,14 @@ function activeBarText(){
   }
   var w=activeState.warning, prefix=activeState.optOut?"Usual layout. ":"Storm layout. ";
   if(!w||w.scope!=="here") return prefix+ev+" in the LSX area. Local coverage is unverified. Check the NWS alert above.";
-  var end=w.ends?" until "+weatherTime(w.ends,{weekday:"short",hour:"numeric",minute:"2-digit"})+" CT":"";
+  var until=document.documentElement.classList.contains("desk")?w.eventEnds:w.ends;
+  var end=until===Infinity?" until further notice":until?" until "+alertEndText(until)+" CT":"";
   if(w.hit==="polygon"){
     var point=current.precision==="representative"?" Town point inside the polygon. Check your exact location."
       :" Selected point inside the warning polygon.";
+    // The single verified banner already gives the hazard and official end.
+    if(document.documentElement.classList.contains("desk")&&!activeState.optOut&&
+       callAlertGroups.length===1&&callAlertGroups[0].segs.length===1) return point.trim();
     return prefix+"A "+ev+" covers this location."+point;
   }
   var area=w.hit==="county"?"county":w.hit==="fire"?"fire zone":"forecast zone";
@@ -464,15 +468,19 @@ function applyActiveMode(){
   link.classList.toggle("warning-live",verified);
   var label=verified?"Warning":"Alerts";
   if(link.textContent!==label) link.textContent=label;
-  if(verified){
-    if(countdown.dataset.exp!==String(w.ends)){
-      countdown.dataset.exp=w.ends;
-      countdown.textContent=fmtLeft(w.ends-Date.now());
+  // The bulletin expiry controls verification. The desk clock follows the
+  // official event end in the NWS banner, including open-ended events.
+  var until=verified&&(root.classList.contains("desk")?w.eventEnds:w.ends);
+  var timed=Number.isFinite(until)&&until>Date.now();
+  if(timed){
+    if(countdown.dataset.exp!==String(until)){
+      countdown.dataset.exp=until;
+      countdown.textContent=fmtLeft(until-Date.now());
     }
   }else if(countdown.hasAttribute("data-exp")){
     countdown.removeAttribute("data-exp"); countdown.textContent="";
   }
-  countdown.hidden=!verified;
+  countdown.hidden=!timed;
   var action=on?"Show the usual layout":"Show the storm layout";
   if(toggle.textContent!==action) toggle.textContent=action;
   if(reports) reports.hidden=!on;

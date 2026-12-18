@@ -8,6 +8,14 @@ Not an official NWS product. During severe weather, defer to official warnings a
 
 [Open the dashboard](https://lsxdashboard.com/).
 
+## Weather desk preview
+
+Open [the branch preview](https://codex-weather-desk.lsxdashboard2.pages.dev/?desk=1) or add `?desk=1` to the local dashboard. The default route keeps the current layout. The preview uses the same live weather feeds, location controls, themes and saved views.
+
+Tap **Details** for station readings and **Layers** for radar products. Select an hour to move the full forecast cursor. Arrow keys, Home and End work on the timeline. During a verified warning the dashboard prioritizes the NWS instructions and radar. The illustrated skyline is decorative.
+
+Run `node tools/weather-desk-tests.js` with the browser test dependencies installed to exercise the preview with recorded weather. The self-hosted Manrope font is licensed under the [SIL Open Font License](assets/fonts/OFL-manrope.txt).
+
 ## Choose your dashboard
 
 Select **View** beside the location. **Detailed** is the default. **Essential** keeps

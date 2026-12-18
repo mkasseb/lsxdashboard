@@ -88,7 +88,7 @@ var WeatherDesk=(function(){
     }
     const name=weatherTime(h.d,{weekday:"short",hour:"numeric",timeZoneName:"short"});
     get("deskReading").textContent=[name,h.t+"°",h.condition||"Conditions unavailable",
-      h.pop==null?"Precip. unavailable":precip(h)+" precip.",h.mph==null?"Wind unavailable":"Wind "+h.mph+" mph"].join("  ·  ");
+      h.pop==null?"Precip. unavailable":precip(h)+" precip.",h.wind?"Wind "+h.wind:"Wind unavailable"].join("  ·  ");
   }
   function choose(button,focus){
     if(!button) return;
@@ -148,7 +148,7 @@ var WeatherDesk=(function(){
     hours.hidden=true;
     rail.replaceChildren();
     get("deskReading").textContent="";
-    hourlyLink.hash="h24Card";
+    hourlyLink.setAttribute("href","#h24Card");
     card.classList.remove("desk-expanded");
     station.setAttribute("aria-expanded","false");
   }
@@ -170,10 +170,11 @@ var WeatherDesk=(function(){
     station.hidden=!get("current").querySelector(".cc-grid");
     if(key===stamp&&source===smart.hourlyAll) return;
     stamp=key;source=smart.hourlyAll;
-    const valid=ready?bottomLineHours(forecastWindowHours(source,24,now)).filter(h=>
-      (+h.d-start)%hour===0&&+h.end===+h.d+hour):[];
+    const periods=ready?forecastWindowHours(source,24,now):[];
+    const valid=bottomLineHours(periods).map((h,i)=>({...h,wind:hourlyWindLabel(periods[i])})).filter(h=>
+      (+h.d-start)%hour===0&&+h.end===+h.d+hour);
     hours.hidden=!valid.length;
-    hourlyLink.hash=hours.hidden?"h24Card":"deskHours";
+    hourlyLink.setAttribute("href",hours.hidden?"#h24Card":"#deskHours");
     if(valid.length) paint(start,valid);
     else{rail.replaceChildren();get("deskReading").textContent="";}
   }
