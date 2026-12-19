@@ -10,8 +10,17 @@ Not an official NWS product. During severe weather, defer to official warnings a
 
 ## Choose your dashboard
 
-Select **View** beside the location. **Detailed** is the default. **Essential** keeps
-the hourly and seven-day forecasts and the NWS briefing below the current weather and radar.
+Select **View** beside the location. **Detailed** is the default. Choose **Essential**
+and **Save view** for a short daily brief with an expandable station panel and up to
+12 hours of forecast in two six-hour groups. On phones, radar comes before the longer
+Your day section. The full hourly and seven-day forecasts and NWS briefing stay available.
+A link ending in `?view=essential` opens Essential when this browser has no saved preference.
+
+Select **Compare days** in the brief or the hourly forecast to compare precipitation,
+temperature and wind at matching Central times today and tomorrow. A dash means the
+value is unavailable. Switching measures keeps the selected hour. A new storm layout
+closes the comparison so the warning and radar are visible.
+
 For **Custom**, check the sections you want and use the up and down arrows to reorder them.
 Expand **Choose local cards** for individual controls for river gauges, rainfall, climate and
 the other local cards.
@@ -36,6 +45,7 @@ The scripts retain explicit load order in `index.html` and share the existing gl
 
 | UI responsibility | Asset |
 |---|---|
+| Essential daily brief and hourly comparison | [`assets/day-planner.js`](assets/day-planner.js) |
 | Radar, satellite, playback and fullscreen | `assets/radar-map.js` |
 | Station plotting and map filters | `assets/station-map.js` |
 | Bounded map-library bootstrap, diagnostics and retry | `assets/map-runtime.js` |

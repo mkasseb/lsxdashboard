@@ -1898,6 +1898,7 @@ function renderGlance(H,hourlyReady,candidates,opts){
     }
   }
   renderGlance._leadHtml=leadHtml; paintNowTakeaway();
+  if(typeof DayPlanner!=="undefined") DayPlanner.update();
   paintAlertsChip(statusEl,feedState(feedChecks.alerts,now,FEEDS.alerts.age)!=="ready");
   box.classList.toggle("glance-open",!!renderGlance._open);
   if(renderGlance._slot!==box||renderGlance._html!==html){

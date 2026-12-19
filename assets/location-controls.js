@@ -170,6 +170,7 @@ function resetLocationState(){
 /* ...and the on-screen numbers go back to a loading state, so nothing false is legible while
    the new place loads. */
 function clearLocationUI(){
+  if(typeof DayPlanner!=="undefined") DayPlanner.reset();
   Object.keys(FEEDS).forEach(function(k){
     var cfg=FEEDS[k];if(!cfg.local) return;
     Object.keys(cfg.reset||{}).forEach(function(id){

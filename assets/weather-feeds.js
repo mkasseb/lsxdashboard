@@ -660,6 +660,20 @@ function renderAlertsData(data){
          immune by construction: the <button> contains only text (its accessible name is the
          headline), and everything interactive — "+N more", "Show on radar", the weather.gov
          link — lives in the drawer OUTSIDE it. */
+      // Keep one map target per event and scope. Distinct messages for the
+      // same local warning must still be readable alongside the lead product.
+      var additional="";
+      if(priority&&g.segs.length>1){
+        g.segs.forEach(function(f){
+          var other=f.properties;
+          if(other===bp) return;
+          var start=Date.parse(other.onset||other.effective||other.sent);
+          var when=start>Date.now()?"from "+alertEndText(start)+" ":"";
+          var end=alertEndText(alertEventEnd(other));
+          var instruction=alertParas(other.instruction)[0]||alertParas(other.description)[0]||"";
+          additional+='<span class="warning-segment"><strong>'+esc(other.areaDesc||g.ev)+' '+esc(when+(end?"until "+end:""))+'</strong> '+esc(instruction)+'</span>';
+        });
+      }
       var drawerId="a2more-"+gi, wasOpen=!!openIds[aid+"|"+scope];
       return '<div class="alert lv-'+g.lv.k+(g.hit?' hits-me':'')+(wasOpen?' open':'')
         +'" data-aid="'+aid+'"'+(scope?' data-scope="'+scope+'"':'')
@@ -674,7 +688,7 @@ function renderAlertsData(data){
           +'<span class="ab-hx">'
             +'<span class="ab-title">'+esc(g.ev)+(hWhen?' — '+esc(hWhen):'')+'</span>'
             +(sub?'<span class="ab-sub'+(action?' priority-action':'')+'">'+(action?'<strong>NWS instructions</strong> ':'')+esc(sub)+'</span>':'')
-          +'</span>'
+          +additional+'</span>'
           +meBadge
           +'<span class="a-chev">▾</span>'
         +'</button>'

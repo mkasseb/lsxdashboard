@@ -167,5 +167,6 @@ async function card(p, showLead=true){
         console.log('PASS glance '+temp+'° freeze is '+tone+' ('+c.rows+' rows, '+c.shown+' shown)');
       }finally{await s.context.close();}
     }
+    await require('./day-planner-tests')();
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
