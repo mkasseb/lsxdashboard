@@ -1,5 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
+const {default:AxeBuilder}=require('@axe-core/playwright');
 const {config,alert}=require('./weather-stress-tests');
 const now=Date.parse(require('./fixtures/weather/lsx-recorded.json').recordedAt);
 const deskSites=[
@@ -68,6 +69,13 @@ async function checkArea(start){
     assert.match(await partial.last().innerText(),/4 of 5 stations/);
     assert.doesNotMatch(await partial.first().innerText(),/Quincy 58°/);
     assert.doesNotMatch(await partial.last().innerText(),/Farmington 79°/);
+    // The sample count appears only during partial coverage. The panel
+    // remains navy even when the rest of the page uses the light palette.
+    for(const theme of ['light','dark']){
+      await p.evaluate(t=>applyTheme(t),theme);
+      const audit=await new AxeBuilder({page:p}).include('#areaRange').withRules(['color-contrast']).analyze();
+      assert.deepEqual(audit.violations,[],theme+' theme station coverage contrast');
+    }
     s.change(c);
     await p.evaluate(()=>AreaDesk.refresh(true));
     await p.waitForFunction(()=>!document.querySelector('#areaDataNote').textContent.startsWith('Checking'));
