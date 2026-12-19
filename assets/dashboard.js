@@ -21,6 +21,9 @@ function feedUpdate(key,status,issued){
   freshnessCheck();
 }
 function freshnessCheck(){
+  globalThis.AreaDesk?.tick();
+  // The hourly response may arrive after the grid fails, or age out independently.
+  if(forecastGrid?.status==="unavailable") renderPrecipEvents();
   if(typeof renderForecastRecords==="function") renderForecastRecords();
   var now=Date.now(), total=0, counts={deferred:0,ready:0,partial:0,unavailable:0,stale:0,saved:0,loading:0};
   Object.keys(FEEDS).forEach(function(k){
@@ -211,7 +214,10 @@ function renderPrecipEvents(){
   var el=document.getElementById("precipEvents"); if(!el) return;
   if(forecastGrid.status==="loading"){ el.innerHTML='<div class="loading">Loading precipitation amounts\u2026</div>'; return; }
   if(!forecastGrid.properties){
-    el.innerHTML='<div class="precip-note">Precipitation amounts unavailable. Precipitation chances remain in the hourly forecast.</div>'; return;
+    var ready=feedState(feedChecks.hourly,Date.now(),FEEDS.hourly.age)==="ready";
+    var note="Precipitation amounts unavailable."+(ready?" Precipitation chances remain in the hourly forecast.":"");
+    if(el.textContent!==note) el.innerHTML='<div class="precip-note">'+note+'</div>';
+    return;
   }
   var p=forecastGrid.properties, summary=precipEventSummary(p,Date.now(),72), html='';
   summary.events.forEach(function(e){
@@ -1898,6 +1904,7 @@ function renderGlance(H,hourlyReady,candidates,opts){
     }
   }
   renderGlance._leadHtml=leadHtml; paintNowTakeaway();
+  if(typeof WeatherDesk!=="undefined"&&WeatherDesk) WeatherDesk.sync();
   paintAlertsChip(statusEl,feedState(feedChecks.alerts,now,FEEDS.alerts.age)!=="ready");
   box.classList.toggle("glance-open",!!renderGlance._open);
   if(renderGlance._slot!==box||renderGlance._html!==html){
@@ -1933,6 +1940,7 @@ function fmtSpan(ms){   // bare duration, no framing
 }
 function fmtLeft(ms){ return ms<=0?null:(fmtSpan(ms)+(ms<60000?"":" left")); }
 function tickCountdowns(){
+  globalThis.AreaDesk?.renderAlerts();
   var now=Date.now();
   if(alertsRetained) renderRetainedAlerts();
   else if(lastAlertData&&lastAlertData.features.some(function(f){return alertEvidenceEnd(f.properties)<=now;})){
@@ -2016,6 +2024,7 @@ function refreshAll(){
      in its disabled "Refreshing…" state. allSettled can isolate failures only after it receives
      them, so each invocation has to cross that boundary deliberately. */
   var tasks=keys.map(runFeed);
+  globalThis.AreaDesk?.refresh(true);
   tasks.push(ensureMaps());
   refreshInFlight=Promise.allSettled(tasks).then(function(){
     freshnessCheck();
@@ -2136,7 +2145,7 @@ document.getElementById("alerts").addEventListener("click",function(e){
     var rc=e.target.closest(".alert");
     e.stopPropagation();
     if(rc) showAlertOnRadar(rc.getAttribute("data-evs")||rc.getAttribute("data-aid"),
-                            rc.getAttribute("data-scope"));
+                            rc.getAttribute("data-scope"),rc.getAttribute("data-bulletin"));
     return;
   }
   if(e.target.closest(".a2-more")){        // "+N more" reveals counties in place, doesn't open details
@@ -2164,6 +2173,7 @@ var SCHED=Object.keys(FEEDS).filter(function(k){return FEEDS[k].load&&FEEDS[k].e
 var schedTimer=null, clockTimer=null;
 var scheduleDate=weatherParts().key;
 function runDue(){
+  globalThis.AreaDesk?.refresh(false);
   var now=Date.now(), today=weatherParts(now).key;
   if(today!==scheduleDate){
     scheduleDate=today;

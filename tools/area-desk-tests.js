@@ -1,0 +1,255 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {default:AxeBuilder}=require('@axe-core/playwright');
+const {config,alert}=require('./weather-stress-tests');
+const now=Date.parse(require('./fixtures/weather/lsx-recorded.json').recordedAt);
+const deskSites=[
+  ['KUIN','39.94,-91.19',58,64,'Cloudy','Rain And Snow',60],
+  ['KCOU','38.82,-92.22',61,72,'Clear','Sunny',2],
+  ['KSTL','38.75,-90.37',65,74,'Fair','Sunny',null],
+  ['KSLO','38.64,-88.96',62,70,'Fair','Partly Cloudy',10],
+  ['KFAM','37.76,-90.43',68,79,'Clear','Sunny']
+].map(([station,point,temp,next,condition,outlook,pop=0],i)=>({station,point,grid:(10+i)+',25',temp,next,condition,outlook,pop}));
+
+function bulletin(area,zone,x,y,minutes){
+  const f=alert('Severe Thunderstorm Warning',now);
+  f.id+='-'+zone;
+  f.geometry.coordinates=[[[x,y],[x+.18,y],[x+.18,y+.12],[x,y+.12],[x,y]]];
+  Object.assign(f.properties,{id:f.id,areaDesc:area,affectedZones:['https://api.weather.gov/zones/county/'+zone],
+    ends:new Date(now+minutes*60000).toISOString(),expires:new Date(now+100*60000).toISOString()});
+  return f;
+}
+function disjoint(){
+  const west=bulletin('Boone','MOC019',-92.4,38.92,30);
+  const east=bulletin('Marion','ILC121',-89.05,38.6,90);
+  east.properties.senderName='NWS backup office';
+  const outside=bulletin('Jackson','MOC095',-94.5,39,50);
+  return [west,east,outside];
+}
+async function checkWarningPriority(start){
+  const local=alert('Severe Thunderstorm Warning',now);
+  const c=config('regional warning priority',{search:'?desk=1',recorded:true,now,deskSites,
+    alerts:[disjoint()[0],local]});
+  const s=await start(c,390), p=s.page;
+  const rows=p.locator('#areaAlerts .area-event');
+  const nav=p.locator('#jumpNav a[href="#alertsCard"]');
+  const load=async alerts=>{
+    s.change({...c,alerts});
+    await p.evaluate(()=>loadAlerts());
+  };
+  try{
+    await p.waitForSelector('#activeBar');
+    assert(await p.isVisible('#areaAlerts'));
+    assert.match(await rows.first().innerText(),/Includes Lake St. Louis, MO/);
+    assert.equal(await rows.last().locator('.area-hit').count(),0);
+    assert.equal(await nav.innerText(),'Warning');
+    await nav.hover();
+    assert.equal(await nav.evaluate(el=>getComputedStyle(el).color),'rgb(255, 255, 255)');
+    assert.equal(await nav.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(173, 35, 53)');
+    await p.click('#townButton');
+    assert(await p.isVisible('#activeBar'));
+    await p.click('#areaButton');
+    const zone=alert('Flash Flood Warning',now);
+    zone.geometry=null;
+    await load([disjoint()[0],zone]);
+    assert.match(await rows.first().innerText(),/Includes Lake St. Louis, MO/);
+    assert.equal(await nav.innerText(),'Warning');
+
+    const events=()=>rows.locator('strong').allTextContents();
+    await load([alert('Flood Warning',now),alert('Tornado Warning',now,true)]);
+    assert.deepEqual(await events(),['Tornado Warning','Flood Warning']);
+    assert.match(await rows.last().innerText(),/Includes Lake St. Louis/);
+    await load([alert('Severe Thunderstorm Watch',now,true),alert('Tornado Watch',now),
+      alert('Severe Thunderstorm Warning',now,true)]);
+    assert.deepEqual(await events(),['Severe Thunderstorm Warning','Tornado Watch','Severe Thunderstorm Watch']);
+    assert.match(await rows.nth(1).innerText(),/Includes Lake St. Louis/);
+    assert.equal(await nav.innerText(),'Alerts');
+
+    // The town can already have verified evidence when the regional response
+    // is incomplete. Neither controller may clear the other's warning.
+    await p.click('#townButton');
+    await p.evaluate(f=>{
+      AreaDesk.receiveAlerts({features:[],pagination:{next:'more'}});
+      renderAlertsData({features:[f]});
+      applyActiveMode();
+    },local);
+    assert(await p.evaluate(()=>AreaDesk.uncertain()&&!AreaDesk.warning()&&activeState.warning?.scope==='here'));
+    assert.equal(await nav.innerText(),'Warning');
+    await p.evaluate(()=>AreaDesk.renderAlerts());
+    assert.equal(await nav.innerText(),'Warning');
+    assert(await p.isVisible('#stormCountdown'));
+    await p.click('#areaButton');
+    assert.doesNotMatch(await p.innerText('#areaAlerts'),/No active|all clear/i);
+
+    const mixed=['Flood Warning','Wind Advisory','Dense Fog Advisory','Heat Advisory','Tornado Watch','Severe Thunderstorm Watch']
+      .map(event=>alert(event,now,true));
+    await load(mixed);
+    assert.equal(await nav.innerText(),'Alerts');
+    assert.deepEqual(await p.locator('#areaAlerts > .area-event strong').allTextContents(),
+      ['Tornado Watch','Severe Thunderstorm Watch','Flood Warning']);
+    assert.equal(await p.locator('#areaOtherAlerts .area-event').count(),3);
+    assert(await p.isVisible('#areaAlerts .area-event:has-text("Tornado Watch") summary'));
+
+    const edge=disjoint()[1];
+    edge.geometry.coordinates=[[[-89.01,38.45],[-88.40,38.45],[-88.40,38.70],[-89.01,38.70],[-89.01,38.45]]];
+    Object.assign(edge.properties,{areaDesc:'Marion; Wayne',geocode:{UGC:['ILC121','ILC191']},
+      affectedZones:['ILC121','ILC191'].map(id=>'https://api.weather.gov/zones/county/'+id),senderName:'NWS Paducah KY'});
+    await load([edge]);
+    assert.equal(await nav.innerText(),'Alerts','an away warning does not turn the local nav red');
+    const summary=await rows.locator('summary').innerText();
+    assert.match(summary,/Marion, IL/);
+    assert.doesNotMatch(summary,/Wayne/);
+    assert.match(summary,/Issued by NWS Paducah KY/);
+    await rows.locator('summary').click();
+    assert.match(await rows.innerText(),/Marion; Wayne/,'the expanded bulletin retains the original area');
+    const night=now+12*3600000;
+    await p.clock.setSystemTime(new Date(night));
+    s.change({...c,now:night});
+    await p.evaluate(()=>AreaDesk.refresh(true));
+    await p.waitForFunction(()=>document.querySelector('#areaTarget').textContent==="Tonight's low");
+    assert.match(await p.locator('#areaSites tr').first().innerText(),/64° low/);
+    assert.deepEqual(s.errors,[]);
+    console.log('PASS covering polygon and zone, alert tiers and cross-office coverage');
+  }finally{await s.context.close();}
+}
+async function checkArea(start){
+  await checkWarningPriority(start);
+  const c=config('disjoint warnings',{search:'?desk=1',now,touch:true,recorded:true,deskSites,maps:true,mapTilesDown:true,alerts:disjoint()});
+  const s=await start(c,390), p=s.page;
+  try{
+    await p.setViewportSize({width:390,height:844});
+    await p.waitForFunction(()=>rvMap&&radarDown());
+    await p.waitForFunction(()=>document.querySelector('#areaSites').textContent.includes('79°'));
+    const alerts=p.locator('#areaAlerts .area-event'), story=p.locator('#areaMessages');
+    assert.equal(await alerts.count(),2);
+    assert.match(await alerts.first().innerText(),/Boone, MO[\s\S]*8:34\sAM\sCT/);
+    assert.match(await alerts.last().innerText(),/Marion, IL[\s\S]*9:34\sAM\sCT/);
+    assert(await alerts.evaluateAll(nodes=>nodes.every(el=>el.getBoundingClientRect().top>0&&el.getBoundingClientRect().bottom<innerHeight-70)));
+    assert.match(await p.innerText('#radarTime'),/unavailable/i);
+    assert(await p.evaluate(()=>!activeState.active&&LsxBoundary.ring.every(([x,y])=>rvMap.getBounds().contains([y,x]))));
+    await p.evaluate(()=>warnLayer.getLayers().find(l=>l.feature.properties.areaDesc==='Marion').fire('click'));
+    assert(await alerts.last().evaluate(d=>d.open));
+    assert(await alerts.first().evaluate(d=>!d.open));
+    await alerts.last().locator('summary').click();
+    const copy=await story.innerText(), range=await p.innerText('#areaRange');
+    assert.match(copy,/Dry weather/);
+    assert.match(copy,/Light rain/);
+    assert.equal(await story.locator('details').count(),0);
+    assert.match(range,/Low Quincy 58°/);
+    assert.match(range,/High Farmington 68°/);
+    assert.equal(await p.innerText('#areaTarget'),"Today's high");
+    assert.match(await p.locator('#areaSites tr').first().innerText(),/64° high[\s\S]*60% precip.[\s\S]*Rain And Snow/);
+    const forecastCells=p.locator('#areaSites td:last-child');
+    assert.match(await forecastCells.nth(1).innerText(),/<10% precip/);
+    assert.match(await forecastCells.nth(2).innerText(),/Chance unavailable/);
+    assert.match(await forecastCells.nth(3).innerText(),/10% precip/);
+    assert.match(range,/Farmington 79°/);
+    await p.evaluate(()=>setLocation({name:'Chesterfield, MO',station:'KSUS',lat:38.65,lon:-90.55,precision:'representative'},{url:false}));
+    await p.waitForFunction(()=>snapSafeSeq===locSeq);
+    assert.equal(await story.innerText(),copy);
+    assert.equal(await p.innerText('#areaRange'),range);
+    assert.equal(await alerts.count(),2);
+
+    // A bad refresh cannot silently present the previous observation as
+    // part of a complete regional snapshot or use a stale forecast extreme.
+    const quincy=p.locator('#areaSites tr').filter({hasText:'KUIN'});
+    const farmington=p.locator('#areaSites tr').filter({hasText:'KFAM'});
+    s.change({...c,deskSites:deskSites.map(x=>x.station==='KUIN'?{...x,observedStation:'KSTL'}:
+      x.station==='KFAM'?{...x,staleForecast:true}:x)});
+    await p.evaluate(()=>AreaDesk.refresh(true));
+    await p.waitForFunction(()=>!document.querySelector('#areaDataNote').textContent.startsWith('Checking'));
+    assert.equal(await quincy.locator('td').first().innerText(),'—','wrong station removes the old observation');
+    assert.equal(await farmington.locator('td').last().innerText(),'—','stale forecast is not a regional sample');
+    const partial=p.locator('#areaRange > div');
+    assert.match(await partial.first().innerText(),/4 of 5 stations/);
+    assert.match(await partial.last().innerText(),/4 of 5 stations/);
+    assert.doesNotMatch(await partial.first().innerText(),/Quincy 58°/);
+    assert.doesNotMatch(await partial.last().innerText(),/Farmington 79°/);
+    // The sample count appears only during partial coverage. The panel
+    // remains navy even when the rest of the page uses the light palette.
+    for(const theme of ['light','dark']){
+      await p.evaluate(t=>applyTheme(t),theme);
+      const audit=await new AxeBuilder({page:p}).include('#areaRange').withRules(['color-contrast']).analyze();
+      assert.deepEqual(audit.violations,[],theme+' theme station coverage contrast');
+    }
+    s.change(c);
+    await p.evaluate(()=>AreaDesk.refresh(true));
+    await p.waitForFunction(()=>!document.querySelector('#areaDataNote').textContent.startsWith('Checking'));
+    assert.equal(await p.innerText('#areaRange'),range);
+    const pair=disjoint();
+    pair[0].properties.ends=new Date(now-1000).toISOString();
+    s.change({...c,alerts:pair});
+    await p.evaluate(()=>loadAlerts());
+    assert.equal(await alerts.count(),1);
+    assert.match(await alerts.innerText(),/Marion, IL/);
+    assert.doesNotMatch(await p.innerText('#areaAlerts'),/Boone/);
+    s.change({...c,alertsDown:true});
+    await p.evaluate(()=>loadAlerts());
+    assert.match(await p.innerText('#areaAlerts'),/unavailable[\s\S]*Marion, IL/);
+    assert(await p.evaluate(()=>{
+      const note=document.getElementById('radarAlertNote').getBoundingClientRect();
+      const fit=document.getElementById('areaFit').getBoundingClientRect();
+      return note.height>0&&fit.height>0&&note.bottom<=fit.top;
+    }),'outage notice stays clear of the area control');
+    await p.clock.fastForward(101*60000);
+    await p.evaluate(()=>tickCountdowns());
+    assert.equal(await alerts.count(),0);
+    assert.doesNotMatch(await p.innerText('#areaAlerts'),/No active|all clear/i);
+    assert.match(await p.innerText('#areaAlerts'),/unavailable/);
+    // A successful response can replay a bulletin past its CAP expiry
+    // while the event itself still runs. It does not verify an all-clear.
+    const replay=disjoint()[0];
+    replay.properties.ends=new Date(now+180*60000).toISOString();
+    s.change({...c,alerts:[replay]});
+    await p.evaluate(()=>loadAlerts());
+    assert.equal(await alerts.count(),0);
+    assert.doesNotMatch(await p.innerText('#areaAlerts'),/No active|all clear/i);
+    assert.match(await p.innerText('#areaAlerts'),/unverified|unavailable/);
+    const zone=disjoint()[0];
+    zone.geometry=null;
+    zone.properties.ends=new Date(now+200*60000).toISOString();
+    zone.properties.expires=zone.properties.ends;
+    zone.properties.senderName='Another office';
+    s.change({...c,alerts:[zone]});
+    await p.evaluate(()=>loadAlerts());
+    assert.match(await alerts.innerText(),/Boone, MO/);
+    s.change({...c,alerts:[]});
+    await p.evaluate(()=>loadAlerts());
+    assert.match(await p.innerText('#areaAlerts'),/No active/);
+    await p.evaluate(()=>{feedChecks.alerts.successAt=Date.now()-FEEDS.alerts.age-1;freshnessCheck();});
+    assert.match(await p.innerText('#areaAlerts'),/unavailable/);
+    assert.doesNotMatch(await p.innerText('#areaAlerts'),/No active/);
+    const upcoming=alert('Severe Thunderstorm Warning',now);
+    const justNow=await p.evaluate(()=>Date.now());
+    upcoming.properties.onset=new Date(justNow+30000).toISOString();
+    upcoming.properties.ends=new Date(justNow+600000).toISOString();
+    upcoming.properties.expires=upcoming.properties.ends;
+    s.change({...c,alerts:[upcoming]});
+    await p.evaluate(()=>loadAlerts());
+    const nav=p.locator('#jumpNav a[href="#alertsCard"]');
+    assert.match(await alerts.innerText(),/Starts/);
+    assert.equal(await nav.innerText(),'Alerts');
+    const summary=alerts.locator('summary');
+    await summary.press('Enter');
+    assert(await alerts.evaluate(d=>d.open));
+    await p.clock.setSystemTime(new Date(justNow+31000));
+    await p.evaluate(()=>tickCountdowns());
+    assert.doesNotMatch(await alerts.innerText(),/Starts/);
+    assert.equal(await nav.innerText(),'Warning');
+    assert(await alerts.evaluate(d=>d.open),'the same warning remains expanded at onset');
+    assert(await summary.evaluate(el=>el===document.activeElement),'keyboard focus stays on the same warning');
+    const source=alerts.locator('a');
+    await source.focus();
+    s.change({...c,alertsDown:true});
+    await p.evaluate(()=>loadAlerts());
+    assert(await alerts.evaluate(d=>d.open),'open warning stays open after an outage');
+    assert(await source.evaluate(el=>el===document.activeElement),'focus stays on the warning’s source link');
+    s.change({...c,alerts:[]});
+    await p.evaluate(()=>loadAlerts());
+    assert.equal(await alerts.count(),0);
+    assert(await p.locator('#areaAlerts .area-status').evaluate(el=>el===document.activeElement),'if a focused warning is removed, focus stays in regional alerts');
+    assert.deepEqual(s.errors,[]);
+    console.log('PASS LSX independent warnings, town change, radar failure and lost verification');
+  }finally{await s.context.close();}
+}
+module.exports={checkArea,disjoint,deskSites};

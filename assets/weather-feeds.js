@@ -315,7 +315,17 @@ function renderRetainedAlerts(){
 }
 function loadAlerts(){
   var fresh=locGuard(), seq=++alertRequestSeq;
-  return Promise.all([getJSON(API+"/alerts/active?area=MO,IL",HEADERS), ensureUserZones()]).then(function(res){
+  // Regional bulletins are usable before a town's /points request resolves.
+  var desk=globalThis.AreaDesk;
+  var url=API+"/alerts/active?area=MO,IL";
+  var request=(desk?requestJSON(url,{headers:HEADERS,cache:"no-cache"}):getJSON(url,HEADERS)).then(function(data){
+    if(desk&&seq===alertRequestSeq) desk.receiveAlerts(Array.isArray(data?.features)?data:null);
+    return data;
+  },function(error){
+    if(desk&&seq===alertRequestSeq) desk.receiveAlerts(null);
+    throw error;
+  });
+  return Promise.all([request, ensureUserZones()]).then(function(res){
     if(!fresh()||seq!==alertRequestSeq) return;
     var data=res[0];
     if(!data||!Array.isArray(data.features)||!data.features.every(function(f){return f&&f.properties&&typeof f.properties.event==="string";})) throw new Error("Invalid alerts");
@@ -332,8 +342,10 @@ function loadAlerts(){
 }
 function renderAlertsData(data){
   var el=document.getElementById("alerts"), card=document.getElementById("alertsCard");
-  loadWarnPolygons(data.features||[]);
-  if(!alertsRetained) loadWatchPolygons(data.features||[]);
+  var desk=globalThis.AreaDesk;
+  var mapFeatures=desk?data.features.filter(function(f){return desk.coverage(f)===true;}):data.features||[];
+  loadWarnPolygons(mapFeatures);
+  if(!alertsRetained) loadWatchPolygons(mapFeatures);
     function isLSX(f){
       var p=f.properties||{};
       var aw=(p.parameters&&p.parameters.AWIPSidentifier&&p.parameters.AWIPSidentifier[0])||"";
@@ -341,7 +353,7 @@ function renderAlertsData(data){
       var s=(p.senderName||"").toLowerCase().replace(/\./g,"");
       return s.indexOf("st louis")>=0||s.indexOf("saint louis")>=0; // punctuation/spelling tolerant
     }
-    var feats=data.features.filter(isLSX);
+    var feats=desk?mapFeatures:data.features.filter(isLSX);
     var now=Date.now();
     renderAlertsData.nextOnset=Infinity;
     feats.forEach(function(f){
@@ -367,7 +379,7 @@ function renderAlertsData(data){
     var scope=document.getElementById("alertsScope");
     if(scope) scope.textContent=localMode?place:"LSX";
     if(typeof tickCountdowns==="function") setTimeout(tickCountdowns,0);   // fill the new countdowns immediately
-    if(feats.length===0&&alertsRetained){ renderAlertsUnavailable(); return; }
+    if(feats.length===0&&(alertsRetained||desk&&desk.uncertain())){ renderAlertsUnavailable(); return; }
     if(feats.length===0){
       /* The scope half earns its place: "no active alerts" without it invites the reader's next
          question, which is "no alerts WHERE — my street, or the region?". This page treats that
@@ -422,9 +434,10 @@ function renderAlertsData(data){
        loop thirty lines away continuing to duplicate work. One field now; the group's coverage is
        a function of the kinds its own segments returned. */
     var groups={};
-    feats.forEach(function(f){
+    feats.forEach(function(f,index){
       var ev=f.properties.event||"Alert", hit=alertCoversMe(f);
       var key=ev+"\u0000"+alertScope(hit,localMode);   // NUL can't appear in an event name
+      if(desk) key+="\u0000"+index; // One CAP bulletin per area and timeline.
       var grp=groups[key]||(groups[key]={ev:ev,segs:[],hits:[]});
       grp.segs.push(f); grp.hits.push(hit);
     });
@@ -472,7 +485,7 @@ function renderAlertsData(data){
     var byFam={}, folded=[];
     glist.forEach(function(g){
       var fam=eventFamily(g.ev), cfg=FAMILY_CFG[fam];
-      if(!cfg||!cfg.merge||isTakeCover(g.lv)||g.lv.k==="statement"){ folded.push(g); return; }
+      if(desk||!cfg||!cfg.merge||isTakeCover(g.lv)||g.lv.k==="statement"){ folded.push(g); return; }
       var famKey=fam+"|"+g.scope;
       var host=byFam[famKey];
       if(!host){
@@ -616,7 +629,7 @@ function renderAlertsData(data){
       /* The second half of a card's identity, written only when the split is real — see scopeAttr.
          In flat mode every card is the only one answering to its name, and an unconditional "away"
          would tell "Show on radar" to skip the very polygon the reader is standing under. */
-      var aid=esc(g.ev), scope=scopeAttr(g.hit,localMode);
+      var aid=esc(desk?desk.bulletinKey(g.best.properties):g.ev), scope=scopeAttr(g.hit,localMode);
       /* A polygon hit is a real point-in-shape test; a zone hit only says your zone is listed.
          In the location-scoped list a card's RANK already says "this includes you", so the zone
          badge would restate the whole widget on every card — only the polygon claim still earns a
@@ -667,6 +680,7 @@ function renderAlertsData(data){
            products. Two cards can now share a name — the local one and the one elsewhere — so the
            name alone no longer identifies a card; data-scope is the second half of the key, and
            both directions of the link read it. */
+        +(desk?' data-evs="'+esc(g.ev)+'" data-bulletin="'+aid+'"':'')
         +(mg?' data-evs="'+esc(g.phases.map(function(p){ return p.ev; }).join("|"))+'"':'')+'>'
         +'<button type="button" class="ab-head" aria-expanded="'+(wasOpen?'true':'false')
           +'" aria-controls="'+drawerId+'">'
@@ -1555,7 +1569,7 @@ function loadStationPlot(){
       var rounded=function(value){return value==null?null:Math.round(value);};
       var tempF=rounded(values.temperature), dewF=rounded(values.dewpoint), mph=rounded(values.wind);
       var rh=values.humidity==null?rhFromTd(tempF,dewF):rounded(values.humidity);
-      var o={id:s.id,lat:s.lat,lon:s.lon,tempF:tempF,dewF:dewF,rh:rh,
+      var o={id:s.id,lat:s.lat,lon:s.lon,verified:String(p.station||"").split("/").pop()===s.id,tempF:tempF,dewF:dewF,rh:rh,
         feelsF:feelsLikeF(tempF,rh,mph),windDir:rounded(values.direction),windMph:mph,
         gustMph:rounded(values.gust),ts:p.timestamp};
       if(currentObservationFresh(d,Date.now())) checked++;
