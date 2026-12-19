@@ -226,7 +226,8 @@ async function open(c, width=390) {
           data.observation.properties.station='https://api.weather.gov/stations/'+(sample.observedStation||sample.station);
           return reply(data.observation);
         }
-        const forecast=feeds({...c,temp:sample.next,condition:sample.outlook},sample.grid).hourly;
+        if(!u.pathname.endsWith('/forecast'))return reply({},404);
+        const forecast=feeds({...c,temp:sample.next,pop:sample.pop,condition:sample.outlook},sample.grid).daily;
         if(sample.staleForecast) forecast.properties.updateTime=new Date(c.now-24*H).toISOString();
         return reply(forecast);
       }

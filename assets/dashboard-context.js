@@ -410,7 +410,7 @@ function sameCameraView(a,b){
   return rvMap.project([a.lat,a.lng],a.zoom).distanceTo(rvMap.project([b.lat,b.lng],b.zoom))<3;
 }
 function enterStormCamera(){
-  if(typeof AreaDesk!=="undefined"&&AreaDesk&&AreaDesk.regional()){
+  if(globalThis.AreaDesk?.regional()){
     stormCamera.pending=false;
     AreaDesk.fitArea();
     return;

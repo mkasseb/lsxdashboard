@@ -18,11 +18,54 @@ var AreaDesk=WeatherDesk&&(function(){
   radarStamp.id="areaRadarStamp";
   get("radarTime").before(radarStamp);
   radarStamp.append(get("radarTime"),fit);
+  document.querySelector("#radarCard .radar-options").append(take("areaPlot"));
+  const plot=get("areaPlotMode"), plotStatus=take("areaPlotStatus");
+  get("rsLegend").after(plotStatus);
   const regional=()=>root.classList.contains("area-mode");
+  const scopeKey="lsxDeskScope";
+  function initialScope(){
+    // Explicit section links take precedence over this browser's preference.
+    if(location.hash&&!["#alertsCard","#radarCard","#main"].includes(location.hash))
+      return ["#areaBrief","#areaAlerts","#areaSamples","#areaTitle","#areaDiscussion"].includes(location.hash);
+    try{return localStorage.getItem(scopeKey)!=="town";}catch{return true;}
+  }
+  get("jumpMore").before(take("areaMessageLink"),take("areaStationLink"));
 
   // Keep one map and playback state. Deliberate pans are respected until
   // "Fit LSX", a scope change, or a change in viewport dimensions.
-  let boundary, resize;
+  let boundary, resize, stationLayer, lastStations, nextExpiry=0;
+  // The optional plot shares the station feed and marker design with the
+  // town dashboard. Keep the radar polygons clickable under the readings.
+  plot.onchange=()=>{
+    if(plot.value) requestContext("stations");
+    drawStations();
+  };
+  function drawStations(){
+    if(!stationLayer) return;
+    stationLayer.clearLayers();
+    const mode=plot.value;
+    plotStatus.hidden=!regional()||!mode;
+    if(plotStatus.hidden) return;
+    const points=[], now=Date.now(), size=rvMap.getSize();
+    lastStations=stnObs;
+    nextExpiry=Infinity;
+    for(const o of stnObs){
+      if(!o?.verified||WeatherContracts.sourceState(o.ts,now,STN_STALE_MS).state!=="ready") continue;
+      nextExpiry=Math.min(nextExpiry,Date.parse(o.ts)+STN_STALE_MS);
+      const gust=mode==="gust";
+      const html=stnMarkerHTML(gust?{...o,windMph:o.gustMph,windDir:null}:o,gust?"wind":mode,false);
+      if(!html) continue;
+      const pt=rvMap.latLngToContainerPoint([o.lat,o.lon]);
+      if(pt.x<25||pt.y<18||pt.x>size.x-25||pt.y>size.y-28) continue;
+      if(points.some(p=>Math.abs(pt.x-p.x)<52&&Math.abs(pt.y-p.y)<36)) continue;
+      points.push(pt);
+      L.marker([o.lat,o.lon],{interactive:false,keyboard:false,
+        icon:L.divIcon({className:"stn-divicon",html,iconSize:[0,0],iconAnchor:[0,0]})}).addTo(stationLayer);
+    }
+    const label=plot.selectedOptions[0].textContent;
+    const text=label+(points.length?" · Latest observations · "+points.length+" shown":" · No current readings in view");
+    if(plotStatus.textContent!==text) plotStatus.textContent=text;
+  }
   function fitArea(){
     if(!rvMap||!boundary||!regional()) return;
     rvMap.invalidateSize({animate:false});
@@ -30,6 +73,8 @@ var AreaDesk=WeatherDesk&&(function(){
   }
   function attachMap(){
     if(boundary) boundary.remove();
+    stationLayer=L.layerGroup().addTo(rvMap);
+    rvMap.on("moveend",drawStations);
     boundary=L.geoJSON({type:"Polygon",coordinates:[ring]},{
       interactive:false,style:{color:"#065785",weight:2,fill:false,className:"lsx-border"}
     });
@@ -40,6 +85,7 @@ var AreaDesk=WeatherDesk&&(function(){
   }
   function mapScope(){
     if(!boundary||!rvMap) return;
+    rvMap.options.zoomSnap=regional()?0.25:1;
     if(regional()){
       fit.hidden=false;
       boundary.addTo(rvMap);
@@ -52,6 +98,7 @@ var AreaDesk=WeatherDesk&&(function(){
       rvMap.setView([current.lat,current.lon],7,{animate:false});
       if(root.classList.contains("lsx-active")) enterStormCamera();
     }
+    drawStations();
   }
   function scope(isArea,goTop){
     root.classList.toggle("area-mode",isArea);
@@ -62,7 +109,12 @@ var AreaDesk=WeatherDesk&&(function(){
     fit.hidden=!isArea||!boundary;
     WeatherDesk.radarTitle();
     mapScope();
-    if(goTop) window.scrollTo(0,0);
+    if(goTop){
+      try{localStorage.setItem(scopeKey,isArea?"area":"town");}catch{}
+      // A fragment left by the previous view would override the new choice on reload.
+      if(location.hash) history.replaceState(history.state,"",location.pathname+location.search);
+      window.scrollTo(0,0);
+    }
     if(typeof applyActiveMode==="function"&&typeof feedChecks!=="undefined"&&feedChecks.alerts) applyActiveMode();
     window.dispatchEvent(new Event("resize"));
   }
@@ -74,12 +126,6 @@ var AreaDesk=WeatherDesk&&(function(){
     get("stickyLocation").focus({preventScroll:true});
   }
   town.onclick=openTown;
-  // Select the right scope before existing anchor, focus and saved-view handlers.
-  document.addEventListener("click",e=>{
-    const link=e.target.closest('#jumpNav a[href^="#"]');
-    if(!link||!regional()||["#alertsCard","#radarCard"].includes(link.hash)) return;
-    scope(false,false);
-  },true);
   function updateTown(){
     local.textContent="Town forecast · "+current.name;
     town.textContent=(get("stickyPlace").textContent||current.name).replace(/ \(home\)$/,"");
@@ -225,7 +271,7 @@ var AreaDesk=WeatherDesk&&(function(){
     syncWarning(urgent.some(row=>row.hit));
     if(markup===lastMarkup)return;
     lastMarkup=markup;
-    alerts.dataset.state=uncertain?"unknown":urgent.length?"warning":!checked?"pending":"ready";
+    alerts.dataset.state=uncertain?"unknown":urgent.length?"warning":!checked?"pending":live.length?"advisory":"ready";
     // The warning label changes at onset, but the bulletin itself is the same.
     // Preserve expanded instructions and keyboard focus by identity, not copy.
     const rowKey=d=>d.dataset.bulletin||d.id;
@@ -248,18 +294,11 @@ var AreaDesk=WeatherDesk&&(function(){
     }
   }
 
-  let messages=null, messagesAt=0;
-  function receiveMessages(m){
-    messages=m;
-    messagesAt=Date.now();
-    renderMessages();
-  }
   function renderMessages(){
-    const m=messages, now=Date.now(), box=get("areaMessages");
-    const ok=m?.status==="ready"&&now-messagesAt<=FEEDS.afd.age&&now-m.issuedAt<=NWS_MESSAGES_MAX_AGE&&
+    const m=nwsMessages, now=Date.now(), box=get("areaMessages");
+    const ok=m?.status==="ready"&&feedState(feedChecks.afd,now,FEEDS.afd.age)==="ready"&&now-m.issuedAt<=NWS_MESSAGES_MAX_AGE&&
       (!m.sectionIssuedAt||now-m.sectionIssuedAt<=NWS_MESSAGES_MAX_AGE);
-    const text=ok?'<p>'+esc(m.messages[0])+'</p>'+(m.messages.length>1?
-      '<details><summary>More messages ('+(m.messages.length-1)+')</summary><ul>'+m.messages.slice(1).map(s=>'<li>'+esc(s)+'</li>').join("")+'</ul></details>':""):
+    const text=ok?'<ul>'+m.messages.map(s=>'<li>'+esc(s)+'</li>').join("")+'</ul>':
       '<p class="area-missing">'+(m?'Current messages unavailable. <a href="https://www.weather.gov/lsx/">Read the NWS outlook ↗</a>':'Checking the latest discussion…')+'</p>';
     if(box.dataset.markup!==text){
       box.innerHTML=text; box.dataset.markup=text;
@@ -277,8 +316,8 @@ var AreaDesk=WeatherDesk&&(function(){
     if(!site.url){
       const point=await getJSON(API+"/points/"+site.lat+","+site.lon,HEADERS);
       const p=point?.properties;
-      if(p?.cwa!=="LSX"||!/^https:\/\/api\.weather\.gov\/gridpoints\/LSX\/\d+,\d+\/forecast\/hourly$/.test(p.forecastHourly)) return;
-      site.url=p.forecastHourly;
+      if(p?.cwa!=="LSX"||!/^https:\/\/api\.weather\.gov\/gridpoints\/LSX\/\d+,\d+\/forecast$/.test(p.forecast)) return;
+      site.url=p.forecast;
     }
     const d=WeatherContracts.forecast(await getJSON(site.url,HEADERS),Date.now());
     site.forecast=d?.properties;
@@ -294,23 +333,33 @@ var AreaDesk=WeatherDesk&&(function(){
     site.condition=site.reading&&typeof p.textDescription==="string"?p.textDescription:"";
   }
   function renderSites(){
-    const now=Date.now(), valid=Math.floor(now/hour)*hour+3*hour;
-    const target=weatherTime(valid,{weekday:"short",hour:"numeric"});
-    get("areaTarget").textContent=target+" CT";
-    const observations=[], forecasts=[];
+    const now=Date.now(), observations=[], forecasts=[];
+    // Read NWS daytime highs and nighttime lows directly. No aggregation
+    // across missing hours, or substitution of a later day's forecast.
+    const periodName=p=>p.isDaytime?"Today's high":weatherParts(now).hour<6?"Overnight low":"Tonight's low";
+    function prediction(p){
+      const pop=precipChance(p.probabilityOfPrecipitation);
+      return '<b>'+Math.round(p.temperature)+'°</b> '+(p.isDaytime?"high":"low")+
+        '<small>'+(pop==null?"Chance unavailable":pop+"% precip.")+'</small>'+esc(p.shortForecast);
+    }
     const rows=sites.map(s=>{
       const obs=s.reading&&now-s.reading.time<=WeatherContracts.policy.observationAge?s.reading:null;
       const d=s.forecast;
       const fresh=d&&now-s.checked<hour&&WeatherContracts.sourceState(d.updateTime||d.generatedAt,now,WeatherContracts.policy.localForecastAge).state==="ready";
-      const next=fresh&&d.periods.find(p=>Date.parse(p.startTime)===valid&&Date.parse(p.endTime)===valid+hour);
+      const next=fresh&&d.periods.find(p=>Date.parse(p.startTime)<=now&&Date.parse(p.endTime)>now);
       if(obs) observations.push({site:s.name,temp:Math.round(obs.temperature),time:obs.time});
-      if(next) forecasts.push({site:s.name,temp:Math.round(next.temperature)});
+      if(next) forecasts.push({site:s.name,temp:Math.round(next.temperature),period:periodName(next)});
       const missing='<span class="sample-missing" aria-label="Unavailable">—</span>';
       const sample=(value,description)=>'<b>'+Math.round(value)+'°</b> '+esc(description||"");
       return '<tr><th scope="row">'+s.name+'<small>'+s.id+'</small></th><td>'+
         (obs?sample(obs.temperature,s.condition)+'<small>'+clock(obs.time)+' CT</small>':missing)+'</td><td>'+
-        (next?sample(next.temperature,next.shortForecast):missing)+'</td></tr>';
+        (next?prediction(next):missing)+'</td></tr>';
     }).join("");
+    const target=get("areaTarget");
+    const period=forecasts[0]?.period;
+    const comparable=period&&forecasts.every(x=>x.period===period);
+    const heading=comparable?period:"NWS forecast";
+    if(target.textContent!==heading) target.textContent=heading;
     // Show the span of *available samples*, never an area-wide extreme.
     function pair(list){
       list.sort((a,b)=>a.temp-b.temp);
@@ -318,7 +367,7 @@ var AreaDesk=WeatherDesk&&(function(){
       if(!list.length) return loading?"Checking…":"Unavailable";
       if(list.length===1) return label(list[0]);
       if(list[0].temp===list.at(-1).temp) return '<span><b>'+list[0].temp+'°</b> at '+list.length+' sites</span>';
-      return label(list[0])+' <span aria-hidden="true">·</span> '+label(list.at(-1));
+      return '<span>Low '+label(list[0])+'</span> <span>High '+label(list.at(-1))+'</span>';
     }
     const range=get("areaRange");
     const times=observations.map(x=>x.time);
@@ -326,7 +375,7 @@ var AreaDesk=WeatherDesk&&(function(){
     const sampleSummary=list=>pair(list)+(list.length>0&&list.length<sites.length?
       '<small>'+list.length+' of '+sites.length+' stations</small>':"");
     const summary='<div><strong>Obs'+(observed||"erved")+'</strong><span>'+sampleSummary(observations)+'</span></div>'+
-      '<div><strong>Forecast · '+weatherTime(valid,{hour:"numeric"})+'</strong><span>'+sampleSummary(forecasts)+'</span></div>';
+      '<div><strong>'+target.textContent+'</strong><span>'+(forecasts.length&&!comparable?"See station periods":sampleSummary(forecasts))+'</span></div>';
     if(range.dataset.summary!==summary){range.innerHTML=summary;range.dataset.summary=summary;}
     const table=get("areaSites");
     if(table.dataset.rows!==rows){table.innerHTML=rows;table.dataset.rows=rows;}
@@ -348,7 +397,8 @@ var AreaDesk=WeatherDesk&&(function(){
     renderAlerts();
     renderMessages();
     renderSites();
+    if(regional()&&plot.value&&(lastStations!==stnObs||Date.now()>nextExpiry)) drawStations();
   }
-  scope(!location.hash||["#alertsCard","#radarCard","#areaBrief","#areaAlerts","#areaSamples"].includes(location.hash),false);
-  return {regional,uncertain:()=>failed||incomplete,bulletinKey,focusAlert,warning:()=>warning,fitArea,attachMap,coverage,receiveAlerts,receiveMessages,refresh,tick,renderAlerts};
+  scope(initialScope(),false);
+  return {regional,uncertain:()=>failed||incomplete,bulletinKey,focusAlert,warning:()=>warning,fitArea,attachMap,coverage,receiveAlerts,refresh,tick,renderAlerts};
 })();

@@ -250,7 +250,7 @@ function initRadarMap(style,basemapReason){
     interactive:false,keyboard:false
   }).addTo(rvMap);
   applySkyLayers(true);
-  if(typeof AreaDesk!=="undefined"&&AreaDesk) AreaDesk.attachMap();
+  globalThis.AreaDesk?.attachMap();
   setTimeout(function(){ if(rvMap) rvMap.invalidateSize(); },250);
   /* The radar now stretches to whatever height the hero column ends up at, and that height moves
      as feeds land — not only on window resize, which is the only thing Leaflet watches by itself.
@@ -658,7 +658,7 @@ function loadWarnPolygons(feats){
         var scope=scopeAttr(alertCoversMe(f),zonesResolved());
         layer.on("click",function(e){
           if(e.originalEvent) e.originalEvent.stopPropagation();
-          focusAlertCard(ev,scope,typeof AreaDesk!=="undefined"&&AreaDesk?AreaDesk.bulletinKey(f.properties):null);
+          focusAlertCard(ev,scope,globalThis.AreaDesk?.bulletinKey(f.properties));
         });
       }
     }).addTo(rvMap);
@@ -675,7 +675,7 @@ function loadRadar(){  // recenter on location change
   // A location selection is the only recenter trigger; ordinary resize preserves a user's view.
   // Keep ResizeObserver's last stable size here: the synchronous forecast reset can
   // shrink and restore the DOM before the observer sees any net size change.
-  if(typeof AreaDesk!=="undefined"&&AreaDesk&&AreaDesk.regional()) return AreaDesk.fitArea();
+  if(globalThis.AreaDesk?.regional()) return AreaDesk.fitArea();
   rvMap.setView([current.lat,current.lon], rvMap.getZoom()||7, {animate:false});
   if(rvMarker) rvMarker.setLatLng([current.lat,current.lon]);
 }
@@ -862,7 +862,7 @@ function findAlertCard(ev,scope){
   return any;
 }
 function focusAlertCard(ev,scope,key){
-  if(typeof AreaDesk!=="undefined"&&AreaDesk&&AreaDesk.regional())return AreaDesk.focusAlert(ev,key);
+  if(globalThis.AreaDesk?.regional())return AreaDesk.focusAlert(ev,key);
   var card=key?Array.from(document.querySelectorAll("#alerts .alert")).find(function(a){return a.dataset.bulletin===key;}):findAlertCard(ev,scope);
   if(!card) return;
   var hint=card.querySelector(".ab-head");   // the banner head owns aria-expanded
@@ -883,7 +883,7 @@ function showAlertOnRadar(ev,scope,key){
      over this location would fit the map to every severe thunderstorm in the office's area — zooming
      the reader out and away from the one polygon they tapped the button to look at. */
   var feats=lastWarnFeats.filter(function(f){
-    if(key&&AreaDesk.bulletinKey(f.properties)!==key) return false;
+    if(key&&globalThis.AreaDesk?.bulletinKey(f.properties)!==key) return false;
     if(!isMappedAlert(f) || evs.indexOf((f.properties&&f.properties.event)||"")<0) return false;
     if(!scope) return true;
     return (scope==="here")===!!alertCoversMe(f);
@@ -975,7 +975,9 @@ function syncSkyMeta(){
     : (satPinned
         ? 'GOES-19 GeoColor at <b>'+esc(satClock(satPinned))+'</b>, following the radar'
         : 'GOES-19 GeoColor via NASA GIBS'));
-  if(!skyOn.radar&&!skyOn.sat) bits.push('Both layers are off — select Radar or Satellite to restore imagery');
+  if(!skyOn.radar&&!skyOn.sat) bits.push(globalThis.WeatherDesk
+    ? 'Both layers are off — select Radar or Satellite to restore imagery'
+    : 'Both layers are off — the buttons above bring them back');
   // The basemap is credited on the map itself and in the footer.
   var cap=document.getElementById("rsCap");
   if(cap){ cap.innerHTML=bits.length?'<span>'+bits.join(' &middot; ')+'</span>':''; cap.hidden=!bits.length; }

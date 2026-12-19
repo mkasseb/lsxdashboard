@@ -58,7 +58,7 @@
 <link rel="preload" href="/assets/fonts/ibm-plex-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/ibm-plex-mono-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/dashboard.css?v=e2b58c20e5f96a5a">
-<link rel="stylesheet" href="/assets/weather-desk.css?v=87b4b04591e52a56">
+<link rel="stylesheet" href="/assets/weather-desk.css?v=0908a022050a5987">
 </head>
 <body>
 <!-- First focusable thing on the page, and deliberately ahead of the sprite so it stays that way.
@@ -666,14 +666,14 @@
   integrity="sha384-tXYNKOHx4T02jMP7YYCtBxPIv1B5gaA5mcVPBzqMp6d7VzWzxJgI2aWF/nJLrQdS" crossorigin="anonymous"></script>
 <script src="/assets/weather-contracts.js?v=a347b2177fb1f0ed"></script>
 <script src="/assets/weather-core.js?v=82e6af1772738bd9"></script>
-<script src="/assets/weather-feeds.js?v=21e60b50c6d79e37"></script>
+<script src="/assets/weather-feeds.js?v=59f9c36e6b31a925"></script>
 <script src="/assets/forecast-view.js?v=0440d8ca635a225b"></script>
-<script src="/assets/dashboard-context.js?v=3e66fc328fb20a46"></script>
+<script src="/assets/dashboard-context.js?v=c6158d942c5b45bc"></script>
 <script src="/assets/dashboard-view.js?v=f9134a8078e52697"></script>
 <script src="/assets/model-data.js?v=aa9f38687b71f14d" data-worker-src="/assets/model-worker.js?v=3df9c3b9bd2c3bc4"></script>
 <script src="/assets/forecast-range.js?v=1f03ffd57cdb960b"></script>
 <script src="/assets/hourly-range.js?v=1b6f8ee2cab42123"></script>
-<script src="/assets/radar-map.js?v=98963aea473b5ba0"></script>
+<script src="/assets/radar-map.js?v=564620a68c674ba8"></script>
 <script src="/assets/station-map.js?v=a0bb062224e47d11"></script>
 <script src="/assets/map-runtime.js?v=a95fbf38cd126425"></script>
 <script src="/assets/location-controls.js?v=a8a78ea9b4be7fcc"></script>
@@ -684,25 +684,40 @@
 <template id="deskTemplate">
   <button type="button" id="areaButton">LSX area</button>
   <button type="button" id="townButton"></button>
+  <a id="areaMessageLink" href="#areaDiscussion"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg>Messages</a>
+  <a id="areaStationLink" href="#areaSamples"><svg class="ic" aria-hidden="true"><use href="#i-stats"/></svg>Stations</a>
   <div id="areaAlerts" role="region" aria-label="LSX area alerts" aria-live="polite"></div>
   <section id="areaBrief" aria-labelledby="areaTitle">
     <div class="area-lead">
       <h2 id="areaTitle">St. Louis forecast area</h2>
-      <div class="area-credit"><strong>NWS LSX Key Messages</strong><span id="areaIssued"></span></div>
-      <div id="areaMessages"></div>
+    </div>
+    <div class="area-summary">
       <a id="sampleLink" href="#areaSamples"><span>Station samples · °F · CT</span><span>All stations ↓</span></a>
       <div id="areaRange"></div>
+    </div>
+    <div id="areaDiscussion">
+      <div class="area-credit"><strong>NWS LSX Key Messages</strong><span id="areaIssued"></span></div>
+      <div id="areaMessages"></div>
     </div>
     <div class="area-samples" id="areaSamples">
       <table>
         <caption>Across the region</caption>
         <thead><tr><th scope="col">Station</th><th scope="col">Observed</th>
-          <th scope="col">Forecast <span id="areaTarget"></span></th></tr></thead>
+          <th scope="col"><span id="areaTarget">NWS forecast</span></th></tr></thead>
         <tbody id="areaSites"></tbody>
       </table>
       <p id="areaDataNote"></p>
     </div>
   </section>
+  <label class="radar-product" id="areaPlot">Stations
+    <select id="areaPlotMode">
+      <option value="">Off</option>
+      <option value="temp">Temp · °F</option>
+      <option value="wind">Wind · mph</option>
+      <option value="gust">Gusts · mph</option>
+    </select>
+  </label>
+  <p id="areaPlotStatus" role="status" hidden></p>
   <button type="button" id="areaFit" aria-label="Fit LSX forecast area on radar">Fit LSX</button>
   <button type="button" id="townForecast"></button>
   <svg class="desk-mark" viewBox="0 0 44 40" fill="none" aria-hidden="true">
@@ -764,7 +779,7 @@
 </template>
 <script src="/assets/weather-desk.js?v=d0b7e7f33959a549"></script>
 <script src="/assets/lsx-boundary.js?v=9633b808c828475b"></script>
-<script src="/assets/area-desk.js?v=dd830377d566e779"></script>
-<script src="/assets/dashboard.js?v=755ab7bec4ed7460"></script>
+<script src="/assets/area-desk.js?v=5e1a59ca3a9953b2"></script>
+<script src="/assets/dashboard.js?v=16a1f0f998347df7"></script>
 </body>
 </html>

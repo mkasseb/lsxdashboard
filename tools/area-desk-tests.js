@@ -4,12 +4,12 @@ const {default:AxeBuilder}=require('@axe-core/playwright');
 const {config,alert}=require('./weather-stress-tests');
 const now=Date.parse(require('./fixtures/weather/lsx-recorded.json').recordedAt);
 const deskSites=[
-  ['KUIN','39.94,-91.19',58,64,'Cloudy','Mostly Cloudy'],
+  ['KUIN','39.94,-91.19',58,64,'Cloudy','Rain And Snow',60],
   ['KCOU','38.82,-92.22',61,72,'Clear','Sunny'],
   ['KSTL','38.75,-90.37',65,74,'Fair','Sunny'],
   ['KSLO','38.64,-88.96',62,70,'Fair','Partly Cloudy'],
   ['KFAM','37.76,-90.43',68,79,'Clear','Sunny']
-].map(([station,point,temp,next,condition,outlook],i)=>({station,point,grid:(10+i)+',25',temp,next,condition,outlook}));
+].map(([station,point,temp,next,condition,outlook,pop=0],i)=>({station,point,grid:(10+i)+',25',temp,next,condition,outlook,pop}));
 
 function bulletin(area,zone,x,y,minutes){
   const f=alert('Severe Thunderstorm Warning',now);
@@ -43,6 +43,9 @@ async function checkWarningPriority(start){
     assert.match(await rows.first().innerText(),/Includes Lake St. Louis, MO/);
     assert.equal(await rows.last().locator('.area-hit').count(),0);
     assert.equal(await nav.innerText(),'Warning');
+    await nav.hover();
+    assert.equal(await nav.evaluate(el=>getComputedStyle(el).color),'rgb(255, 255, 255)');
+    assert.equal(await nav.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(173, 35, 53)');
     await p.click('#townButton');
     assert(await p.isVisible('#activeBar'));
     await p.click('#areaButton');
@@ -73,6 +76,12 @@ async function checkWarningPriority(start){
     assert.match(summary,/Issued by NWS Paducah KY/);
     await rows.locator('summary').click();
     assert.match(await rows.innerText(),/Marion; Wayne/,'the expanded bulletin retains the original area');
+    const night=now+12*3600000;
+    await p.clock.setSystemTime(new Date(night));
+    s.change({...c,now:night});
+    await p.evaluate(()=>AreaDesk.refresh(true));
+    await p.waitForFunction(()=>document.querySelector('#areaTarget').textContent==="Tonight's low");
+    assert.match(await p.locator('#areaSites tr').first().innerText(),/64° low/);
     assert.deepEqual(s.errors,[]);
     console.log('PASS covering polygon and zone, alert tiers and cross-office coverage');
   }finally{await s.context.close();}
@@ -98,7 +107,12 @@ async function checkArea(start){
     await alerts.last().locator('summary').click();
     const copy=await story.innerText(), range=await p.innerText('#areaRange');
     assert.match(copy,/Dry weather/);
-    assert.match(range,/Quincy 58°/);
+    assert.match(copy,/Light rain/);
+    assert.equal(await story.locator('details').count(),0);
+    assert.match(range,/Low Quincy 58°/);
+    assert.match(range,/High Farmington 68°/);
+    assert.equal(await p.innerText('#areaTarget'),"Today's high");
+    assert.match(await p.locator('#areaSites tr').first().innerText(),/64° high[\s\S]*60% precip.[\s\S]*Rain And Snow/);
     assert.match(range,/Farmington 79°/);
     await p.evaluate(()=>setLocation({name:'Chesterfield, MO',station:'KSUS',lat:38.65,lon:-90.55,precision:'representative'},{url:false}));
     await p.waitForFunction(()=>snapSafeSeq===locSeq);

@@ -14,16 +14,38 @@ async function checkDesk(start=open){
       await p.waitForFunction(()=>document.querySelector("#areaSites").textContent.includes("79°"));
       await fits();
       assert.match(await p.innerText("#areaAlerts"),/No active NWS alerts/);
-      assert(await p.isHidden("#currentCard"));
+      for(const id of ['currentCard','h24Card','forecastCard','riskCard','rainCard','climateCard','viewButton']){
+        assert(await p.isHidden('#'+id),id+' belongs to the town view');
+      }
+      assert.deepEqual(await p.locator('#jumpNav > :visible').allTextContents(),['Alerts','Radar','Messages','Stations']);
       await p.waitForFunction(()=>rvMap&&LsxBoundary.ring.every(([x,y])=>rvMap.getBounds().contains([y,x])));
+      assert.equal(await p.evaluate(()=>rvMap.options.zoomSnap),0.25);
       if(width===390){
+        await p.setViewportSize({width,height:844});
+        await p.evaluate(()=>document.fonts.ready);
+        await p.waitForFunction(()=>['radar','radarPlay','rsLegend'].every(id=>{
+          const rect=document.getElementById(id).getBoundingClientRect();
+          return rect.height>0&&rect.bottom<=document.getElementById('jumpNav').getBoundingClientRect().top;
+        }));
+        await p.click('#areaMessageLink');
+        assert.equal(new URL(p.url()).hash,'#areaDiscussion');
+        assert(await p.evaluate(()=>AreaDesk.regional()));
+        await p.click('#deskLayers summary');
+        await p.selectOption('#areaPlotMode','temp');
+        await p.keyboard.press('Escape');
+        await p.waitForSelector('#radar .stn2');
+        assert.match(await p.innerText('#areaPlotStatus'),/Latest observations/);
         await p.click('#sampleLink');
         assert.equal(new URL(p.url()).hash,'#areaSamples');
         await p.reload();
         assert(await p.isVisible('#areaSamples'),'station link reload keeps the area open');
         await p.locator('#townForecast').press('Enter');
         assert.equal(await p.evaluate(()=>document.activeElement.id),'stickyLocation');
+        await p.reload();
+        assert(await p.isVisible('#currentCard'),'last town choice survives reload');
+        assert(await p.isHidden('#areaPlot'));
         await p.locator('#areaButton').press('Enter');
+        await p.reload();
         assert(await p.isVisible('#areaBrief'));
       }
       await p.click('#townButton');

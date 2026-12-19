@@ -21,7 +21,7 @@ function feedUpdate(key,status,issued){
   freshnessCheck();
 }
 function freshnessCheck(){
-  if(typeof AreaDesk!=="undefined"&&AreaDesk) AreaDesk.tick();
+  globalThis.AreaDesk?.tick();
   if(typeof renderForecastRecords==="function") renderForecastRecords();
   var now=Date.now(), total=0, counts={deferred:0,ready:0,partial:0,unavailable:0,stale:0,saved:0,loading:0};
   Object.keys(FEEDS).forEach(function(k){
@@ -212,7 +212,8 @@ function renderPrecipEvents(){
   var el=document.getElementById("precipEvents"); if(!el) return;
   if(forecastGrid.status==="loading"){ el.innerHTML='<div class="loading">Loading precipitation amounts\u2026</div>'; return; }
   if(!forecastGrid.properties){
-    el.innerHTML='<div class="precip-note">Precipitation amounts unavailable.</div>'; return;
+    el.innerHTML='<div class="precip-note">Precipitation amounts unavailable.'+
+      (globalThis.WeatherDesk?'':' Precipitation chances remain in the hourly forecast.')+'</div>'; return;
   }
   var p=forecastGrid.properties, summary=precipEventSummary(p,Date.now(),72), html='';
   summary.events.forEach(function(e){
@@ -1935,7 +1936,7 @@ function fmtSpan(ms){   // bare duration, no framing
 }
 function fmtLeft(ms){ return ms<=0?null:(fmtSpan(ms)+(ms<60000?"":" left")); }
 function tickCountdowns(){
-  if(typeof AreaDesk!=="undefined"&&AreaDesk) AreaDesk.renderAlerts();
+  globalThis.AreaDesk?.renderAlerts();
   var now=Date.now();
   if(alertsRetained) renderRetainedAlerts();
   else if(lastAlertData&&lastAlertData.features.some(function(f){return alertEvidenceEnd(f.properties)<=now;})){
@@ -2019,7 +2020,7 @@ function refreshAll(){
      in its disabled "Refreshing…" state. allSettled can isolate failures only after it receives
      them, so each invocation has to cross that boundary deliberately. */
   var tasks=keys.map(runFeed);
-  if(typeof AreaDesk!=="undefined"&&AreaDesk) AreaDesk.refresh(true);
+  globalThis.AreaDesk?.refresh(true);
   tasks.push(ensureMaps());
   refreshInFlight=Promise.allSettled(tasks).then(function(){
     freshnessCheck();
@@ -2168,7 +2169,7 @@ var SCHED=Object.keys(FEEDS).filter(function(k){return FEEDS[k].load&&FEEDS[k].e
 var schedTimer=null, clockTimer=null;
 var scheduleDate=weatherParts().key;
 function runDue(){
-  if(typeof AreaDesk!=="undefined"&&AreaDesk) AreaDesk.refresh(false);
+  globalThis.AreaDesk?.refresh(false);
   var now=Date.now(), today=weatherParts(now).key;
   if(today!==scheduleDate){
     scheduleDate=today;

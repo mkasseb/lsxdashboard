@@ -12,11 +12,15 @@ Not an official NWS product. During severe weather, defer to official warnings a
 
 Open [the branch preview](https://codex-weather-desk.lsxdashboard2.pages.dev/?desk=1) or add `?desk=1` to the local dashboard. The default route keeps the current layout. The preview uses the same live weather feeds, location controls, themes and saved views.
 
-The first screen covers the entire NWS St. Louis forecast area. Expand a warning to read the bulletin for that area and time. **Fit LSX** returns the radar to the office boundary. The overview keeps verified LSX Key Messages separate from the five airport observations and NWS hourly point forecasts. The phone summary lists the lowest and highest available samples. Each forecast is for the hour starting three clock hours after the current hour. Unavailable data stays blank or explicitly marked.
+The **LSX area** view shows warnings covering the selected town first. Each bulletin keeps its own area and end time. Expand it for the original affected area and instructions. Tornado and severe thunderstorm watches stay visible. The red navigation label indicates an active tornado, severe thunderstorm or flash flood warning covering the selected location. Check the alert status for gaps in updates.
+
+**Fit LSX** frames the office boundary. Under **Layers**, choose station temperature, wind or gusts to overlay fresh readings. These are the latest observations even during radar playback. Nearby markers separate as you zoom in.
+
+**Messages** shows all current NWS LSX Key Messages. **Stations** compares five airports with NWS daytime highs or nighttime lows, precipitation chances and forecast conditions. The phone summary labels the lowest and highest available samples. Missing values stay marked.
 
 The boundary and zone membership come from the [NOAA NWS reference layers](https://mapservices.weather.noaa.gov/static/rest/services/nws_reference_maps/nws_reference_map/MapServer). Run `python3 tools/lsx-boundary.py` to refresh the checked-in geometry and codes after a boundary update, then run `python3 tools/version_assets.py --write` and review the diff.
 
-Tap the town name to open the point forecast and **LSX area** to return. Tap **Details** for station readings and **Layers** for radar products. Select an hour to move the full forecast cursor. Arrow keys, Home and End work on the timeline. During a verified warning the dashboard prioritizes the NWS instructions and radar. The illustrated skyline is decorative.
+Tap the town name to open the point forecast and **LSX area** to return. The preview remembers your choice in this browser. A link to a specific section opens its corresponding view. Tap **Details** for station readings and **Layers** for radar products. Select an hour to move the full forecast cursor. Arrow keys, Home and End work on the timeline. During a verified warning the dashboard prioritizes the NWS instructions and radar. The illustrated skyline is decorative.
 
 Run `node tools/weather-desk-tests.js` with the browser test dependencies installed to exercise the preview with recorded weather. The self-hosted Manrope font is licensed under the [SIL Open Font License](assets/fonts/OFL-manrope.txt).
 

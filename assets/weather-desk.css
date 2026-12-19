@@ -44,8 +44,8 @@
   & #viewButton:not([hidden]){padding:0 13px;border-radius:22px;font:750 14px var(--fd);letter-spacing:0;background:var(--inset);color:var(--text)}
   & #jumpNav{flex:0 1 auto;gap:2px}
   & #jumpNav :is(a,#jumpMore){border:0;color:var(--muted);font:720 14px/1.1 var(--fd);letter-spacing:-.01em;min-height:44px;border-radius:22px;padding:0 12px}
-  & #jumpNav :is(a,#jumpMore):is(:hover,[aria-current],[aria-expanded=true]){color:var(--accent);background:var(--inset)}
-  & #jumpNav>a.warning-live{background:#ad2335;color:white}
+  & #jumpNav :is(a,#jumpMore):is(:hover,[aria-current],[aria-expanded=true]):not(.warning-live){color:var(--accent);background:var(--inset)}
+  & #jumpNav :is(a,#jumpMore).warning-live{background:#ad2335;color:white}
   & #jumpNav :is(a,#jumpMore)>.ic{display:none}
   & #jumpExtra{border-radius:14px}
   & #main .redesign-grid{gap:22px;padding-inline:var(--gutter)}
@@ -337,13 +337,16 @@
   & #townForecast{width:100%;border-radius:12px;background:#13436a;color:white;font-size:16px;padding:16px}
   & #areaFit{align-self:flex-start;margin:0 18px 8px;font-size:13px}
   & #areaFit[hidden],& #areaBrief[hidden],& #areaAlerts[hidden]{display:none}
-  &:not(.area-mode) :is(#townButton,#townForecast){display:none}
+  &:not(.area-mode) :is(#townButton,#townForecast),
+  &:not(.area-mode) #jumpNav :is(#areaMessageLink,#areaStationLink){display:none}
   & .lsx-border{stroke:#065785;filter:drop-shadow(0 0 1px white)}
 }
 .desk[data-theme=dark] .lsx-border{stroke:#9edfff;filter:drop-shadow(0 0 2px #051828)}
 .desk.area-mode{
-  & #stickyLocation,& #stickyKind,& #nowCheck,& #snapBar,& #main .now-stack,& #main #deskHours,& #main #glanceCard,
-  & #main #alertsCard>:not(#areaAlerts),& #main #roadLinks,& #main #mcd{display:none}
+  & #stickyLocation,& #stickyKind,& #nowCheck,& #snapBar,& #viewButton:not([hidden]),& #viewNotice,
+  & #main .now-stack,& #main #alertsCard>:not(#areaAlerts),
+  & #main .redesign-grid>:not(#alertsCard,#activeBar,.top-band,#townForecast),
+  & #jumpNav.menu-ready>:not([href="#alertsCard"],[href="#radarCard"],#areaMessageLink,#areaStationLink){display:none}
   & #main .redesign-grid #alertsCard{background:var(--inset);display:block;margin-bottom:-22px;padding:0 var(--gutter)}
   & #areaAlerts{color:var(--text);font:600 14px/1.4 var(--fd);padding:9px 0}
   & #areaAlerts p{margin:2px 0 6px}
@@ -351,7 +354,7 @@
   & #areaAlerts .area-status span{font-size:12px;color:var(--muted)}
   & #areaAlerts .area-status strong:before{display:inline-block;content:"";background:currentColor;width:8px;height:8px;border-radius:50%;margin-right:8px}
   & #areaAlerts[data-state=ready] .area-status strong{color:var(--good)}
-  & #areaAlerts[data-state=unknown] .area-status strong{color:var(--warn)}
+  & #areaAlerts:is([data-state=unknown],[data-state=advisory]) .area-status strong{color:var(--warn)}
   & #areaAlerts[data-state=warning] .area-status strong{color:var(--danger)}
   & #areaAlerts summary{cursor:pointer;min-height:44px;padding:10px 0}
   & #areaAlerts .area-event{background:var(--panel);border-radius:8px;border-left:5px solid var(--warn);margin-top:6px;padding:0 12px}
@@ -371,14 +374,15 @@
   & #main .top-band{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);margin-top:0}
   & #main .top-band #radarCard{grid-column:2;grid-row:1}
   & #areaBrief{display:flex;flex-direction:column;grid-column:1;grid-row:1;background:var(--panel);color:var(--text)}
-  & .area-lead{background:var(--navy);padding:22px var(--gutter);color:white}
+  & .area-lead,& #areaDiscussion{background:var(--navy);padding:22px var(--gutter);color:white}
+  & #areaDiscussion{padding-top:0;scroll-margin-top:76px}
+  & .area-lead{padding-bottom:0}
   & #areaTitle{font:800 clamp(26px,2.7vw,42px)/1.12 var(--fd);letter-spacing:-.045em;color:white;margin:0 0 18px}
   & .area-credit{display:flex;flex-wrap:wrap;gap:3px 12px;align-items:center;justify-content:space-between;font-size:14px;color:var(--amber)}
   & #areaIssued{font-size:12px;color:var(--ice)}
   & #areaMessages{font:600 17px/1.45 var(--fd)}
   & #areaMessages p{margin:6px 0 0}
-  & #areaMessages summary,& #areaMessages a{cursor:pointer;font:700 14px var(--fd);color:var(--ice)}
-  & #areaMessages summary{padding-top:8px;min-height:32px}
+  & #areaMessages a{cursor:pointer;font:700 14px var(--fd);color:var(--ice)}
   & #areaMessages ul{padding-left:18px;margin:4px 0}
   & #areaMessages li{margin:8px 0}
   & #areaMessages .area-missing{font-size:14px}
@@ -404,10 +408,11 @@
   .desk.area-mode{
     & #main .redesign-grid #alertsCard{margin-bottom:-16px}
     & #main .top-band{grid-template-columns:minmax(0,1fr)}
-    & #main .top-band #radarCard{grid-area:2/1}
+    & #main .top-band #radarCard{grid-area:3/1}
     & #areaBrief{display:contents}
     & .area-lead{grid-area:1/1;padding-block:16px}
-    & .area-samples{grid-area:3/1;border-top:1px solid var(--border)}
+    & #areaDiscussion{grid-area:4/1;padding-block:16px}
+    & .area-samples{grid-area:5/1;border-top:1px solid var(--border)}
     & #areaTitle{margin-bottom:10px}
     & #areaMessages{font-size:15px}
     & .area-credit{font-size:13px}
@@ -430,7 +435,7 @@
   .desk.area-mode #areaRange>div+div{margin-top:6px}
 }
 .desk.area-mode{
-  & #areaRange,& #sampleLink{display:none}
+  & .area-summary{display:none}
   & #main .top-band #radarCard .maplock{justify-content:flex-end;padding-right:9px}
   & #main .top-band #radarCard .maplock-pill{font-size:12px;padding:7px 10px}
   & #areaSamples{scroll-margin-top:76px}
@@ -438,6 +443,7 @@
 }
 @media(max-width:900px){
   .desk.area-mode{
+    & .area-summary{display:block;grid-area:2/1;padding:0 var(--gutter) 10px;background:var(--navy);color:white}
     & #sampleLink,& #areaRange>div{display:flex;justify-content:space-between;gap:2px 8px;flex-wrap:wrap;align-items:baseline}
     & #sampleLink{color:var(--ice);font:650 12px var(--fd);text-decoration:none;border-top:1px solid #3c5670;padding-top:10px;margin:8px 0 4px}
     & #sampleLink span:last-child{text-decoration:underline;text-underline-offset:3px}
@@ -446,9 +452,13 @@
     & #areaRange b{font-size:16px}
     & #areaRange small{display:block;color:var(--ice);font-size:12px}
     & #areaRange>div>span>span{white-space:nowrap}
-    & #areaRange>div>span>span[aria-hidden]{color:var(--amber);padding:0 3px}
-    & .area-lead{padding-block:12px}
-    & #areaMessages summary{padding-top:5px;min-height:28px}
+    & #areaRange>div>span{display:flex;flex-wrap:wrap;gap:0 10px}
+    & #areaRange>div small{flex-basis:100%}
+    & .area-lead{padding-block:12px 0}
+    & #areaTitle{margin-bottom:0}
+    & body:not(.radar-full) #main .top-band #radarCard:not(:has([data-retry-maps])) #rsRadar .imgwrap{
+      min-height:clamp(190px,calc(100svh - 610px - env(safe-area-inset-bottom) - env(safe-area-inset-top)),410px)
+    }
     & #main .top-band #radarCard .maplock-pill{font-size:11px}
     & #main .top-band #radarCard #radarTime{font-size:13px}
   }
@@ -456,3 +466,17 @@
 .desk.area-mode[data-theme=dark] #areaAlerts[data-state=warning] .area-status strong{color:#ff9990}
 .desk.area-mode #areaAlerts .area-event summary b{min-width:88px}
 .desk.area-mode #radarCard:has(.map-unavailable) #areaFit{display:none}
+/* Give playback and its scale room above the dock on smaller screens. */
+@media(max-width:380px),(max-width:900px) and (max-height:825px){
+  .desk.area-mode{
+    & #main .top-band #radarCard{grid-area:2/1}
+    & .area-summary{grid-area:3/1}
+    & .area-lead{padding-bottom:12px}
+    & body:not(.radar-full) #main .top-band #radarCard:not(:has([data-retry-maps])) #rsRadar .imgwrap{
+      min-height:clamp(175px,calc(100svh - 530px - env(safe-area-inset-bottom) - env(safe-area-inset-top)),360px)
+    }
+  }
+}
+.desk:not(.area-mode) #areaPlot{display:none}
+.desk #areaPlotStatus{margin:0;padding:4px 18px;color:var(--muted);font:650 13px var(--fd)}
+.desk #radar .stn-divicon{pointer-events:none}

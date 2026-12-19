@@ -316,7 +316,7 @@ function renderRetainedAlerts(){
 function loadAlerts(){
   var fresh=locGuard(), seq=++alertRequestSeq;
   // Regional bulletins are usable before a town's /points request resolves.
-  var desk=typeof AreaDesk!=="undefined"&&AreaDesk;
+  var desk=globalThis.AreaDesk;
   var url=API+"/alerts/active?area=MO,IL";
   var request=(desk?requestJSON(url,{headers:HEADERS,cache:"no-cache"}):getJSON(url,HEADERS)).then(function(data){
     if(desk&&seq===alertRequestSeq) desk.receiveAlerts(Array.isArray(data?.features)?data:null);
@@ -342,7 +342,7 @@ function loadAlerts(){
 }
 function renderAlertsData(data){
   var el=document.getElementById("alerts"), card=document.getElementById("alertsCard");
-  var desk=typeof AreaDesk!=="undefined"&&AreaDesk;
+  var desk=globalThis.AreaDesk;
   var mapFeatures=desk?data.features.filter(function(f){return desk.coverage(f)===true;}):data.features||[];
   loadWarnPolygons(mapFeatures);
   if(!alertsRetained) loadWatchPolygons(mapFeatures);
@@ -1569,7 +1569,7 @@ function loadStationPlot(){
       var rounded=function(value){return value==null?null:Math.round(value);};
       var tempF=rounded(values.temperature), dewF=rounded(values.dewpoint), mph=rounded(values.wind);
       var rh=values.humidity==null?rhFromTd(tempF,dewF):rounded(values.humidity);
-      var o={id:s.id,lat:s.lat,lon:s.lon,tempF:tempF,dewF:dewF,rh:rh,
+      var o={id:s.id,lat:s.lat,lon:s.lon,verified:String(p.station||"").split("/").pop()===s.id,tempF:tempF,dewF:dewF,rh:rh,
         feelsF:feelsLikeF(tempF,rh,mph),windDir:rounded(values.direction),windMph:mph,
         gustMph:rounded(values.gust),ts:p.timestamp};
       if(currentObservationFresh(d,Date.now())) checked++;
@@ -1634,7 +1634,6 @@ function loadAFD(){
     if(!fresh()) return;
     nwsMessages=afdKeyMessages(prod,office,Date.now());
     nwsMessages.generation=locSeq;
-    if(typeof AreaDesk!=="undefined"&&AreaDesk) AreaDesk.receiveMessages(nwsMessages);
     feedUpdate('afd',nwsMessages.status==='ready'?'ready':'unavailable',prod&&prod.issuanceTime);
     // Keep detailed forecaster reasoning below the forecast, without repeating the hero bullets.
     var text=prod&&prod.productText||'', sec=nwsMessages.status==='ready'?extractAFD(text.replace(/^[ \t]*\.KEY[ \t]+MESSAGES(?:\.{3}|…)[\s\S]*?(?=^[ \t]*(?:&&|\.[A-Z]|\$\$))/im,'')):null;
@@ -1643,7 +1642,6 @@ function loadAFD(){
   }).catch(function(){
     if(!fresh()) return;
     nwsMessages={status:'unavailable',messages:[],generation:locSeq};
-    if(typeof AreaDesk!=="undefined"&&AreaDesk) AreaDesk.receiveMessages(nwsMessages);
     feedUpdate('afd','unavailable'); renderAFD(null); renderNwsMessages();
   });
 }
