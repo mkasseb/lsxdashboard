@@ -470,7 +470,7 @@ function applyActiveMode(){
   var w=activeState.warning, countdown=document.getElementById("stormCountdown");
   var verified=!!(w&&w.scope==="here"&&w.ends>Date.now());
   var link=document.querySelector('#jumpNav a[href="#alertsCard"]');
-  var showWarning=typeof AreaDesk!=="undefined"&&AreaDesk&&AreaDesk.regional()?AreaDesk.warning():verified;
+  var showWarning=globalThis.AreaDesk?.warning()??verified;
   link.classList.toggle("warning-live",showWarning);
   var label=showWarning?"Warning":"Alerts";
   if(link.textContent!==label) link.textContent=label;

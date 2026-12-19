@@ -343,7 +343,7 @@
 .desk[data-theme=dark] .lsx-border{stroke:#9edfff;filter:drop-shadow(0 0 2px #051828)}
 .desk.area-mode{
   & #stickyLocation,& #stickyKind,& #nowCheck,& #snapBar,& #main .now-stack,& #main #deskHours,& #main #glanceCard,
-  & #main #alertsCard>:not(#areaAlerts),& #main #activeBar,& #main #roadLinks,& #main #mcd{display:none}
+  & #main #alertsCard>:not(#areaAlerts),& #main #roadLinks,& #main #mcd{display:none}
   & #main .redesign-grid #alertsCard{background:var(--inset);display:block;margin-bottom:-22px;padding:0 var(--gutter)}
   & #areaAlerts{color:var(--text);font:600 14px/1.4 var(--fd);padding:9px 0}
   & #areaAlerts p{margin:2px 0 6px}
@@ -355,13 +355,15 @@
   & #areaAlerts[data-state=warning] .area-status strong{color:var(--danger)}
   & #areaAlerts summary{cursor:pointer;min-height:44px;padding:10px 0}
   & #areaAlerts .area-event{background:var(--panel);border-radius:8px;border-left:5px solid var(--warn);margin-top:6px;padding:0 12px}
-  & #areaAlerts .area-event:is([data-level="0"],[data-level="1"]){border-left-color:var(--danger)}
+  & #areaAlerts .area-event[data-level="1"]{border-left-color:var(--danger)}
   & #areaAlerts .area-event summary{list-style:none;display:flex;align-items:center;gap:8px;line-height:1.3}
   & #areaAlerts .area-event summary::-webkit-details-marker{display:none}
   & #areaAlerts .area-event summary:after{content:"+";font:700 18px var(--fd)}
   & #areaAlerts .area-event[open] summary:after{content:"−"}
   & #areaAlerts .area-event summary>span{flex:1;overflow-wrap:anywhere}
   & #areaAlerts .area-event summary>span span{display:block;font-size:14px;font-weight:650}
+  & #areaAlerts .area-event summary .area-hit{display:table;padding:3px 8px;margin-bottom:4px;background:var(--navy);color:white;border-radius:6px}
+  & #areaAlerts .area-event summary .area-office{color:var(--muted);font-size:13px}
   & #areaAlerts .area-event strong{font-size:17px;font-weight:800}
   & #areaAlerts .area-event b{max-width:35%;font-size:14px;text-align:right}
   & #areaAlerts .area-event[open]{padding-bottom:12px}

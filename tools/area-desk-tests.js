@@ -26,7 +26,59 @@ function disjoint(){
   const outside=bulletin('Jackson','MOC095',-94.5,39,50);
   return [west,east,outside];
 }
+async function checkWarningPriority(start){
+  const local=alert('Severe Thunderstorm Warning',now);
+  const c=config('regional warning priority',{search:'?desk=1',recorded:true,now,deskSites,
+    alerts:[disjoint()[0],local]});
+  const s=await start(c,390), p=s.page;
+  const rows=p.locator('#areaAlerts .area-event');
+  const nav=p.locator('#jumpNav a[href="#alertsCard"]');
+  const load=async alerts=>{
+    s.change({...c,alerts});
+    await p.evaluate(()=>loadAlerts());
+  };
+  try{
+    await p.waitForSelector('#activeBar');
+    assert(await p.isVisible('#areaAlerts'));
+    assert.match(await rows.first().innerText(),/Includes Lake St. Louis, MO/);
+    assert.equal(await rows.last().locator('.area-hit').count(),0);
+    assert.equal(await nav.innerText(),'Warning');
+    await p.click('#townButton');
+    assert(await p.isVisible('#activeBar'));
+    await p.click('#areaButton');
+    const zone=alert('Flash Flood Warning',now);
+    zone.geometry=null;
+    await load([disjoint()[0],zone]);
+    assert.match(await rows.first().innerText(),/Includes Lake St. Louis, MO/);
+    assert.equal(await nav.innerText(),'Warning');
+
+    const mixed=['Flood Warning','Wind Advisory','Dense Fog Advisory','Heat Advisory','Tornado Watch','Severe Thunderstorm Watch']
+      .map(event=>alert(event,now,true));
+    await load(mixed);
+    assert.equal(await nav.innerText(),'Alerts');
+    assert.deepEqual(await p.locator('#areaAlerts > .area-event strong').allTextContents(),
+      ['Tornado Watch','Severe Thunderstorm Watch','Flood Warning']);
+    assert.equal(await p.locator('#areaOtherAlerts .area-event').count(),3);
+    assert(await p.isVisible('#areaAlerts .area-event:has-text("Tornado Watch") summary'));
+
+    const edge=disjoint()[1];
+    edge.geometry.coordinates=[[[-89.01,38.45],[-88.40,38.45],[-88.40,38.70],[-89.01,38.70],[-89.01,38.45]]];
+    Object.assign(edge.properties,{areaDesc:'Marion; Wayne',geocode:{UGC:['ILC121','ILC191']},
+      affectedZones:['ILC121','ILC191'].map(id=>'https://api.weather.gov/zones/county/'+id),senderName:'NWS Paducah KY'});
+    await load([edge]);
+    assert.equal(await nav.innerText(),'Alerts','an away warning does not turn the local nav red');
+    const summary=await rows.locator('summary').innerText();
+    assert.match(summary,/Marion, IL/);
+    assert.doesNotMatch(summary,/Wayne/);
+    assert.match(summary,/Issued by NWS Paducah KY/);
+    await rows.locator('summary').click();
+    assert.match(await rows.innerText(),/Marion; Wayne/,'the expanded bulletin retains the original area');
+    assert.deepEqual(s.errors,[]);
+    console.log('PASS covering polygon and zone, alert tiers and cross-office coverage');
+  }finally{await s.context.close();}
+}
 async function checkArea(start){
+  await checkWarningPriority(start);
   const c=config('disjoint warnings',{search:'?desk=1',now,touch:true,recorded:true,deskSites,maps:true,mapTilesDown:true,alerts:disjoint()});
   const s=await start(c,390), p=s.page;
   try{
@@ -123,7 +175,7 @@ async function checkArea(start){
     await p.evaluate(()=>{feedChecks.alerts.successAt=Date.now()-FEEDS.alerts.age-1;freshnessCheck();});
     assert.match(await p.innerText('#areaAlerts'),/unavailable/);
     assert.doesNotMatch(await p.innerText('#areaAlerts'),/No active/);
-    const upcoming=disjoint()[0];
+    const upcoming=alert('Severe Thunderstorm Warning',now);
     const justNow=await p.evaluate(()=>Date.now());
     upcoming.properties.onset=new Date(justNow+30000).toISOString();
     upcoming.properties.ends=new Date(justNow+600000).toISOString();

@@ -119,13 +119,25 @@ var AreaDesk=WeatherDesk&&(function(){
     return g||!ids.length?null:false;
   }
   function places(p){
-    const ids=codes(p), states=[...new Set(ids.map(s=>s.slice(0,2)))];
-    let name=String(p.areaDesc||"").trim().replace(/;\s*/g,", ");
-    if(!name) return ids.map(id=>zones[id]?zones[id]+", "+id.slice(0,2):id).join(" · ")||"See NWS warning area";
-    if(states.length===1&&!new RegExp("\\b"+states[0]+"\\b").test(name)) name+=", "+states[0];
-    return name;
+    const ids=codes(p);
+    if(!ids.length) return p.areaDesc||"See NWS warning area";
+    const names=ids.filter(id=>zones[id]).map(id=>zones[id]+", "+id.slice(0,2));
+    return [...new Set(names)].join(" · ")||"LSX boundary · see full bulletin";
   }
-  const rank=p=>/Tornado Warning/i.test(p.event)?0:/Warning/i.test(p.event)?1:/Watch/i.test(p.event)?2:3;
+  function issuer(p){
+    const name=String(p.senderName||"").trim();
+    return !name||/\b(?:K?LSX|St\.? Louis|Saint Louis)\b/i.test(name)?"":name;
+  }
+  function rank(p){
+    if(/^(Tornado|Severe Thunderstorm|Flash Flood) Warning$/i.test(p.event)) return 1;
+    if(/^(Tornado|Severe Thunderstorm) Watch$/i.test(p.event)) return 2;
+    return /Warning$/i.test(p.event)?3:4;
+  }
+  function priority(row){
+    // A covering warning always leads. Keep tornado warnings first within
+    // the short-fuse tier and sort equal hazards by their own event ends.
+    return (row.hit&&(row.level===1||row.level===3)?0:10)+row.level;
+  }
   function bulletinKey(p){
     return [p.id,p.event,p.areaDesc,alertEventEnd(p),codes(p).join(",")].join("|");
   }
@@ -138,19 +150,21 @@ var AreaDesk=WeatherDesk&&(function(){
     row.scrollIntoView({block:"center"});
   }
   const onset=p=>Date.parse(p.onset||p.effective);
-  function alertRow(f,now){
+  function alertRow({f,hit,level},now){
     const p=f.properties, start=onset(p), end=alertEventEnd(p);
     const timing=(start>now?"Starts "+alertEndText(start)+" CT · ":"")+
       (end===Infinity?"Until further notice":(Date.parse(p.ends)?"Until ":"Bulletin expires ")+alertEndText(end)+" CT");
-    const text=[p.headline,p.instruction,p.description].filter(Boolean).map(t=>'<p>'+esc(t)+'</p>').join("");
-    return '<details class="area-event" data-bulletin="'+esc(bulletinKey(p))+'" data-level="'+rank(p)+'"><summary><span><strong>'+esc(p.event)+
-      '</strong><span>'+esc(places(p))+'</span></span><b>'+esc(timing).replace(/(\d+:\d+) (AM|PM) CT/g,"$1&nbsp;$2&nbsp;CT")+'</b></summary>'+text+
+    const office=issuer(p);
+    const tag=hit?'<span class="area-hit">Includes '+esc(current.name.replace(/ \(home\)$/,""))+'</span>':"";
+    const credit=office?'<span class="area-office">Issued by '+esc(office)+'</span>':"";
+    const text=[p.areaDesc,p.headline,p.instruction,p.description].filter(Boolean).map(t=>'<p>'+esc(t)+'</p>').join("");
+    return '<details class="area-event" data-bulletin="'+esc(bulletinKey(p))+'" data-level="'+level+'"><summary><span>'+tag+'<strong>'+esc(p.event)+
+      '</strong><span>'+esc(places(p))+'</span>'+credit+'</span><b>'+esc(timing).replace(/(\d+:\d+) (AM|PM) CT/g,"$1&nbsp;$2&nbsp;CT")+'</b></summary>'+text+
       '<a href="https://www.weather.gov/lsx/" target="_blank" rel="noopener">NWS St. Louis ↗</a></details>';
   }
   let regionalAlerts=[], checked=0, incomplete=false, failed=false, lastMarkup="", warning=false;
   function syncWarning(active){
     warning=active;
-    if(!regional())return;
     const link=document.querySelector('#jumpNav a[href="#alertsCard"]'), label=active?"Warning":"Alerts";
     link.classList.toggle("warning-live",active);
     if(link.textContent!==label) link.textContent=label;
@@ -182,8 +196,7 @@ var AreaDesk=WeatherDesk&&(function(){
       const ids=new Set(next.map(f=>f.properties.id||bulletinKey(f.properties)));
       for(const f of regionalAlerts) if(alertEvidenceEnd(f.properties)>now&&!ids.has(f.properties.id||bulletinKey(f.properties))) next.push(f);
     }
-    regionalAlerts=next.sort((a,b)=>rank(a.properties)-rank(b.properties)||
-      alertEventEnd(a.properties)-alertEventEnd(b.properties));
+    regionalAlerts=next;
     checked=now;incomplete=unknown;failed=false;
     renderAlerts();
   }
@@ -197,16 +210,22 @@ var AreaDesk=WeatherDesk&&(function(){
     const stamp=checked?(stale?"Last checked ":"Checked ")+clock(checked)+" CT":"";
     // Expiry never conflates a lost feed with a cancellation. Keep every
     // unexpired bulletin separate, including disjoint same-type warnings.
-    const warnings=live.filter(f=>rank(f.properties)<=1), other=live.filter(f=>rank(f.properties)>1);
-    const rows=list=>list.map(f=>alertRow(f,now)).join("");
+    // Coverage changes when the selected point moves or /points resolves,
+    // independently of the regional alert request.
+    const ordered=live.map(f=>({f,level:rank(f.properties),hit:alertCoversMe(f)}))
+      .sort((a,b)=>priority(a)-priority(b)||
+        Number(b.f.properties.event==="Tornado Warning")-Number(a.f.properties.event==="Tornado Warning")||
+        alertEventEnd(a.f.properties)-alertEventEnd(b.f.properties));
+    const prominent=ordered.filter(row=>row.level<4), other=ordered.filter(row=>row.level===4);
+    const rows=list=>list.map(row=>alertRow(row,now)).join("");
     const markup='<div class="area-status" tabindex="-1"><strong>'+status+'</strong><span>'+stamp+'</span></div>'+
       (uncertain?'<p>New warnings or cancellations may be missing. <a href="https://www.weather.gov/lsx/">Check NWS St. Louis ↗</a></p>':"")+
-      rows(warnings)+(other.length>2?'<details id="areaOtherAlerts"><summary>'+other.length+' watches, advisories and other alerts</summary>'+rows(other)+'</details>':rows(other));
-    const activeWarning=warnings.some(f=>!(onset(f.properties)>now));
-    syncWarning(activeWarning);
+      rows(prominent)+(other.length>2?'<details id="areaOtherAlerts"><summary>'+other.length+' other alerts</summary>'+rows(other)+'</details>':rows(other));
+    const urgent=prominent.filter(({f,level})=>level===1&&!(onset(f.properties)>now));
+    syncWarning(urgent.some(row=>row.hit));
     if(markup===lastMarkup)return;
     lastMarkup=markup;
-    alerts.dataset.state=uncertain?"unknown":activeWarning?"warning":!checked?"pending":"ready";
+    alerts.dataset.state=uncertain?"unknown":urgent.length?"warning":!checked?"pending":"ready";
     // The warning label changes at onset, but the bulletin itself is the same.
     // Preserve expanded instructions and keyboard focus by identity, not copy.
     const rowKey=d=>d.dataset.bulletin||d.id;
