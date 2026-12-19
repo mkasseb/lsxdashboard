@@ -1578,6 +1578,17 @@ async function main() {
     await run('grid outage leaves hourly forecasts usable',config('grid outage',{gridDown:true}),async({page})=>{
       await expectText(page,'#precipEvents',/unavailable/);await durations(page);await expectText(page,'#hourlyDetail',/Gusts unavailable/);
     });
+    for(const search of ['', '?desk=1'])await run('grid outage follows hourly availability '+(search||'default'),
+      config('grid outage',{search,gridDown:true,hourlyDown:true}),async({page,change})=>{
+        if(search) await page.click('#townButton');
+        const note=page.locator('#precipEvents');
+        assert.equal(await note.innerText(),'Precipitation amounts unavailable.');
+        change(config('hourly recovered',{search,gridDown:true,pop:60}));
+        await page.evaluate(()=>loadForecast());
+        assert.match(await note.innerText(),/Precipitation chances remain in the hourly forecast/);
+        await page.evaluate(()=>{feedChecks.hourly.successAt=Date.now()-FEEDS.hourly.age-1;freshnessCheck();});
+        assert.equal(await note.innerText(),'Precipitation amounts unavailable.');
+      });
     await run('hourly outage preserves independent grid totals',config('hourly outage',{hourlyDown:true,qpf:[[0,6,25.4],[6,90,0]]}),async({page})=>{
       await expectText(page,'.precip-total',/1\.00″ rain/);await expectText(page,'#hourly24',/unavailable/);assert(await page.locator('#hourlyOptions button').first().isDisabled());
     });

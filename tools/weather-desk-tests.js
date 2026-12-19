@@ -27,6 +27,18 @@ async function checkDesk(start=open){
           const rect=document.getElementById(id).getBoundingClientRect();
           return rect.height>0&&rect.bottom<=document.getElementById('jumpNav').getBoundingClientRect().top;
         }));
+        const teaser=p.locator('#areaTeaser');
+        assert.match(await teaser.innerText(),/Dry weather/);
+        assert(await teaser.evaluate(el=>{
+          const box=el.getBoundingClientRect();
+          return box.height>=44&&box.top>=0&&box.bottom<=document.querySelector('#radarCard').getBoundingClientRect().top;
+        }));
+        await teaser.click();
+        assert.equal(new URL(p.url()).hash,'#areaDiscussion');
+        assert(await p.isVisible('#areaMessages li:nth-child(2)'));
+        await p.evaluate(()=>{feedChecks.afd.successAt=Date.now()-FEEDS.afd.age-1;freshnessCheck();});
+        assert(await teaser.isHidden());
+        assert.match(await p.innerText('#areaMessages'),/unavailable/);
         await p.click('#areaMessageLink');
         assert.equal(new URL(p.url()).hash,'#areaDiscussion');
         assert(await p.evaluate(()=>AreaDesk.regional()));

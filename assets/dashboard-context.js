@@ -459,6 +459,18 @@ function activeBarText(){
   var area=w.hit==="county"?"county":w.hit==="fire"?"fire zone":"forecast zone";
   return prefix+ev+" for the selected "+area+end+". Check the affected area above.";
 }
+// Both the town controller and the regional list can repaint this link.
+// A verified town warning also owns its countdown, independently of the list.
+function syncWarningLink(){
+  var w=activeState.warning;
+  var verified=!!(w&&w.scope==="here"&&w.ends>Date.now());
+  var link=document.querySelector('#jumpNav a[href="#alertsCard"]');
+  var showWarning=verified||!!globalThis.AreaDesk?.warning();
+  link.classList.toggle("warning-live",showWarning);
+  var label=showWarning?"Warning":"Alerts";
+  if(link.textContent!==label) link.textContent=label;
+  return verified;
+}
 function applyActiveMode(){
   var root=document.documentElement, on=activeState.active&&!activeState.optOut;
   var bar=document.getElementById("activeBar"), text=document.getElementById("activeBarText"),
@@ -468,12 +480,7 @@ function applyActiveMode(){
   bar.hidden=!activeState.active;
   var words=activeBarText(); if(text.textContent!==words) text.textContent=words;
   var w=activeState.warning, countdown=document.getElementById("stormCountdown");
-  var verified=!!(w&&w.scope==="here"&&w.ends>Date.now());
-  var link=document.querySelector('#jumpNav a[href="#alertsCard"]');
-  var showWarning=globalThis.AreaDesk?.warning()??verified;
-  link.classList.toggle("warning-live",showWarning);
-  var label=showWarning?"Warning":"Alerts";
-  if(link.textContent!==label) link.textContent=label;
+  var verified=syncWarningLink();
   // The bulletin expiry controls verification. The desk clock follows the
   // official event end in the NWS banner, including open-ended events.
   var until=verified&&(root.classList.contains("desk")?w.eventEnds:w.ends);

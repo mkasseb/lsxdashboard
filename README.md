@@ -12,11 +12,11 @@ Not an official NWS product. During severe weather, defer to official warnings a
 
 Open [the branch preview](https://codex-weather-desk.lsxdashboard2.pages.dev/?desk=1) or add `?desk=1` to the local dashboard. The default route keeps the current layout. The preview uses the same live weather feeds, location controls, themes and saved views.
 
-The **LSX area** view shows warnings covering the selected town first. Each bulletin keeps its own area and end time. Expand it for the original affected area and instructions. Tornado and severe thunderstorm watches stay visible. The red navigation label indicates an active tornado, severe thunderstorm or flash flood warning covering the selected location. Check the alert status for gaps in updates.
+The **LSX area** view orders alerts by urgency. Within each tier, alerts covering the selected town come first. Each bulletin keeps its own area and end time. Expand it for the original affected area and instructions. Tornado and severe thunderstorm watches stay visible. The red navigation label indicates an active tornado, severe thunderstorm or flash flood warning covering the selected location. Check the alert status for gaps in updates.
 
 **Fit LSX** frames the office boundary. Under **Layers**, choose station temperature, wind or gusts to overlay fresh readings. These are the latest observations even during radar playback. Nearby markers separate as you zoom in.
 
-**Messages** shows all current NWS LSX Key Messages. **Stations** compares five airports with NWS daytime highs or nighttime lows, precipitation chances and forecast conditions. The phone summary labels the lowest and highest available samples. Missing values stay marked.
+**Messages** shows all current NWS LSX Key Messages. On phones, tap the first line above the radar to read the full discussion highlights. **Stations** compares five airports with NWS daytime highs or nighttime lows, precipitation chances and forecast conditions. The phone summary labels the lowest and highest available samples. Missing values stay marked.
 
 The boundary and zone membership come from the [NOAA NWS reference layers](https://mapservices.weather.noaa.gov/static/rest/services/nws_reference_maps/nws_reference_map/MapServer). Run `python3 tools/lsx-boundary.py` to refresh the checked-in geometry and codes after a boundary update, then run `python3 tools/version_assets.py --write` and review the diff.
 

@@ -179,11 +179,6 @@ var AreaDesk=WeatherDesk&&(function(){
     if(/^(Tornado|Severe Thunderstorm) Watch$/i.test(p.event)) return 2;
     return /Warning$/i.test(p.event)?3:4;
   }
-  function priority(row){
-    // A covering warning always leads. Keep tornado warnings first within
-    // the short-fuse tier and sort equal hazards by their own event ends.
-    return (row.hit&&(row.level===1||row.level===3)?0:10)+row.level;
-  }
   function bulletinKey(p){
     return [p.id,p.event,p.areaDesc,alertEventEnd(p),codes(p).join(",")].join("|");
   }
@@ -209,12 +204,6 @@ var AreaDesk=WeatherDesk&&(function(){
       '<a href="https://www.weather.gov/lsx/" target="_blank" rel="noopener">NWS St. Louis ↗</a></details>';
   }
   let regionalAlerts=[], checked=0, incomplete=false, failed=false, lastMarkup="", warning=false;
-  function syncWarning(active){
-    warning=active;
-    const link=document.querySelector('#jumpNav a[href="#alertsCard"]'), label=active?"Warning":"Alerts";
-    link.classList.toggle("warning-live",active);
-    if(link.textContent!==label) link.textContent=label;
-  }
   function receiveAlerts(data){
     if(!data){failed=true;renderAlerts();return;}
     const now=Date.now();
@@ -258,8 +247,9 @@ var AreaDesk=WeatherDesk&&(function(){
     // unexpired bulletin separate, including disjoint same-type warnings.
     // Coverage changes when the selected point moves or /points resolves,
     // independently of the regional alert request.
+    // Urgency first, then coverage within each tier. Break ties by hazard and end time.
     const ordered=live.map(f=>({f,level:rank(f.properties),hit:alertCoversMe(f)}))
-      .sort((a,b)=>priority(a)-priority(b)||
+      .sort((a,b)=>a.level-b.level||Number(!!b.hit)-Number(!!a.hit)||
         Number(b.f.properties.event==="Tornado Warning")-Number(a.f.properties.event==="Tornado Warning")||
         alertEventEnd(a.f.properties)-alertEventEnd(b.f.properties));
     const prominent=ordered.filter(row=>row.level<4), other=ordered.filter(row=>row.level===4);
@@ -268,7 +258,8 @@ var AreaDesk=WeatherDesk&&(function(){
       (uncertain?'<p>New warnings or cancellations may be missing. <a href="https://www.weather.gov/lsx/">Check NWS St. Louis ↗</a></p>':"")+
       rows(prominent)+(other.length>2?'<details id="areaOtherAlerts"><summary>'+other.length+' other alerts</summary>'+rows(other)+'</details>':rows(other));
     const urgent=prominent.filter(({f,level})=>level===1&&!(onset(f.properties)>now));
-    syncWarning(urgent.some(row=>row.hit));
+    warning=urgent.some(row=>row.hit);
+    syncWarningLink();
     if(markup===lastMarkup)return;
     lastMarkup=markup;
     alerts.dataset.state=uncertain?"unknown":urgent.length?"warning":!checked?"pending":live.length?"advisory":"ready";
@@ -298,6 +289,10 @@ var AreaDesk=WeatherDesk&&(function(){
     const m=nwsMessages, now=Date.now(), box=get("areaMessages");
     const ok=m?.status==="ready"&&feedState(feedChecks.afd,now,FEEDS.afd.age)==="ready"&&now-m.issuedAt<=NWS_MESSAGES_MAX_AGE&&
       (!m.sectionIssuedAt||now-m.sectionIssuedAt<=NWS_MESSAGES_MAX_AGE);
+    const teaser=get("areaTeaser");
+    teaser.hidden=!ok;
+    const first=ok?m.messages[0]:"";
+    if(teaser.querySelector("span").textContent!==first) teaser.querySelector("span").textContent=first;
     const text=ok?'<ul>'+m.messages.map(s=>'<li>'+esc(s)+'</li>').join("")+'</ul>':
       '<p class="area-missing">'+(m?'Current messages unavailable. <a href="https://www.weather.gov/lsx/">Read the NWS outlook ↗</a>':'Checking the latest discussion…')+'</p>';
     if(box.dataset.markup!==text){
@@ -339,8 +334,9 @@ var AreaDesk=WeatherDesk&&(function(){
     const periodName=p=>p.isDaytime?"Today's high":weatherParts(now).hour<6?"Overnight low":"Tonight's low";
     function prediction(p){
       const pop=precipChance(p.probabilityOfPrecipitation);
+      const chance=pop==null?"Chance unavailable":(pop<10?"&lt;10":pop)+"% precip.";
       return '<b>'+Math.round(p.temperature)+'°</b> '+(p.isDaytime?"high":"low")+
-        '<small>'+(pop==null?"Chance unavailable":pop+"% precip.")+'</small>'+esc(p.shortForecast);
+        '<small>'+chance+'</small>'+esc(p.shortForecast);
     }
     const rows=sites.map(s=>{
       const obs=s.reading&&now-s.reading.time<=WeatherContracts.policy.observationAge?s.reading:null;

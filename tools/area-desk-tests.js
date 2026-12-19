@@ -5,9 +5,9 @@ const {config,alert}=require('./weather-stress-tests');
 const now=Date.parse(require('./fixtures/weather/lsx-recorded.json').recordedAt);
 const deskSites=[
   ['KUIN','39.94,-91.19',58,64,'Cloudy','Rain And Snow',60],
-  ['KCOU','38.82,-92.22',61,72,'Clear','Sunny'],
-  ['KSTL','38.75,-90.37',65,74,'Fair','Sunny'],
-  ['KSLO','38.64,-88.96',62,70,'Fair','Partly Cloudy'],
+  ['KCOU','38.82,-92.22',61,72,'Clear','Sunny',2],
+  ['KSTL','38.75,-90.37',65,74,'Fair','Sunny',null],
+  ['KSLO','38.64,-88.96',62,70,'Fair','Partly Cloudy',10],
   ['KFAM','37.76,-90.43',68,79,'Clear','Sunny']
 ].map(([station,point,temp,next,condition,outlook,pop=0],i)=>({station,point,grid:(10+i)+',25',temp,next,condition,outlook,pop}));
 
@@ -54,6 +54,32 @@ async function checkWarningPriority(start){
     await load([disjoint()[0],zone]);
     assert.match(await rows.first().innerText(),/Includes Lake St. Louis, MO/);
     assert.equal(await nav.innerText(),'Warning');
+
+    const events=()=>rows.locator('strong').allTextContents();
+    await load([alert('Flood Warning',now),alert('Tornado Warning',now,true)]);
+    assert.deepEqual(await events(),['Tornado Warning','Flood Warning']);
+    assert.match(await rows.last().innerText(),/Includes Lake St. Louis/);
+    await load([alert('Severe Thunderstorm Watch',now,true),alert('Tornado Watch',now),
+      alert('Severe Thunderstorm Warning',now,true)]);
+    assert.deepEqual(await events(),['Severe Thunderstorm Warning','Tornado Watch','Severe Thunderstorm Watch']);
+    assert.match(await rows.nth(1).innerText(),/Includes Lake St. Louis/);
+    assert.equal(await nav.innerText(),'Alerts');
+
+    // The town can already have verified evidence when the regional response
+    // is incomplete. Neither controller may clear the other's warning.
+    await p.click('#townButton');
+    await p.evaluate(f=>{
+      AreaDesk.receiveAlerts({features:[],pagination:{next:'more'}});
+      renderAlertsData({features:[f]});
+      applyActiveMode();
+    },local);
+    assert(await p.evaluate(()=>AreaDesk.uncertain()&&!AreaDesk.warning()&&activeState.warning?.scope==='here'));
+    assert.equal(await nav.innerText(),'Warning');
+    await p.evaluate(()=>AreaDesk.renderAlerts());
+    assert.equal(await nav.innerText(),'Warning');
+    assert(await p.isVisible('#stormCountdown'));
+    await p.click('#areaButton');
+    assert.doesNotMatch(await p.innerText('#areaAlerts'),/No active|all clear/i);
 
     const mixed=['Flood Warning','Wind Advisory','Dense Fog Advisory','Heat Advisory','Tornado Watch','Severe Thunderstorm Watch']
       .map(event=>alert(event,now,true));
@@ -113,6 +139,10 @@ async function checkArea(start){
     assert.match(range,/High Farmington 68°/);
     assert.equal(await p.innerText('#areaTarget'),"Today's high");
     assert.match(await p.locator('#areaSites tr').first().innerText(),/64° high[\s\S]*60% precip.[\s\S]*Rain And Snow/);
+    const forecastCells=p.locator('#areaSites td:last-child');
+    assert.match(await forecastCells.nth(1).innerText(),/<10% precip/);
+    assert.match(await forecastCells.nth(2).innerText(),/Chance unavailable/);
+    assert.match(await forecastCells.nth(3).innerText(),/10% precip/);
     assert.match(range,/Farmington 79°/);
     await p.evaluate(()=>setLocation({name:'Chesterfield, MO',station:'KSUS',lat:38.65,lon:-90.55,precision:'representative'},{url:false}));
     await p.waitForFunction(()=>snapSafeSeq===locSeq);

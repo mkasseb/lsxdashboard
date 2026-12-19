@@ -377,6 +377,7 @@
   & .area-lead,& #areaDiscussion{background:var(--navy);padding:22px var(--gutter);color:white}
   & #areaDiscussion{padding-top:0;scroll-margin-top:76px}
   & .area-lead{padding-bottom:0}
+  & #areaTeaser{display:none}
   & #areaTitle{font:800 clamp(26px,2.7vw,42px)/1.12 var(--fd);letter-spacing:-.045em;color:white;margin:0 0 18px}
   & .area-credit{display:flex;flex-wrap:wrap;gap:3px 12px;align-items:center;justify-content:space-between;font-size:14px;color:var(--amber)}
   & #areaIssued{font-size:12px;color:var(--ice)}
@@ -413,7 +414,10 @@
     & .area-lead{grid-area:1/1;padding-block:16px}
     & #areaDiscussion{grid-area:4/1;padding-block:16px}
     & .area-samples{grid-area:5/1;border-top:1px solid var(--border)}
-    & #areaTitle{margin-bottom:10px}
+    & #areaTeaser:not([hidden]){display:flex;align-items:center;gap:8px;min-height:44px;color:white;text-decoration:none;font:600 14px/1.4 var(--fd)}
+    & #areaTeaser strong,& #areaTeaser b{flex:none;color:var(--amber)}
+    & #areaTeaser span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+    & #areaTeaser b{font-size:18px}
     & #areaMessages{font-size:15px}
     & .area-credit{font-size:13px}
     & #areaIssued{font-size:11px}
@@ -457,7 +461,7 @@
     & .area-lead{padding-block:12px 0}
     & #areaTitle{margin-bottom:0}
     & body:not(.radar-full) #main .top-band #radarCard:not(:has([data-retry-maps])) #rsRadar .imgwrap{
-      min-height:clamp(190px,calc(100svh - 610px - env(safe-area-inset-bottom) - env(safe-area-inset-top)),410px)
+      min-height:clamp(190px,calc(100svh - 644px - env(safe-area-inset-bottom) - env(safe-area-inset-top)),410px)
     }
     & #main .top-band #radarCard .maplock-pill{font-size:11px}
     & #main .top-band #radarCard #radarTime{font-size:13px}
@@ -473,7 +477,7 @@
     & .area-summary{grid-area:3/1}
     & .area-lead{padding-bottom:12px}
     & body:not(.radar-full) #main .top-band #radarCard:not(:has([data-retry-maps])) #rsRadar .imgwrap{
-      min-height:clamp(175px,calc(100svh - 530px - env(safe-area-inset-bottom) - env(safe-area-inset-top)),360px)
+      min-height:clamp(175px,calc(100svh - 568px - env(safe-area-inset-bottom) - env(safe-area-inset-top)),360px)
     }
   }
 }
