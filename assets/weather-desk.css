@@ -442,6 +442,7 @@
     & #areaRange{display:block;font:600 14px/1.55 var(--fd)}
     & #areaRange strong{font-size:13px;color:var(--ice)}
     & #areaRange b{font-size:16px}
+    & #areaRange small{display:block;color:var(--muted);font-size:12px}
     & #areaRange>div>span>span{white-space:nowrap}
     & #areaRange>div>span>span[aria-hidden]{color:var(--amber);padding:0 3px}
     & .area-lead{padding-block:12px}

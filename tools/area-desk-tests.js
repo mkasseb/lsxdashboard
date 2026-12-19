@@ -52,6 +52,26 @@ async function checkArea(start){
     assert.equal(await story.innerText(),copy);
     assert.equal(await p.innerText('#areaRange'),range);
     assert.equal(await alerts.count(),2);
+
+    // A bad refresh cannot silently present the previous observation as
+    // part of a complete regional snapshot or use a stale forecast extreme.
+    const quincy=p.locator('#areaSites tr').filter({hasText:'KUIN'});
+    const farmington=p.locator('#areaSites tr').filter({hasText:'KFAM'});
+    s.change({...c,deskSites:deskSites.map(x=>x.station==='KUIN'?{...x,observedStation:'KSTL'}:
+      x.station==='KFAM'?{...x,staleForecast:true}:x)});
+    await p.evaluate(()=>AreaDesk.refresh(true));
+    await p.waitForFunction(()=>!document.querySelector('#areaDataNote').textContent.startsWith('Checking'));
+    assert.equal(await quincy.locator('td').first().innerText(),'—','wrong station removes the old observation');
+    assert.equal(await farmington.locator('td').last().innerText(),'—','stale forecast is not a regional sample');
+    const partial=p.locator('#areaRange > div');
+    assert.match(await partial.first().innerText(),/4 of 5 stations/);
+    assert.match(await partial.last().innerText(),/4 of 5 stations/);
+    assert.doesNotMatch(await partial.first().innerText(),/Quincy 58°/);
+    assert.doesNotMatch(await partial.last().innerText(),/Farmington 79°/);
+    s.change(c);
+    await p.evaluate(()=>AreaDesk.refresh(true));
+    await p.waitForFunction(()=>!document.querySelector('#areaDataNote').textContent.startsWith('Checking'));
+    assert.equal(await p.innerText('#areaRange'),range);
     const pair=disjoint();
     pair[0].properties.ends=new Date(now-1000).toISOString();
     s.change({...c,alerts:pair});

@@ -223,10 +223,12 @@ async function open(c, width=390) {
         const data=feeds({...c,recorded:false,temp:sample.temp,condition:sample.condition},sample.grid);
         if(u.pathname.startsWith('/points/'))return reply(data.points);
         if(u.pathname.endsWith('/observations/latest')){
-          data.observation.properties.station='https://api.weather.gov/stations/'+sample.station;
+          data.observation.properties.station='https://api.weather.gov/stations/'+(sample.observedStation||sample.station);
           return reply(data.observation);
         }
-        return reply(feeds({...c,temp:sample.next,condition:sample.outlook},sample.grid).hourly);
+        const forecast=feeds({...c,temp:sample.next,condition:sample.outlook},sample.grid).hourly;
+        if(sample.staleForecast) forecast.properties.updateTime=new Date(c.now-24*H).toISOString();
+        return reply(forecast);
       }
       const chosen=scenario.byId?.[id]||c;
       const f=chosen.recorded?clone(recorded.responses):feeds(chosen,id);

@@ -267,9 +267,12 @@ var AreaDesk=WeatherDesk&&(function(){
   }
   async function observation(site){
     const obs=await getJSON(API+"/stations/"+site.id+"/observations/latest",HEADERS);
-    if(obs?.properties?.station?.split("/").pop()!==site.id) return;
-    site.reading=WeatherContracts.observation(obs,Date.now(),null,true);
-    site.condition=obs.properties.textDescription;
+    const p=obs?.properties, station=p?.station;
+    const verified=typeof station==="string"&&station.split("/").pop()===site.id;
+    // A response that cannot verify the station must not keep its row
+    // looking current. Other stations and this station's forecast still stand.
+    site.reading=verified?WeatherContracts.observation(obs,Date.now(),null,true):null;
+    site.condition=site.reading&&typeof p.textDescription==="string"?p.textDescription:"";
   }
   function renderSites(){
     const now=Date.now(), valid=Math.floor(now/hour)*hour+3*hour;
@@ -301,8 +304,10 @@ var AreaDesk=WeatherDesk&&(function(){
     const range=get("areaRange");
     const times=observations.map(x=>x.time);
     const observed=times.length&&Math.max(...times)-Math.min(...times)<60000?" · "+clock(times[0]):"";
-    const summary='<div><strong>Obs'+(observed||"erved")+'</strong><span>'+pair(observations)+'</span></div>'+
-      '<div><strong>Forecast · '+weatherTime(valid,{hour:"numeric"})+'</strong><span>'+pair(forecasts)+'</span></div>';
+    const sampleSummary=list=>pair(list)+(list.length>0&&list.length<sites.length?
+      '<small>'+list.length+' of '+sites.length+' stations</small>':"");
+    const summary='<div><strong>Obs'+(observed||"erved")+'</strong><span>'+sampleSummary(observations)+'</span></div>'+
+      '<div><strong>Forecast · '+weatherTime(valid,{hour:"numeric"})+'</strong><span>'+sampleSummary(forecasts)+'</span></div>';
     if(range.dataset.summary!==summary){range.innerHTML=summary;range.dataset.summary=summary;}
     const table=get("areaSites");
     if(table.dataset.rows!==rows){table.innerHTML=rows;table.dataset.rows=rows;}
