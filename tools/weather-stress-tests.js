@@ -49,6 +49,7 @@ function feeds(c, id='0') {
   const daily=Array.from({length:14},(_,i)=>{
     const p=clone(periods[i*12]);p.name=i===0?'Today':i%2?'Tonight':'Thursday';p.detailedForecast='Scenario '+c.name;p.endTime=stamp(start+(i+1)*12*H);return p;
   });
+  if(c.dayHigh!=null)daily[0].temperature=c.dayHigh;
   if(c.extendedSample){
     const days=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
     const high=[58,63,46,48,48,49,54], low=[50,32,25,25,29,30,35];
@@ -223,6 +224,7 @@ async function open(c, width=390) {
         const data=feeds({...c,recorded:false,temp:sample.temp,condition:sample.condition},sample.grid);
         if(u.pathname.startsWith('/points/'))return reply(data.points);
         if(u.pathname.endsWith('/observations/latest')){
+          if(sample.gust!=null)data.observation.properties.windGust={value:sample.gust,unitCode:'wmoUnit:mi_h-1'};
           data.observation.properties.station='https://api.weather.gov/stations/'+(sample.observedStation||sample.station);
           return reply(data.observation);
         }

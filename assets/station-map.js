@@ -65,10 +65,10 @@ function stnColor(v,mode){
   if(mode==="wind") return windColor(v);    // their own palettes are correct, not duplication
   return tChip(v);                          // temp & feels-like: the shared ramp
 }
-function stnMarkerHTML(o,mode,isExtreme){
+function stnMarkerHTML(o,mode,isExtreme,label){
   var v=stnValue(o,mode);
   if(v==null) return null;
-  var id=o.id.replace(/^K/,""), col=stnColor(v,mode), inner;
+  var id=label||o.id.replace(/^K/,""), col=stnColor(v,mode), inner;
   if(mode==="wind"){
     /* Speed without a direction is a VRB wind, not a calm one — METAR files VRB05KT when the
        direction is wandering, and the API hands that over as speed with a null direction. The

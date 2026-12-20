@@ -230,6 +230,9 @@ function renderHeroToday(){
     // Before sunrise a night-only opening period can be followed by *today's* high.
     var first=smart.days[0], day=nextDay?smart.days[1].day:first.day;
     var early=nextDay&&forecastCalendarKey(day)===weatherParts().key;
+    var peak=globalThis.WeatherDesk?.observedHigh(current.station,heroNow.temp,heroNow.observation?.raw?.properties?.timestamp);
+    var reached=peak!=null&&peak>=hi&&forecastCalendarKey(day)===weatherParts().key;
+    if(reached) hi=peak;
     var scale=observationScale(r,heroNow.temp);
     function pct(n){return (n*100).toFixed(1)+"%";}
     var mark=scale.mark==null?"":'<b style="left:'+pct(scale.mark)+'"></b>';
@@ -238,10 +241,10 @@ function renderHeroToday(){
       +'<span class="cr-end">'+(early?'Overnight':'Tonight')+' low <strong '+tvAttr(lo,"cr-lo")+'>'+lo+'°</strong></span>'
       +'<span class="cc-track" aria-hidden="true"><i style="left:'+pct(scale.left)+';right:'+pct(scale.right)
         +';background:'+tGrad(lo,hi)+'"></i>'+mark+'</span>'
-      +'<span class="cr-end"><strong '+tvAttr(hi,"cr-hi")+'>'+hi+'°</strong> high '+(nextDay&&!early?'tomorrow':'today')+'</span>'
+      +'<span class="cr-end"><strong '+tvAttr(hi,"cr-hi")+'>'+hi+'°</strong> '+(reached?'High so far':nextDay&&!early?'high tomorrow':'high today')+'</span>'
       +(r.drop!=null?'<span class="cr-drop">'+r.drop+'° colder</span>':'')
       +'</div>';
-    if(scale.delta) out+='<div class="cr-delta">Station reading is '+Math.abs(scale.delta)+'° '
+    if(scale.delta&&!reached) out+='<div class="cr-delta">Station reading is '+Math.abs(scale.delta)+'° '
       +(scale.delta>0?'above':'below')+' the forecast range.</div>';
   }
   // Sun line: lead with whichever event is still ahead — that's the one worth planning around.

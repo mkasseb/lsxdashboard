@@ -112,7 +112,30 @@ async function checkWarningPriority(start){
     console.log('PASS covering polygon and zone, alert tiers and cross-office coverage');
   }finally{await s.context.close();}
 }
+async function checkWarmAfternoon(start){
+  const stations=deskSites.map((s,i)=>({...s,temp:63,next:61,pop:2,condition:'Clear',outlook:'Sunny',gust:i?20:32}));
+  const c=config('observation above high',{search:'?desk=1',now,temp:63,dayHigh:61,deskSites:stations});
+  const s=await start(c,390), p=s.page;
+  try{
+    await p.waitForFunction(()=>document.querySelector('#areaDataNote').textContent.includes('below 10%'));
+    assert.match(await p.innerText('#areaNow'),/63°.*Clear/);
+    assert.match(await p.innerText('#areaGust'),/20–32 mph/);
+    assert.equal(await p.locator('#areaSites tr').filter({hasText:'63° High so far'}).count(),5);
+    assert.doesNotMatch(await p.innerText('#areaSites'),/61°|10%/);
+    assert.equal(await p.locator('#areaDays .area-strip > div').count(),5);
+    assert.match(await p.innerText('#townForecast'),/63°/);
+    s.change({...c,deskSites:stations.map(x=>({...x,temp:59}))});
+    await p.evaluate(()=>AreaDesk.refresh(true));
+    await p.waitForFunction(()=>document.querySelector('#areaNow').textContent.includes('59°'));
+    assert.match(await p.innerText('#areaSites'),/63° High so far/);
+    await p.click('#townForecast');
+    assert.match(await p.innerText('#ccToday'),/63° High so far/i);
+    assert.deepEqual(s.errors,[]);
+    console.log('PASS regional and town highs, five-day outlook, gusts and low precipitation chances');
+  }finally{await s.context.close();}
+}
 async function checkArea(start){
+  await checkWarmAfternoon(start);
   await checkWarningPriority(start);
   const c=config('disjoint warnings',{search:'?desk=1',now,touch:true,recorded:true,deskSites,maps:true,mapTilesDown:true,alerts:disjoint()});
   const s=await start(c,390), p=s.page;
@@ -135,8 +158,8 @@ async function checkArea(start){
     assert.match(copy,/Dry weather/);
     assert.match(copy,/Light rain/);
     assert.equal(await story.locator('details').count(),0);
-    assert.match(range,/Low Quincy 58°/);
-    assert.match(range,/High Farmington 68°/);
+    assert.match(range,/Coolest Quincy 58°/);
+    assert.match(range,/Warmest Farmington 68°/);
     assert.equal(await p.innerText('#areaTarget'),"Today's high");
     assert.match(await p.locator('#areaSites tr').first().innerText(),/64° high[\s\S]*60% precip.[\s\S]*Rain And Snow/);
     const forecastCells=p.locator('#areaSites td:last-child');
@@ -152,14 +175,14 @@ async function checkArea(start){
 
     // A bad refresh cannot silently present the previous observation as
     // part of a complete regional snapshot or use a stale forecast extreme.
-    const quincy=p.locator('#areaSites tr').filter({hasText:'KUIN'});
-    const farmington=p.locator('#areaSites tr').filter({hasText:'KFAM'});
+    const quincy=p.locator('#areaSites [data-station=KUIN]');
+    const farmington=p.locator('#areaSites [data-station=KFAM]');
     s.change({...c,deskSites:deskSites.map(x=>x.station==='KUIN'?{...x,observedStation:'KSTL'}:
       x.station==='KFAM'?{...x,staleForecast:true}:x)});
     await p.evaluate(()=>AreaDesk.refresh(true));
     await p.waitForFunction(()=>!document.querySelector('#areaDataNote').textContent.startsWith('Checking'));
-    assert.equal(await quincy.locator('td').first().innerText(),'—','wrong station removes the old observation');
-    assert.equal(await farmington.locator('td').last().innerText(),'—','stale forecast is not a regional sample');
+    assert.equal(await quincy.locator('td').first().innerText(),'No recent report','wrong station removes the old observation');
+    assert.equal(await farmington.locator('td').last().innerText(),'Unavailable','stale forecast is not a regional sample');
     const partial=p.locator('#areaRange > div');
     assert.match(await partial.first().innerText(),/4 of 5 stations/);
     assert.match(await partial.last().innerText(),/4 of 5 stations/);

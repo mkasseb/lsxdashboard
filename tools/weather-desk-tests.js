@@ -27,8 +27,15 @@ async function checkDesk(start=open){
           const rect=document.getElementById(id).getBoundingClientRect();
           return rect.height>0&&rect.bottom<=document.getElementById('jumpNav').getBoundingClientRect().top;
         }));
+        assert(await p.isHidden('#statusDot'));
+        assert(await p.isHidden('#lastUpdate'));
+        assert.match(await p.innerText('#areaNow'),/58–68°/);
+        assert(await p.locator('#areaNow').evaluate(el=>el.getBoundingClientRect().bottom<document.getElementById('radar').getBoundingClientRect().top));
+        await p.waitForSelector('#radar.station-labels .stn2');
+        assert.match(await p.innerText('#radar'),/St. Louis/);
+        assert(await p.isHidden('#radar .leaflet-label-pane'));
         const teaser=p.locator('#areaTeaser');
-        assert.match(await teaser.innerText(),/Dry weather/);
+        assert.match(await teaser.innerText(),/Light rain/);
         assert(await teaser.evaluate(el=>{
           const box=el.getBoundingClientRect();
           return box.height>=44&&box.top>=0&&box.bottom<=document.querySelector('#radarCard').getBoundingClientRect().top;

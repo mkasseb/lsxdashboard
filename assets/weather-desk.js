@@ -66,7 +66,7 @@ var WeatherDesk=(function(){
   });
   function radarTitle(){
     get("skyTitle").textContent=skyOn.radar?(radarView.source==="regional"?"Regional radar":
-      radarView.product==="velocity"?"KLSX velocity":root.classList.contains("area-mode")?"LSX radar":"Local radar")+(skyOn.sat?" + satellite":""):skyOn.sat?"Satellite":"Map";
+      radarView.product==="velocity"?"KLSX velocity":root.classList.contains("area-mode")?"Area radar":"Local radar")+(skyOn.sat?" + satellite":""):skyOn.sat?"Satellite":"Map";
   }
 
   let source, stamp, selected, slots=[];
@@ -178,5 +178,16 @@ var WeatherDesk=(function(){
     if(valid.length) paint(start,valid);
     else{rail.replaceChildren();get("deskReading").textContent="";}
   }
-  return {sync,reset,radarTitle};
+  // Only readings actually seen this Central day, scoped to the reporting station.
+  const highs=new Map();
+  function observedHigh(id,temp,time){
+    const date=weatherParts().key, prior=highs.get(id);
+    let high=prior?.date===date?prior.high:null;
+    if(id&&Number.isFinite(temp)&&time&&weatherParts(time).key===date){
+      high=Math.max(high??temp,temp);
+      highs.set(id,{date,high});
+    }
+    return high;
+  }
+  return {sync,reset,radarTitle,observedHigh};
 })();

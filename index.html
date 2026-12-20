@@ -58,7 +58,7 @@
 <link rel="preload" href="/assets/fonts/ibm-plex-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/ibm-plex-mono-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/dashboard.css?v=e2b58c20e5f96a5a">
-<link rel="stylesheet" href="/assets/weather-desk.css?v=a61e8a22da8b0ebf">
+<link rel="stylesheet" href="/assets/weather-desk.css?v=8228760b8b714e7d">
 </head>
 <body>
 <!-- First focusable thing on the page, and deliberately ahead of the sprite so it stays that way.
@@ -673,33 +673,39 @@
 <script src="/assets/model-data.js?v=aa9f38687b71f14d" data-worker-src="/assets/model-worker.js?v=3df9c3b9bd2c3bc4"></script>
 <script src="/assets/forecast-range.js?v=1f03ffd57cdb960b"></script>
 <script src="/assets/hourly-range.js?v=1b6f8ee2cab42123"></script>
-<script src="/assets/radar-map.js?v=564620a68c674ba8"></script>
-<script src="/assets/station-map.js?v=a0bb062224e47d11"></script>
+<script src="/assets/radar-map.js?v=8dc68cd9a6c78581"></script>
+<script src="/assets/station-map.js?v=6afabbad9c330f70"></script>
 <script src="/assets/map-runtime.js?v=a95fbf38cd126425"></script>
 <script src="/assets/location-controls.js?v=a8a78ea9b4be7fcc"></script>
 <script src="/assets/saved-view.js?v=6eab124901607437"></script>
-<script src="/assets/climate-view.js?v=c568583d28292d60"></script>
+<script src="/assets/climate-view.js?v=4fe8dfdbcaf59a75"></script>
 <!-- The desk is an opt-in presentation of the same dashboard. Its illustration
      depicts the riverfront. Weather information always comes from the feeds. -->
 <template id="deskTemplate">
-  <button type="button" id="areaButton">LSX area</button>
+  <button type="button" id="areaButton" title="NWS St. Louis forecast area (LSX)">St. Louis area</button>
   <button type="button" id="townButton"></button>
   <a id="areaMessageLink" href="#areaDiscussion"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg>Messages</a>
   <a id="areaStationLink" href="#areaSamples"><svg class="ic" aria-hidden="true"><use href="#i-stats"/></svg>Stations</a>
   <div id="areaAlerts" role="region" aria-label="LSX area alerts" aria-live="polite"></div>
   <section id="areaBrief" aria-labelledby="areaTitle">
     <div class="area-lead">
-      <h2 id="areaTitle">St. Louis forecast area</h2>
+      <h2 id="areaTitle">St. Louis area now</h2>
+      <div id="areaNow"></div>
+      <div id="areaGust" hidden></div>
       <a id="areaTeaser" href="#areaDiscussion" hidden><strong>NWS messages</strong><span></span><b aria-hidden="true">↓</b></a>
     </div>
     <div class="area-summary">
-      <a id="sampleLink" href="#areaSamples"><span>Station samples · °F · CT</span><span>All stations ↓</span></a>
+      <a id="sampleLink" href="#areaSamples"><span>Around the region</span><span>All stations ↓</span></a>
       <div id="areaRange"></div>
     </div>
     <div id="areaDiscussion">
-      <div class="area-credit"><strong>NWS LSX Key Messages</strong><span id="areaIssued"></span></div>
+      <div class="area-credit"><strong>Weather Service highlights</strong><span id="areaIssued"></span></div>
       <div id="areaMessages"></div>
     </div>
+    <section id="areaWeek" aria-labelledby="areaWeekTitle">
+      <h3 id="areaWeekTitle" title="St. Louis Lambert International Airport (KSTL)">Next 5 days · St. Louis</h3>
+      <div id="areaDays"></div>
+    </section>
     <div class="area-samples" id="areaSamples">
       <table>
         <caption>Across the region</caption>
@@ -712,6 +718,7 @@
   </section>
   <label class="radar-product" id="areaPlot">Stations
     <select id="areaPlotMode">
+      <option value="auto">Auto</option>
       <option value="">Off</option>
       <option value="temp">Temp · °F</option>
       <option value="wind">Wind · mph</option>
@@ -719,8 +726,8 @@
     </select>
   </label>
   <p id="areaPlotStatus" role="status" hidden></p>
-  <button type="button" id="areaFit" aria-label="Fit LSX forecast area on radar">Fit LSX</button>
-  <button type="button" id="townForecast"></button>
+  <button type="button" id="areaFit" title="Fit LSX forecast area on radar">Show whole area</button>
+  <button type="button" id="townForecast"><strong></strong><span></span></button>
   <svg class="desk-mark" viewBox="0 0 44 40" fill="none" aria-hidden="true">
     <path d="M7 22a15 15 0 1 1 30 0" fill="#ffbd47"/>
     <path d="M2 25c12 5 22-6 40-1M6 31c12 4 20-5 33-2M12 36c9 1 15-3 20-2" stroke="#a0e3ff" stroke-width="3" stroke-linecap="round"/>
@@ -778,9 +785,9 @@
     <div id="deskReading" role="status"></div>
   </section>
 </template>
-<script src="/assets/weather-desk.js?v=d0b7e7f33959a549"></script>
+<script src="/assets/weather-desk.js?v=4c38806fb50c51e6"></script>
 <script src="/assets/lsx-boundary.js?v=9633b808c828475b"></script>
-<script src="/assets/area-desk.js?v=bfd6bc5311f820c0"></script>
+<script src="/assets/area-desk.js?v=69e4208fe56c9929"></script>
 <script src="/assets/dashboard.js?v=221ae19837205265"></script>
 </body>
 </html>

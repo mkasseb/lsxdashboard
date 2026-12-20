@@ -958,7 +958,7 @@ function syncSkyMeta(){
   var lk=document.getElementById("rsLink");
   if(lk) lk.innerHTML = skyOn.radar
     ? (radarView.source==="klsx"
-      ? '<a href="https://radar.weather.gov/station/KLSX/standard" target="_blank" rel="noopener">Official KLSX ↗</a>'
+      ? '<a href="https://radar.weather.gov/station/KLSX/standard" target="_blank" rel="noopener">'+(globalThis.WeatherDesk?'NWS radar':'Official KLSX')+' ↗</a>'
       : '<a href="https://radar.weather.gov/" target="_blank" rel="noopener">Official radar ↗</a>')
     : '<a href="https://www.star.nesdis.noaa.gov/GOES/sector.php?sat=G19&amp;sector=umv" target="_blank" rel="noopener">GOES loop ↗</a>';
   var bits=[];
@@ -1054,7 +1054,10 @@ function syncRadarProductUI(retryLegend){
   if(regional) regional.hidden=station;
   if(local) local.hidden=!station;
   var title=document.getElementById("stationLegendTitle"), img=document.getElementById("stationLegendImage");
-  if(title) title.textContent=velocity?"Radial velocity · knots":"Reflectivity · dBZ";
+  if(title){
+    title.textContent=velocity?"Radial velocity · knots":globalThis.WeatherDesk?"Precipitation intensity":"Reflectivity · dBZ";
+    if(globalThis.WeatherDesk) title.title=velocity?"Radial velocity · knots":"Reflectivity · dBZ";
+  }
   if(img&&station){
     var url=KLSX_WMS+"?service=WMS&request=GetLegendGraphic&format=image/png&layer="+radarProduct().layer;
     loadRadarLegend(img,url,!!retryLegend);
