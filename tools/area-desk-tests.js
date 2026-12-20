@@ -38,9 +38,12 @@ async function checkWarningPriority(start){
     await p.evaluate(()=>loadAlerts());
   };
   try{
+    await p.click('#areaSwitch');
     await p.waitForSelector('#activeBar');
     assert(await p.isVisible('#areaAlerts'));
     assert.match(await rows.first().innerText(),/Includes Lake St. Louis, MO/);
+    assert.match(await rows.first().locator('summary').innerText(),/NWS instructions/);
+    assert.doesNotMatch(await p.innerText('#activeBar'),/polygon|storm layout/i);
     assert.equal(await rows.last().locator('.area-hit').count(),0);
     assert.equal(await nav.innerText(),'Warning');
     await nav.hover();
@@ -107,29 +110,41 @@ async function checkWarningPriority(start){
     s.change({...c,now:night});
     await p.evaluate(()=>AreaDesk.refresh(true));
     await p.waitForFunction(()=>document.querySelector('#areaTarget').textContent==="Tonight's low");
-    assert.match(await p.locator('#areaSites tr').first().innerText(),/64° low/);
+    assert.match(await p.locator('#areaSites tr').first().innerText(),/64° Tonight.s low/);
     assert.deepEqual(s.errors,[]);
     console.log('PASS covering polygon and zone, alert tiers and cross-office coverage');
   }finally{await s.context.close();}
 }
 async function checkWarmAfternoon(start){
-  const stations=deskSites.map((s,i)=>({...s,temp:63,next:61,pop:2,condition:'Clear',outlook:'Sunny',gust:i?20:32}));
+  const stations=deskSites.map((s,i)=>({...s,temp:63,next:61,pop:2,condition:'Clear',outlook:'Sunny',night:{temp:45,pop:2,condition:"Clear"},gust:i?20:32}));
   const c=config('observation above high',{search:'?desk=1',now,temp:63,dayHigh:61,deskSites:stations});
   const s=await start(c,390), p=s.page;
   try{
+    await p.click('#areaSwitch');
     await p.waitForFunction(()=>document.querySelector('#areaDataNote').textContent.includes('below 10%'));
     assert.match(await p.innerText('#areaNow'),/63°.*Clear/);
     assert.match(await p.innerText('#areaGust'),/20–32 mph/);
-    assert.equal(await p.locator('#areaSites tr').filter({hasText:'63° High so far'}).count(),5);
+    assert.equal(await p.locator('#areaSites tr').filter({hasText:"45° Tonight's low"}).count(),5);
     assert.doesNotMatch(await p.innerText('#areaSites'),/61°|10%/);
     assert.equal(await p.locator('#areaDays .area-strip > div').count(),5);
     assert.match(await p.innerText('#townForecast'),/63°/);
     s.change({...c,deskSites:stations.map(x=>({...x,temp:59}))});
     await p.evaluate(()=>AreaDesk.refresh(true));
     await p.waitForFunction(()=>document.querySelector('#areaNow').textContent.includes('59°'));
-    assert.match(await p.innerText('#areaSites'),/63° High so far/);
+    assert.match(await p.innerText('#areaSites'),/45° Tonight.s low/);
     await p.click('#townForecast');
-    assert.match(await p.innerText('#ccToday'),/63° High so far/i);
+    assert.match(await p.innerText('#ccToday'),/high tomorrow/i);
+    await p.click('#areaButton');
+    const late=now+8*3600000;
+    await p.clock.setSystemTime(new Date(late));
+    s.change({...c,now:late,temp:59,deskSites:stations.map(x=>({...x,temp:59,night:{temp:44,pop:94,condition:'Rain'}}))});
+    await p.reload();
+    await p.waitForFunction(()=>document.querySelector('#areaSites').textContent.includes('44°'));
+    assert.match(await p.innerText('#areaSites'),/59°[\s\S]*44° Tonight.s low/);
+    assert.match(await p.innerText('#areaDays'),/94%/);
+    assert.equal(await p.locator('#areaDays img').first().getAttribute('alt'),'Rain');
+    await p.click('#townButton');
+    await p.waitForFunction(()=>document.querySelector('#ccToday')?.textContent.includes('high tomorrow'));
     assert.deepEqual(s.errors,[]);
     console.log('PASS regional and town highs, five-day outlook, gusts and low precipitation chances');
   }finally{await s.context.close();}
@@ -141,6 +156,7 @@ async function checkArea(start){
   const s=await start(c,390), p=s.page;
   try{
     await p.setViewportSize({width:390,height:844});
+    await p.click('#areaSwitch');
     await p.waitForFunction(()=>rvMap&&radarDown());
     await p.waitForFunction(()=>document.querySelector('#areaSites').textContent.includes('79°'));
     const alerts=p.locator('#areaAlerts .area-event'), story=p.locator('#areaMessages');

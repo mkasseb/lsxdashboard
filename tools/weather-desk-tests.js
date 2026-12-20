@@ -4,13 +4,45 @@ const assert=require('node:assert/strict');
 const {open,config,setBrowser,alert,openLocationPanel}=require('./weather-stress-tests');
 const now=Date.parse(require('./fixtures/weather/lsx-recorded.json').recordedAt);
 
+async function checkPlanning(start){
+  const c=config('local planning',{search:'?desk=1',recorded:false,now,temp:64,condition:'Sunny',pop:5,maps:true});
+  const s=await start(c,390),p=s.page;
+  try{
+    await p.waitForSelector('#areaSwitch');
+    await p.evaluate(()=>setLocation({name:'Chesterfield, MO',station:'KSUS',lat:38.65,lon:-90.55,precision:'representative'},{save:true}));
+    await p.waitForSelector('#deskTiming');
+    assert(await p.isVisible('#currentCard'));
+    assert.match(await p.innerText('#deskTiming'),/below 30%/);
+    assert.match(await p.innerText('#dayAheadText'),/Tomorrow’s high/);
+    assert.equal(await p.evaluate(()=>document.documentElement.dataset.townRadar),'quiet');
+    assert(await p.isHidden('#deskChanges'));
+    const later=now+10*60000;
+    s.change({...c,now:later,temp:72,delayedRain:true});
+    await p.clock.setSystemTime(new Date(later));
+    await p.evaluate(()=>loadForecast());
+    assert.match(await p.innerText('#deskTiming'),/Rain possible.*80%/);
+    assert(await p.isVisible('#deskChanges'));
+    assert.match(await p.innerText('#deskChanges'),/5% → 80%[\s\S]*64° → 72°/);
+    await p.evaluate(()=>setLocation({name:'St. Charles, MO',lat:38.78,lon:-90.48,precision:'representative'},{save:true}));
+    await p.waitForSelector('#deskTiming');
+    assert(await p.isHidden('#deskChanges'));
+    assert.deepEqual(s.errors,[]);
+    console.log('PASS personalized town, briefing, rain timing and same-grid changes');
+  }finally{await s.context.close();}
+}
+
 async function checkDesk(start=open){
+  await checkPlanning(start);
   await require("./area-desk-tests").checkArea(start);
   for(const width of [320,390,768,1366]){
     const c=config('weather desk',{search:'?desk=1',recorded:true,now,deskSites:require("./area-desk-tests").deskSites,aqi:32,uv:4,maps:true,touch:width<600});
     const session=await start(c,width), p=session.page;
     const fits=async()=>assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'horizontal overflow at '+width);
     try{
+      assert.equal(await p.innerText('#areaTitle'),'St. Louis metro');
+      assert.equal(await p.locator('#areaSites tr').count(),6);
+      assert.match(await p.innerText('#areaSites'),/Chesterfield[\s\S]*Belleville/);
+      await p.click('#areaSwitch');
       await p.waitForFunction(()=>document.querySelector("#areaSites").textContent.includes("79°"));
       await fits();
       assert.match(await p.innerText("#areaAlerts"),/No active NWS alerts/);
@@ -32,7 +64,9 @@ async function checkDesk(start=open){
         assert.match(await p.innerText('#areaNow'),/58–68°/);
         assert(await p.locator('#areaNow').evaluate(el=>el.getBoundingClientRect().bottom<document.getElementById('radar').getBoundingClientRect().top));
         await p.waitForSelector('#radar.station-labels .stn2');
-        assert.match(await p.innerText('#radar'),/St. Louis/);
+        await p.waitForFunction(()=>document.querySelectorAll('#radar .desk-compact').length===5);
+        assert.match(await p.locator('#radar .desk-compact[title="St. Louis"]').innerText(),/65°/);
+        assert.match(await p.innerText('#radar'),/58°[\s\S]*68°/);
         assert(await p.isHidden('#radar .leaflet-label-pane'));
         const teaser=p.locator('#areaTeaser');
         assert.match(await teaser.innerText(),/Light rain/);

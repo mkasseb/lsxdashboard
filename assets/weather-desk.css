@@ -506,3 +506,42 @@
     }
   }
 }
+
+/* Local planning and metro controls. */
+.desk #deskTiming{margin:0 0 10px;padding:8px 12px;border-left:3px solid var(--accent);background:var(--inset);color:var(--text);font:700 14px/1.45 var(--fd)}
+.desk.area-mode .area-head{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.desk.area-mode #areaTitle{margin:0}
+.desk.area-mode #areaSwitch{background:transparent;color:var(--ice);border:0;text-decoration:underline;text-underline-offset:3px;cursor:pointer;font:700 14px var(--fd);min-height:44px;padding:0 4px}
+.desk.area-mode #areaSites th small{display:block;font:500 12px/1.35 var(--fd);color:var(--muted);margin-top:4px}
+.desk.area-mode #areaAlerts summary:has(.area-action){flex-wrap:wrap}
+.desk.area-mode #areaAlerts .area-event summary>.area-action{flex:0 0 100%;order:2;border-top:1px solid var(--border);padding-top:8px;white-space:pre-line;font:650 15px/1.45 var(--fd)}
+.desk #main #activeBar.desk-ended{background:var(--inset);border-color:var(--border);color:var(--text)}
+.desk #main #activeBar.desk-ended :is(a,button){color:var(--accent)}
+@media(max-width:900px){
+  .desk:is(.area-mode[data-area-radar=quiet],:not(.area-mode)[data-town-radar=quiet]):not(.lsx-active) body:not(.radar-full) #main .top-band #radarCard:not(:has([data-retry-maps])) #rsRadar .imgwrap{min-height:clamp(155px,43vw,238px)}
+  .desk:is(.area-mode[data-area-radar=wet],:not(.area-mode)[data-town-radar=wet]) body:not(.radar-full) #main .top-band #radarCard:not(:has([data-retry-maps])) #rsRadar .imgwrap{min-height:clamp(268px,76vw,440px)}
+  .desk:is(.lsx-active,.area-mode[data-area-radar=warning],:not(.area-mode)[data-town-radar=warning]) body:not(.radar-full) #main .top-band #radarCard:not(:has([data-retry-maps])) #rsRadar .imgwrap{min-height:clamp(305px,48svh,540px)}
+  .desk.area-mode .area-head{margin-block:-6px}
+}
+.desk #deskChanges{margin:0 0 12px;font:650 14px/1.55 var(--fd)}
+.desk #deskChanges strong{color:var(--accent);display:block}
+.desk #deskChanges span{white-space:pre-line}
+.desk #radar .desk-compact .stn2{margin-top:-9px}
+.desk #radar .desk-compact .stn2-v{padding:3px 5px;font-size:12px}
+.desk #radar .desk-compact .stn2-id{display:none}
+@media(max-width:375px){
+  .desk.area-mode #townForecast{display:grid;grid-template-columns:1fr auto}
+  .desk.area-mode #townForecast:after{grid-area:1/2/3/3}
+  .desk.area-mode #main .top-band #radarCard #areaRadarStamp #radarTime{font-size:12px;padding-left:10px}
+}
+.desk #deskChoose{display:none}
+@media(max-width:800px){
+  .desk.area-mode .sticky-context{gap:5px}
+  .desk.area-mode #deskChoose{display:grid;place-items:center;margin-left:auto;flex:none;cursor:pointer;width:44px;height:44px;border:0;border-radius:50%;color:var(--accent);background:var(--inset)}
+  .desk.area-mode #deskChoose svg{width:20px;height:20px}
+}
+.desk #radar .desk-compact .stn2-v{pointer-events:auto;cursor:help}
+@media(max-width:519px){
+  .desk.area-mode #main .top-band #radarCard:has(.desk-compact) .maplock{align-items:flex-start;padding-top:6px}
+  .desk.area-mode #main .top-band #radarCard:has(.desk-compact) .maplock-pill{padding:5px 8px}
+}

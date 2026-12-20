@@ -118,11 +118,47 @@ var WeatherDesk=(function(){
     get(id).onclick=()=>rail.scrollBy({left:direction*rail.clientWidth*.85});
   }
 
+  function briefing(H,now){
+    if(!dayAheadText(H,now)) return "";
+    const last=H[5], change=last.t-H[0].t;
+    const trend=Math.abs(change)<4?"Around "+last.t: (change>0?"Warming to ":"Cooling to ")+last.t;
+    const lead=trend+"° by "+whenWord(last.d,new Date(now));
+    const details=[];
+    const next=H.slice(0,6);
+    const concern=next.find(h=>h.thund||h.wint)||next.find(h=>h.fog||h.mph>=25);
+    if(concern) details.push((concern.thund||concern.wint||concern.fog?concern.condition:"Strong winds")+" around "+whenWord(concern.d,new Date(now)));
+    else if(last.condition) details.push(last.condition);
+    if(feedState(feedChecks.daily,now,FEEDS.daily.age)==="ready"){
+      const tomorrow=weatherParts(weatherDay(now).getTime()+86400000).key;
+      const day=smart.days?.find(d=>d.day&&forecastCalendarKey(d.day)===tomorrow)?.day;
+      if(day) details.push("Tomorrow’s high "+day.temperature+"°");
+    }
+    return [lead,...details].join(" · ");
+  }
+  // Report the first continuous stretch of elevated hourly probabilities.
+  // Gaps, wintry precipitation and thunder must never turn into a dry forecast.
+  function timing(list){
+    const first=list.findIndex(h=>h&&h.pop>=30);
+    if(first<0){
+      if(list.some(h=>!h||h.pop==null)) return "Some hourly precipitation chances are unavailable";
+      if(list.some(h=>h.thund||h.wint||/rain|drizzle|shower/i.test(h.condition))) return "Precipitation possible · Hourly chances below 30%";
+      return "Precipitation chances below 30% for the next 24 hours";
+    }
+    let end=first;
+    while(list[end+1]?.pop>=30) end++;
+    const group=list.slice(first,end+1);
+    const rain=group.every(h=>!h.wint&&/rain|shower|drizzle/i.test(h.condition));
+    const type=rain?"Rain":"Precipitation";
+    const peak=Math.max(...group.map(h=>h.pop));
+    return type+" possible · "+windowSpan(group[0].d,group.at(-1).end,new Date())+
+      " · Up to "+peak+"%"+(group.some(h=>h.thund)?" · Thunderstorms possible":"");
+  }
   function paint(start,valid){
     const focused=rail.contains(document.activeElement);
     const scroll=rail.scrollLeft;
     const byTime=new Map(valid.map(h=>[+h.d,h]));
     slots=Array.from({length:24},(_,i)=>byTime.get(start+i*hour));
+    get("deskTiming").textContent=timing(slots);
     const temps=valid.map(h=>h.t),hi=Math.max(...temps),lo=Math.min(...temps);
     // Give each column its own half-segments. Missing hours break the line.
     const y=h=>24-(h.t-(lo+hi)/2)*34/Math.max(8,hi-lo);
@@ -142,7 +178,51 @@ var WeatherDesk=(function(){
     edges();
     if(focused) rail.querySelector('[aria-pressed="true"]').focus({preventScroll:true});
   }
+  // Remember just one public NWS grid. Never store device coordinates or a town history.
+  const historyKey="lsxDeskHourly_v1";
+  let previous=null, viewed=null;
+  function compare(){
+    const panel=get("deskChanges");
+    panel.hidden=true;
+    const feed=globalThis.nwsLocalForecast, now=Date.now();
+    if(root.classList.contains("area-mode")||hours.hidden||!feed?.grid||feed.generation!==locSeq||
+       feed.hourly?.properties.periods!==source||feedState(feedChecks.hourly,now,FEEDS.hourly.age)!=="ready") return;
+    const issued=feedChecks.hourly.issuedAt;
+    if(!issued) return;
+    if(viewed?.issued!==issued||viewed.grid!==feed.grid){
+      let prior=viewed;
+      try{prior=JSON.parse(localStorage.getItem(historyKey))||prior;}catch{}
+      if(prior?.grid===feed.grid&&prior.issued>issued&&prior.issued<=now) return;
+      previous=prior;
+      viewed={grid:feed.grid,issued,checked:now,rows:slots.filter(Boolean).map(h=>[+h.d,h.t,h.pop])};
+      try{localStorage.setItem(historyKey,JSON.stringify(viewed));}catch{}
+    }
+    if(!previous||previous.grid!==feed.grid||!Number.isFinite(previous.checked)||previous.checked>=now||
+       now-previous.checked>24*hour||!Number.isFinite(previous.issued)||previous.issued>=issued||
+       !Array.isArray(previous.rows)) return;
+    const changes=[];
+    for(const [key,col,threshold,label,unit] of [["pop",2,20,"Precipitation","%"],["t",1,5,"Temperature","°"]]){
+      let best=0, text="";
+      for(const h of slots){
+        if(!h||!Number.isFinite(h[key])) continue;
+        const before=previous.rows.find(row=>Array.isArray(row)&&row[0]===+h.d)?.[col];
+        if(!Number.isFinite(before)) continue;
+        const diff=Math.abs(h[key]-before);
+        if(diff>=threshold&&diff>best){
+          best=diff;
+          text=label+" at "+whenWord(h.d,new Date(now))+" · "+before+unit+" → "+h[key]+unit;
+        }
+      }
+      if(text) changes.push(text);
+    }
+    if(!changes.length) return;
+    const stamp=weatherTime(previous.checked,{weekday:"short",hour:"numeric",minute:"2-digit"});
+    panel.querySelector("strong").textContent="Since you checked "+stamp+" CT";
+    panel.querySelector("span").textContent=changes.join("\n");
+    panel.hidden=false;
+  }
   function reset(){
+    root.dataset.townRadar="normal";
     stamp=source=selected=null;
     slots=[];
     hours.hidden=true;
@@ -173,9 +253,13 @@ var WeatherDesk=(function(){
     const periods=ready?forecastWindowHours(source,24,now):[];
     const valid=bottomLineHours(periods).map((h,i)=>({...h,wind:hourlyWindLabel(periods[i])})).filter(h=>
       (+h.d-start)%hour===0&&+h.end===+h.d+hour);
+    const soon=valid.filter(h=>+h.d<start+6*hour);
+    root.dataset.townRadar=soon.some(h=>h.thund)?"warning":
+      soon.some(h=>h.pop>=30||h.wint||/snow|rain|shower|drizzle/i.test(h.condition))?"wet":
+      soon.length===6&&soon.every(h=>h.pop!=null&&h.pop<20)?"quiet":"normal";
     hours.hidden=!valid.length;
     hourlyLink.setAttribute("href",hours.hidden?"#h24Card":"#deskHours");
-    if(valid.length) paint(start,valid);
+    if(valid.length){paint(start,valid);compare();}
     else{rail.replaceChildren();get("deskReading").textContent="";}
   }
   // Only readings actually seen this Central day, scoped to the reporting station.
@@ -189,5 +273,5 @@ var WeatherDesk=(function(){
     }
     return high;
   }
-  return {sync,reset,radarTitle,observedHigh};
+  return {compare,briefing,sync,reset,radarTitle,observedHigh};
 })();

@@ -439,6 +439,16 @@ function resetActiveMode(){
 function activeBarText(){
   if(!activeState.active) return "";
   var ev=activeState.event||"A warning";
+  if(globalThis.WeatherDesk){
+    if(activeState.unverified) return "Updates unavailable. Check NWS for the current status of the "+ev+".";
+    if(activeState.until) return "The "+ev+" has ended.";
+    var localWarning=activeState.warning;
+    if(!localWarning||localWarning.scope!=="here") return ev+" in the region. Check NWS for local coverage.";
+    var coverage=localWarning.hit==="polygon"?
+      (current.precision==="representative"?"The town center is included. Check your exact location.":"Your selected point is included."):
+      localWarning.hit==="county"?"Your county is included.":localWarning.hit==="fire"?"Your fire zone is included.":"Your forecast zone is included.";
+    return (globalThis.AreaDesk?.regional()&&!AreaDesk.uncertain()&&AreaDesk.warning()?"":ev+" · ")+coverage;
+  }
   if(activeState.unverified) return "Storm layout kept: alert updates are unavailable, so the end of the "+ev+" cannot be confirmed.";
   if(activeState.until){
     var t=typeof weatherTime==="function"?weatherTime(activeState.until,{hour:"numeric",minute:"2-digit"})+" CT":"shortly";
@@ -478,6 +488,7 @@ function applyActiveMode(){
       reports=document.getElementById("reportsCard");
   if(!bar) return;
   bar.hidden=!activeState.active;
+  if(globalThis.WeatherDesk) bar.classList.toggle("desk-ended",!!activeState.until&&!activeState.unverified);
   var words=activeBarText(); if(text.textContent!==words) text.textContent=words;
   var w=activeState.warning, countdown=document.getElementById("stormCountdown");
   var verified=syncWarningLink();

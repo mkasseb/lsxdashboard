@@ -1793,7 +1793,7 @@ function glanceStamp(now){
 function paintDayAhead(H,now){
   var line=document.getElementById("dayAhead"), label=document.getElementById("dayAheadText");
   var ready=["hourly","alerts"].every(function(k){return feedState(feedChecks[k],now,FEEDS[k].age)==="ready";});
-  var text=ready&&!callLocalAlert&&!activeState.active?dayAheadText(H,now):"";
+  var text=ready&&!callLocalAlert&&!activeState.active?(globalThis.WeatherDesk?WeatherDesk.briefing(H,now):dayAheadText(H,now)):"";
   if(label.textContent!==text) label.textContent=text;
   line.hidden=!text;
 }

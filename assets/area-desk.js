@@ -52,8 +52,13 @@ var AreaDesk=WeatherDesk&&(function(){
     plotStatus.hidden=!regional()||!mode;
     if(plotStatus.hidden) return;
     const points=[], now=Date.now(), size=rvMap.getSize();
+    if(metro&&rvMarker){
+      const pt=rvMap.latLngToContainerPoint([current.lat,current.lon]);
+      points.push({x:pt.x,y:pt.y,half:11});
+    }
     lastStations=stnObs;
     nextExpiry=Infinity;
+    const compact=auto&&size.x<520;
     for(const o of auto?autoStations:stnObs){
       if(!o?.verified||WeatherContracts.sourceState(o.ts,now,STN_STALE_MS).state!=="ready") continue;
       nextExpiry=Math.min(nextExpiry,Date.parse(o.ts)+STN_STALE_MS);
@@ -62,22 +67,29 @@ var AreaDesk=WeatherDesk&&(function(){
       const html=stnMarkerHTML(gust?{...o,windMph:o.gustMph,windDir:null}:o,gust?"wind":mode,false,name);
       if(!html) continue;
       const pt=rvMap.latLngToContainerPoint([o.lat,o.lon]);
-      const half=Math.max(24,6+3.2*name.length);
-      if(pt.x<half||pt.y<15||pt.x>size.x-half||pt.y>size.y-19) continue;
-      if(points.some(p=>Math.abs(pt.x-p.x)<half+p.half&&Math.abs(pt.y-p.y)<38)) continue;
+      const half=compact?18:Math.max(24,6+3.2*name.length);
+      if(pt.x<half||pt.y<12||pt.x>size.x-half||pt.y>size.y-(compact?12:19)) continue;
+      if(points.some(p=>Math.abs(pt.x-p.x)<half+p.half&&Math.abs(pt.y-p.y)<(compact?21:38))) continue;
       points.push({x:pt.x,y:pt.y,half});
-      L.marker([o.lat,o.lon],{interactive:false,keyboard:false,
-        icon:L.divIcon({className:"stn-divicon",html,iconSize:[0,0],iconAnchor:[0,0]})}).addTo(stationLayer);
+      const marker=L.marker([o.lat,o.lon],{interactive:compact,keyboard:false,title:name,
+        icon:L.divIcon({className:compact?"stn-divicon desk-compact":"stn-divicon",html,iconSize:[0,0],iconAnchor:[0,0]})}).addTo(stationLayer);
+      if(compact) marker.bindTooltip(esc(name),{direction:"top",offset:[0,-9]});
     }
-    get("radar").classList.toggle("station-labels",points.length>0);
+    get("radar").classList.toggle("station-labels",stationLayer.getLayers().length>0);
     const label=auto?"Temperature (°F)":plot.selectedOptions[0].textContent;
-    const text=label+(points.length?" · Latest observations · "+points.length+" shown":" · No current readings in view");
+    const count=stationLayer.getLayers().length;
+    const text=label+(count?" · Latest observations · "+count+" shown":" · No current readings in view");
     if(plotStatus.textContent!==text) plotStatus.textContent=text;
   }
   function fitArea(){
     if(!rvMap||!boundary||!regional()) return;
     rvMap.invalidateSize({animate:false});
-    rvMap.fitBounds(boundary.getBounds(),{padding:[14,20],animate:false});
+    const bounds=metro?L.latLngBounds([[38.43,-90.92],[39.02,-89.72]]):boundary.getBounds();
+    if(metro){
+      rvMarker.setLatLng([current.lat,current.lon]);
+      if(root.classList.contains("lsx-active")) bounds.extend([current.lat,current.lon]);
+    }
+    rvMap.fitBounds(bounds,{padding:[14,20],animate:false});
   }
   function attachMap(){
     if(boundary) boundary.remove();
@@ -97,7 +109,8 @@ var AreaDesk=WeatherDesk&&(function(){
     if(regional()){
       fit.hidden=false;
       boundary.addTo(rvMap);
-      rvMarker.remove();
+      if(metro) rvMarker.setLatLng([current.lat,current.lon]).addTo(rvMap);
+      else rvMarker.remove();
       fitArea();
     }else{
       boundary.remove();
@@ -116,6 +129,7 @@ var AreaDesk=WeatherDesk&&(function(){
     alerts.hidden=!isArea;
     fit.hidden=!isArea||!boundary;
     WeatherDesk.radarTitle();
+    WeatherDesk.compare();
     mapScope();
     if(goTop){
       try{localStorage.setItem(scopeKey,isArea?"area":"town");}catch{}
@@ -133,7 +147,21 @@ var AreaDesk=WeatherDesk&&(function(){
     // Both area-to-town controls hide on entry; keep focus in the visible view.
     get("stickyLocation").focus({preventScroll:true});
   }
+  function locationSelected(restore){
+    // A background location check must never undo a section link or deliberate view choice.
+    if(restore){
+      if(location.hash) return;
+      try{if(localStorage.getItem(scopeKey)) return;}catch{}
+      scope(false,false);
+    }else openTown();
+  }
   town.onclick=openTown;
+  const choose=take("deskChoose");
+  town.after(choose);
+  choose.onclick=()=>{
+    openTown();
+    get("stickyLocation").click();
+  };
   function updateTown(){
     const obs=heroNow.observation;
     const now=Date.now();
@@ -215,9 +243,11 @@ var AreaDesk=WeatherDesk&&(function(){
     const office=issuer(p);
     const tag=hit?'<span class="area-hit">Includes '+esc(current.name.replace(/ \(home\)$/,""))+'</span>':"";
     const credit=office?'<span class="area-office">Issued by '+esc(office)+'</span>':"";
-    const text=[p.areaDesc,p.headline,p.instruction,p.description].filter(Boolean).map(t=>'<p>'+esc(t)+'</p>').join("");
+    const showAction=hit&&level===1&&start<=now&&p.instruction;
+    const action=showAction?'<span class="area-action">NWS instructions · '+esc(p.instruction)+'</span>':"";
+    const text=[p.areaDesc,p.headline,showAction?null:p.instruction,p.description].filter(Boolean).map(t=>'<p>'+esc(t)+'</p>').join("");
     return '<details class="area-event" data-bulletin="'+esc(bulletinKey(p))+'" data-level="'+level+'"><summary><span>'+tag+'<strong>'+esc(p.event)+
-      '</strong><span>'+esc(places(p))+'</span>'+credit+'</span><b>'+esc(timing).replace(/(\d+:\d+) (AM|PM) CT/g,"$1&nbsp;$2&nbsp;CT")+'</b></summary>'+text+
+      '</strong><span>'+esc(places(p))+'</span>'+credit+'</span><b>'+esc(timing).replace(/(\d+:\d+) (AM|PM) CT/g,"$1&nbsp;$2&nbsp;CT")+'</b>'+action+'</summary>'+text+
       '<a href="https://www.weather.gov/lsx/" target="_blank" rel="noopener">NWS St. Louis ↗</a></details>';
   }
   let regionalAlerts=[], checked=0, incomplete=false, failed=false, lastMarkup="", warning=false;
@@ -322,9 +352,33 @@ var AreaDesk=WeatherDesk&&(function(){
 
   // Fixed samples across the CWA. Only the public station and its own LSX
   // grid may populate a row. A gap never borrows the selected town's data.
-  const sites=[["KUIN","Quincy"],["KCOU","Columbia"],["KSTL","St. Louis"],["KSLO","Salem"],["KFAM","Farmington"]]
+  const wide=[["KUIN","Quincy"],["KCOU","Columbia"],["KSTL","St. Louis"],["KSLO","Salem"],["KFAM","Farmington"]]
     .map(([id,name])=>({...STN_LIST.find(s=>s.id===id),name}));
-  let nextCheck=0, loading=false;
+  const nearby=[wide[2],...[
+    ["KSUS","Chesterfield"],["KSET","St. Charles"],["KCPS","Cahokia"],
+    ["KALN","East Alton"],["KBLV","Belleville"]
+  ].map(([id,name])=>({...STN_LIST.find(s=>s.id===id),name}))];
+  let metro=true, sites=nearby, nextCheck=0, loading=false, pending=false;
+  const switcher=get("areaSwitch");
+  function geography(){
+    sites=metro?nearby:wide;
+    switcher.textContent=metro?"Wider region":"Metro view";
+    get("areaTitle").textContent=metro?"St. Louis metro":"Wider region";
+    get("areaCaption").textContent=metro?"St. Louis metro airports":"Across the region";
+    get("sampleLink").firstElementChild.textContent=metro?"Around the metro":"Around the region";
+    fit.textContent=metro?"Show metro":"Show whole area";
+    fit.title=metro?"Fit the St. Louis metro on radar":"Fit the entire forecast area";
+  }
+  try{metro=localStorage.getItem("lsxDeskMap")!=="wide";}catch{}
+  geography();
+  switcher.onclick=()=>{
+    metro=!metro;
+    try{localStorage.setItem("lsxDeskMap",metro?"metro":"wide");}catch{}
+    geography();
+    renderSites();
+    mapScope();
+    refresh(true);
+  };
   async function forecast(site){
     if(!site.url){
       const point=await getJSON(API+"/points/"+site.lat+","+site.lon,HEADERS);
@@ -352,8 +406,9 @@ var AreaDesk=WeatherDesk&&(function(){
       const validNight=night&&Date.parse(night.startTime)===Date.parse(day.endTime)?night:null;
       const chances=[precipChance(day.probabilityOfPrecipitation),precipChance(validNight?.probabilityOfPrecipitation)];
       const pop=chances.includes(null)?null:Math.max(...chances);
+      const icon=validNight&&chances[1]>chances[0]?validNight:day;
       const name=weatherTime(day.startTime,{weekday:"short"});
-      return '<div><strong>'+name+'</strong>'+wxImg(day.shortForecast,true,34,true)+
+      return '<div><strong>'+name+'</strong>'+wxImg(icon.shortForecast,icon.isDaytime,34,true)+
         '<span><b>'+day.temperature+'°</b> / '+(validNight?validNight.temperature+'°':"—")+'</span>'+
         '<small>'+(pop==null?"—":pop<10?"&lt;10%":pop+"%")+'</small></div>';
     }).join("");
@@ -370,31 +425,37 @@ var AreaDesk=WeatherDesk&&(function(){
       const fresh=d&&now-s.checked<hour&&WeatherContracts.sourceState(d.updateTime||d.generatedAt,now,WeatherContracts.policy.localForecastAge).state==="ready";
       const periods=fresh?d.periods:[];
       if(s.id==="KSTL") outlook(periods,now);
-      const next=periods.find(p=>Date.parse(p.startTime)<=now&&Date.parse(p.endTime)>now);
+      let next=periods.find(p=>Date.parse(p.startTime)<=now&&Date.parse(p.endTime)>now);
       const temp=obs?Math.round(obs.temperature):null;
       const peak=WeatherDesk.observedHigh(s.id,temp,obs?.time);
-      const reached=next?.isDaytime&&peak!=null&&peak>=next.temperature;
-      const value=reached?peak:next?.temperature;
+      if(next?.isDaytime&&(weatherParts(now).hour>=15||peak!=null&&peak>=next.temperature)){
+        const end=Date.parse(next.endTime);
+        next=periods.find(p=>!p.isDaytime&&Date.parse(p.startTime)===end);
+      }
+      const value=next?.temperature;
       if(obs){
         observations.push({site:s.name,temp,time:obs.time,condition:s.condition});
         if(obs.gust!=null) gusts.push(Math.round(obs.gust));
         plotted.push({id:s.id,lat:s.lat,lon:s.lon,tempF:temp,ts:new Date(obs.time).toISOString(),verified:true});
       }
-      if(next) forecasts.push({site:s.name,temp:value,period:periodName(next),reached});
-      return {s,obs,temp,next,value,reached,pop:precipChance(next?.probabilityOfPrecipitation)};
+      if(next) forecasts.push({site:s.name,temp:value,period:periodName(next)});
+      return {s,obs,temp,next,value,pop:precipChance(next?.probabilityOfPrecipitation)};
     });
     const dry=samples.every(x=>x.pop!=null&&x.pop<10);
-    const rows=samples.map(({s,obs,temp,next,value,reached,pop})=>{
+    const rows=samples.map(({s,obs,temp,next,value,pop})=>{
       const chance=pop==null?"Chance unavailable":(pop<10?"&lt;10":pop)+"% precip.";
-      return '<tr data-station="'+s.id+'"><th scope="row" title="'+s.id+'">'+s.name+'</th><td>'+
+      return '<tr data-station="'+s.id+'"><th scope="row" title="'+s.id+'">'+s.name+(metro?'<small>'+esc(s.n)+'</small>':'')+'</th><td>'+
         (obs?'<b>'+temp+'°</b> '+esc(s.condition)+'<small>'+clock(obs.time)+'</small>':"No recent report")+'</td><td>'+
-        (next?'<b>'+value+'°</b> '+(reached?"High so far":next.isDaytime?"high":"low")+
+        (next?'<b>'+value+'°</b> '+(next.isDaytime?"high":periodName(next))+
           (dry?"<br>":'<small>'+chance+'</small>')+esc(next.shortForecast):"Unavailable")+'</td></tr>';
     }).join("");
     // Use reports as a proxy for dry conditions. Never infer dry weather from a missing radar frame.
     const quiet=observations.length>=3&&observations.every(x=>/^(fair|clear|sunny|mostly sunny|partly cloudy|cloudy|mostly cloudy|overcast)$/i.test(x.condition));
     const urgent=regionalAlerts.some(f=>rank(f.properties)===1&&alertEvidenceEnd(f.properties)>now);
-    const markers=quiet&&!urgent?plotted.sort((a,b)=>Number(b.id==="KSTL")-Number(a.id==="KSTL")):[];
+    root.dataset.areaRadar=urgent?"warning":observations.some(x=>/rain|snow|drizzle|thunder|sleet/i.test(x.condition))?"wet":
+      quiet&&observations.length===sites.length?"quiet":"normal";
+    plotted.sort((a,b)=>a.tempF-b.tempF);
+    const markers=quiet&&!urgent?[plotted[0],plotted.at(-1),...plotted.slice(1,-1)]:[];
     if(JSON.stringify(markers)!==JSON.stringify(autoStations)){
       autoStations=markers;
       if(plot.value==="auto") drawStations();
@@ -404,14 +465,14 @@ var AreaDesk=WeatherDesk&&(function(){
     const wet=conditions.find(c=>/rain|snow|drizzle|thunder|sleet|freezing|fog/i.test(c));
     const sky=conditions.length>2?(wet?wet+" in places":"Mixed skies"):conditions.join(" / ");
     const currentText=temps.length?span(temps)+"° · "+(sky||"Conditions unavailable")+
-      (temps.length<sites.length?" · "+temps.length+" of 5 stations":""):loading?"Checking conditions…":"No recent reports";
+      (temps.length<sites.length?" · "+temps.length+" of "+sites.length+" stations":""):loading?"Checking conditions…":"No recent reports";
     if(get("areaNow").textContent!==currentText) get("areaNow").textContent=currentText;
     get("areaGust").hidden=!gusts.some(g=>g>25);
     if(!get("areaGust").hidden) get("areaGust").textContent="Reported gusts "+span(gusts)+" mph";
     const target=get("areaTarget");
     const period=forecasts[0]?.period;
     const comparable=period&&forecasts.every(x=>x.period===period);
-    const heading=!comparable?"Forecast":forecasts.some(x=>x.reached)?"Daytime highs":period;
+    const heading=!comparable?"Forecast":period;
     if(target.textContent!==heading) target.textContent=heading;
     // Show the span of *available samples*, never an area-wide extreme.
     function pair(list){
@@ -433,20 +494,20 @@ var AreaDesk=WeatherDesk&&(function(){
     const table=get("areaSites");
     if(table.dataset.rows!==rows){table.innerHTML=rows;table.dataset.rows=rows;}
     get("areaDataNote").textContent=loading?"Checking station and forecast data…":
-      (dry?"Precipitation below 10% at all five stations. ":"")+
-      (forecasts.some(x=>x.reached)?"High so far uses reports seen today during this visit. ":"")+
+      (dry?"Precipitation below 10% at all "+sites.length+" stations. ":"")+
       "Airport readings and local forecasts · Fahrenheit · Central time";
   }
   function refresh(force){
     const now=Date.now();
-    if(loading||(!force&&now<nextCheck))return;
+    if(loading){pending=pending||force;return;}
+    if(!force&&now<nextCheck)return;
     nextCheck=now+10*60000;
     loading=true;
     renderSites();
     Promise.allSettled(sites.flatMap(s=>[
       observation(s).catch(()=>{s.reading=null;}).finally(renderSites),
       forecast(s).catch(()=>{s.forecast=null;s.url=null;}).finally(renderSites)
-    ])).then(()=>{loading=false;renderSites();});
+    ])).then(()=>{loading=false;renderSites();if(pending){pending=false;refresh(true);}});
   }
   function tick(){
     queueMicrotask(updateTown);
@@ -456,5 +517,5 @@ var AreaDesk=WeatherDesk&&(function(){
     if(regional()&&plot.value&&(lastStations!==stnObs||Date.now()>nextExpiry)) drawStations();
   }
   scope(initialScope(),false);
-  return {regional,uncertain:()=>failed||incomplete,bulletinKey,focusAlert,warning:()=>warning,fitArea,attachMap,coverage,receiveAlerts,refresh,tick,renderAlerts};
+  return {locationSelected,regional,uncertain:()=>failed||incomplete,bulletinKey,focusAlert,warning:()=>warning,fitArea,attachMap,coverage,receiveAlerts,refresh,tick,renderAlerts};
 })();

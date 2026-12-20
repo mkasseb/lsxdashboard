@@ -58,7 +58,7 @@
 <link rel="preload" href="/assets/fonts/ibm-plex-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/ibm-plex-mono-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/dashboard.css?v=e2b58c20e5f96a5a">
-<link rel="stylesheet" href="/assets/weather-desk.css?v=8228760b8b714e7d">
+<link rel="stylesheet" href="/assets/weather-desk.css?v=2c0aae5f258794ad">
 </head>
 <body>
 <!-- First focusable thing on the page, and deliberately ahead of the sprite so it stays that way.
@@ -666,9 +666,9 @@
   integrity="sha384-tXYNKOHx4T02jMP7YYCtBxPIv1B5gaA5mcVPBzqMp6d7VzWzxJgI2aWF/nJLrQdS" crossorigin="anonymous"></script>
 <script src="/assets/weather-contracts.js?v=a347b2177fb1f0ed"></script>
 <script src="/assets/weather-core.js?v=82e6af1772738bd9"></script>
-<script src="/assets/weather-feeds.js?v=59f9c36e6b31a925"></script>
+<script src="/assets/weather-feeds.js?v=8af41d982973d256"></script>
 <script src="/assets/forecast-view.js?v=0440d8ca635a225b"></script>
-<script src="/assets/dashboard-context.js?v=634c9148bfd44088"></script>
+<script src="/assets/dashboard-context.js?v=cdd1e96fe5e181d6"></script>
 <script src="/assets/dashboard-view.js?v=f9134a8078e52697"></script>
 <script src="/assets/model-data.js?v=aa9f38687b71f14d" data-worker-src="/assets/model-worker.js?v=3df9c3b9bd2c3bc4"></script>
 <script src="/assets/forecast-range.js?v=1f03ffd57cdb960b"></script>
@@ -676,20 +676,24 @@
 <script src="/assets/radar-map.js?v=8dc68cd9a6c78581"></script>
 <script src="/assets/station-map.js?v=6afabbad9c330f70"></script>
 <script src="/assets/map-runtime.js?v=a95fbf38cd126425"></script>
-<script src="/assets/location-controls.js?v=a8a78ea9b4be7fcc"></script>
+<script src="/assets/location-controls.js?v=a0b7092045b56327"></script>
 <script src="/assets/saved-view.js?v=6eab124901607437"></script>
-<script src="/assets/climate-view.js?v=4fe8dfdbcaf59a75"></script>
+<script src="/assets/climate-view.js?v=2583c90e0fe11e40"></script>
 <!-- The desk is an opt-in presentation of the same dashboard. Its illustration
      depicts the riverfront. Weather information always comes from the feeds. -->
 <template id="deskTemplate">
   <button type="button" id="areaButton" title="NWS St. Louis forecast area (LSX)">St. Louis area</button>
   <button type="button" id="townButton"></button>
+  <button type="button" id="deskChoose" aria-label="Choose my town" title="Choose my town"><svg class="ic" aria-hidden="true"><use href="#i-pin"/></svg></button>
   <a id="areaMessageLink" href="#areaDiscussion"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg>Messages</a>
   <a id="areaStationLink" href="#areaSamples"><svg class="ic" aria-hidden="true"><use href="#i-stats"/></svg>Stations</a>
   <div id="areaAlerts" role="region" aria-label="LSX area alerts" aria-live="polite"></div>
   <section id="areaBrief" aria-labelledby="areaTitle">
     <div class="area-lead">
-      <h2 id="areaTitle">St. Louis area now</h2>
+      <div class="area-head">
+        <h2 id="areaTitle">St. Louis metro</h2>
+        <button type="button" id="areaSwitch">Wider region</button>
+      </div>
       <div id="areaNow"></div>
       <div id="areaGust" hidden></div>
       <a id="areaTeaser" href="#areaDiscussion" hidden><strong>NWS messages</strong><span></span><b aria-hidden="true">↓</b></a>
@@ -708,7 +712,7 @@
     </section>
     <div class="area-samples" id="areaSamples">
       <table>
-        <caption>Across the region</caption>
+        <caption id="areaCaption">Metro airports</caption>
         <thead><tr><th scope="col">Station</th><th scope="col">Observed</th>
           <th scope="col"><span id="areaTarget">NWS forecast</span></th></tr></thead>
         <tbody id="areaSites"></tbody>
@@ -781,13 +785,15 @@
         <button type="button" aria-label="Later hours" id="deskNext">›</button>
       </div>
     </div>
+    <div id="deskChanges" hidden><strong></strong><span></span></div>
+    <p id="deskTiming"></p>
     <div id="deskRail" role="group" aria-label="Hourly NWS forecast, Central time"></div>
     <div id="deskReading" role="status"></div>
   </section>
 </template>
-<script src="/assets/weather-desk.js?v=4c38806fb50c51e6"></script>
+<script src="/assets/weather-desk.js?v=5d36146f2cf276fe"></script>
 <script src="/assets/lsx-boundary.js?v=9633b808c828475b"></script>
-<script src="/assets/area-desk.js?v=69e4208fe56c9929"></script>
-<script src="/assets/dashboard.js?v=221ae19837205265"></script>
+<script src="/assets/area-desk.js?v=c6cc479fba121af0"></script>
+<script src="/assets/dashboard.js?v=1e63250bad8b2a6e"></script>
 </body>
 </html>

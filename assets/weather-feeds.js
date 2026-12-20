@@ -144,7 +144,7 @@ function loadForecast(){
     return Promise.all([getJSON(fUrl,HEADERS,locSignal()).catch(function(){return null;}), getJSON(hUrl,HEADERS,locSignal()).catch(function(){return null;})]).then(function(res){
       if(!fresh()) return;   // user moved while this was in flight
       var f=validatedForecast(res[0],Date.now()), h=validatedForecast(res[1],Date.now());
-      nwsLocalForecast={generation:locSeq,daily:f,hourly:h};
+      nwsLocalForecast={generation:locSeq,daily:f,hourly:h,grid:hUrl};
       feedUpdate("hourly",h?"ready":"unavailable",h&&(h.properties.updateTime||h.properties.updated||h.properties.generatedAt));
       if(!f){
         failDaily();

@@ -230,6 +230,13 @@ async function open(c, width=390) {
         }
         if(!u.pathname.endsWith('/forecast'))return reply({},404);
         const forecast=feeds({...c,temp:sample.next,pop:sample.pop,condition:sample.outlook},sample.grid).daily;
+        for(const period of forecast.properties.periods){
+          if(!period.isDaytime&&sample.night){
+            period.temperature=sample.night.temp;
+            period.shortForecast=sample.night.condition;
+            period.probabilityOfPrecipitation.value=sample.night.pop;
+          }
+        }
         if(sample.staleForecast) forecast.properties.updateTime=new Date(c.now-24*H).toISOString();
         return reply(forecast);
       }
