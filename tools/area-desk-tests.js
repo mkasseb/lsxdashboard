@@ -199,6 +199,8 @@ async function checkArea(start){
     await p.waitForFunction(()=>!document.querySelector('#areaDataNote').textContent.startsWith('Checking'));
     assert.equal(await quincy.locator('td').first().innerText(),'No recent report','wrong station removes the old observation');
     assert.equal(await farmington.locator('td').last().innerText(),'Unavailable','stale forecast is not a regional sample');
+    assert.doesNotMatch(await p.innerText('#areaNow'),/of 5 stations/);
+    assert.match(await p.innerText('#areaDataNote'),/4 of 5 stations reporting/);
     const partial=p.locator('#areaRange > div');
     assert.match(await partial.first().innerText(),/4 of 5 stations/);
     assert.match(await partial.last().innerText(),/4 of 5 stations/);

@@ -253,7 +253,7 @@ function loadCurrent(){
       +'<div class="cc-ctx" id="ccCtx"></div>'
       // A station observation is distinct from the selected town's NWS point forecast.
       // Exposure attribution and all check/source clocks remain in Sources & updates.
-      +'<div class="stn cc-observation-source">Observed '+timeAgo(p.timestamp)+' at '
+      +'<div class="stn cc-observation-source">Observed '+(globalThis.WeatherDesk?'<span id="deskObserved">'+timeAgo(p.timestamp)+'</span>':timeAgo(p.timestamp))+' at '
       +esc(stnName(current.station)||current.station)
       +(stnName(current.station)?' ('+esc(current.station)+')':'')
       +'<span id="ccRecSrc"></span>'

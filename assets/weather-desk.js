@@ -64,9 +64,14 @@ var WeatherDesk=(function(){
   layers.addEventListener("keydown",e=>{
     if(e.key==="Escape"&&layers.open){ layers.open=false;toggle.focus(); }
   });
+  function syncEchoNote(){
+    const note=get("echoNote");
+    if(note) note.hidden=root.dataset.areaRadar!=="quiet"||!skyOn.radar||radarView.source!=="klsx"||radarView.product==="velocity"||radarDown();
+  }
   function radarTitle(){
+    syncEchoNote();
     get("skyTitle").textContent=skyOn.radar?(radarView.source==="regional"?"Regional radar":
-      radarView.product==="velocity"?"KLSX velocity":root.classList.contains("area-mode")?"Area radar":"Local radar")+(skyOn.sat?" + satellite":""):skyOn.sat?"Satellite":"Map";
+      radarView.product==="velocity"?"KLSX velocity":root.classList.contains("area-mode")?(root.dataset.radarScope==="metro"?"Metro radar":"St. Louis area radar"):"Local radar")+(skyOn.sat?" + satellite":""):skyOn.sat?"Satellite":"Map";
   }
 
   let source, stamp, selected, slots=[];
@@ -118,15 +123,28 @@ var WeatherDesk=(function(){
     get(id).onclick=()=>rail.scrollBy({left:direction*rail.clientWidth*.85});
   }
 
+  // During the Central fall-back hour, the same clock label denotes two instants.
+  function repeated(d){
+    const wall=weatherParts(d);
+    return [-hour,hour].some(offset=>{
+      const other=weatherParts(+d+offset);
+      return wall.key===other.key&&wall.hour===other.hour;
+    });
+  }
+  function hourWord(d,base){
+    if(!repeated(d)) return whenWord(d,base);
+    return weatherTime(d,{hour:"numeric",timeZoneName:"short"})+
+      (weatherParts(d).key===weatherParts(base).key?"":" tomorrow");
+  }
   function briefing(H,now){
     if(!dayAheadText(H,now)) return "";
     const last=H[5], change=last.t-H[0].t;
     const trend=Math.abs(change)<4?"Around "+last.t: (change>0?"Warming to ":"Cooling to ")+last.t;
-    const lead=trend+"° by "+whenWord(last.d,new Date(now));
+    const lead=trend+"° by "+hourWord(last.d,new Date(now));
     const details=[];
     const next=H.slice(0,6);
     const concern=next.find(h=>h.thund||h.wint)||next.find(h=>h.fog||h.mph>=25);
-    if(concern) details.push((concern.thund||concern.wint||concern.fog?concern.condition:"Strong winds")+" around "+whenWord(concern.d,new Date(now)));
+    if(concern) details.push((concern.thund||concern.wint||concern.fog?concern.condition:"Strong winds")+" around "+hourWord(concern.d,new Date(now)));
     else if(last.condition) details.push(last.condition);
     if(feedState(feedChecks.daily,now,FEEDS.daily.age)==="ready"){
       const tomorrow=weatherParts(weatherDay(now).getTime()+86400000).key;
@@ -150,7 +168,9 @@ var WeatherDesk=(function(){
     const rain=group.every(h=>!h.wint&&/rain|shower|drizzle/i.test(h.condition));
     const type=rain?"Rain":"Precipitation";
     const peak=Math.max(...group.map(h=>h.pop));
-    return type+" possible · "+windowSpan(group[0].d,group.at(-1).end,new Date())+
+    const a=group[0].d, b=group.at(-1).end, base=new Date();
+    const span=repeated(a)||repeated(b)?hourWord(a,base)+"–"+hourWord(b,base):windowSpan(a,b,base);
+    return type+" possible · "+span+
       " · Up to "+peak+"%"+(group.some(h=>h.thund)?" · Thunderstorms possible":"");
   }
   function paint(start,valid){
@@ -165,7 +185,7 @@ var WeatherDesk=(function(){
     const half=(a,b)=>b?(y(a)+y(b))/2:y(a);
     rail.innerHTML=slots.map((h,i)=>{
       if(!h) return '<span class="desk-gap">'+esc(clock({d:start+i*hour}))+'<br>—</span>';
-      const label=valid.some(other=>other!==h&&other.hr===h.hr&&weatherParts(other.d).key===weatherParts(h.d).key)
+      const label=repeated(h.d)
         ?weatherTime(h.d,{hour:"numeric",timeZoneName:"short"}):clock(h);
       const line=(slots[i-1]?'M0 '+half(h,slots[i-1])+' L':'M')+'50 '+y(h)+(slots[i+1]?' L100 '+half(h,slots[i+1]):'');
       return '<button type="button" data-time="'+(+h.d)+'" aria-description="'+esc(h.condition+' · '+(h.pop==null?"Precipitation unavailable":"Chance of precipitation"))+'">'+
@@ -210,7 +230,7 @@ var WeatherDesk=(function(){
         const diff=Math.abs(h[key]-before);
         if(diff>=threshold&&diff>best){
           best=diff;
-          text=label+" at "+whenWord(h.d,new Date(now))+" · "+before+unit+" → "+h[key]+unit;
+          text=label+" at "+hourWord(h.d,new Date(now))+" · "+before+unit+" → "+h[key]+unit;
         }
       }
       if(text) changes.push(text);
@@ -273,5 +293,5 @@ var WeatherDesk=(function(){
     }
     return high;
   }
-  return {compare,briefing,sync,reset,radarTitle,observedHigh};
+  return {compare,briefing,sync,reset,radarTitle,syncEchoNote,observedHigh};
 })();

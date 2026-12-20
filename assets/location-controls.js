@@ -618,7 +618,7 @@ function closeLocationPanel(restoreFocus){
   var header=document.querySelector("header"); if(!header||!header.classList.contains("loc-open")) return;
   var inside=header.contains(document.activeElement);
   header.classList.remove("loc-open");
-  if(locationPanelFolds()&&(restoreFocus||inside)) document.getElementById("stickyLocation").focus({preventScroll:true});
+  if(locationPanelFolds()&&(restoreFocus||inside)) document.getElementById(globalThis.AreaDesk?.regional()?"deskChoose":"stickyLocation").focus({preventScroll:true});
 }
 function pickSuggestion(i){
   var s=sugItems[i]; if(!s) return;

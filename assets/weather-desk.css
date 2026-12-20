@@ -326,7 +326,7 @@
 .desk #areaRadarStamp{display:contents}
 /* LSX regional desk. The point view keeps its own weather, alerts and camera. */
 .desk{
-  & #areaButton,& #townButton,& #areaFit,& #townForecast{
+  & #areaButton,& #townButton,& :is(#areaFit,#metroFit),& #townForecast{
     display:flex;align-items:center;justify-content:center;min-height:44px;border:0;background:var(--inset);
     font:750 14px/1.2 var(--fd);color:var(--accent);padding:6px 14px;border-radius:24px;cursor:pointer
   }
@@ -335,8 +335,8 @@
   & #townButton{overflow-wrap:anywhere;text-align:left}
   & #townButton:after,& #townForecast:after{content:"›";font-size:22px;line-height:1;margin-left:8px}
   & #townForecast{width:100%;border-radius:12px;background:#13436a;color:white;font-size:16px;padding:16px}
-  & #areaFit{align-self:flex-start;margin:0 18px 8px;font-size:13px}
-  & #areaFit[hidden],& #areaBrief[hidden],& #areaAlerts[hidden]{display:none}
+  & :is(#areaFit,#metroFit){align-self:flex-start;margin:0 18px 8px;font-size:13px}
+  & :is(#areaFit,#metroFit)[hidden],& #areaBrief[hidden],& #areaAlerts[hidden]{display:none}
   &:not(.area-mode) :is(#townButton,#townForecast),
   &:not(.area-mode) #jumpNav :is(#areaMessageLink,#areaStationLink){display:none}
   & .lsx-border{stroke:#065785;filter:drop-shadow(0 0 1px white)}
@@ -402,7 +402,7 @@
   & .area-samples tr td:last-child b{color:var(--accent)}
   & #areaDataNote{margin:9px 0 0;font-size:12px;color:var(--muted)}
   & body:not(.radar-full) #areaRadarStamp{display:flex;align-items:center;justify-content:space-between;gap:4px}
-  & #areaFit:not([hidden]){flex:none;min-height:40px}
+  & :is(#areaFit,#metroFit):not([hidden]){flex:none;min-height:40px}
   & #main .top-band #radarCard #areaRadarStamp #radarTime{padding-right:4px;min-width:0;line-height:1.4}
 }
 @media(max-width:900px){
@@ -427,7 +427,7 @@
     & #areaAlerts .area-event summary>span span{font-size:13px}
     & #areaAlerts .area-status{font-size:13px}
     & #areaAlerts .area-status span{font-size:11px}
-    & #areaFit:not([hidden]){margin-right:12px}
+    & :is(#areaFit,#metroFit):not([hidden]){margin-right:12px}
     & .area-samples table{font-size:13px}
     & #areaButton,& #townButton,& #viewButton:not([hidden]){font-size:13px;padding-inline:10px}
   }
@@ -442,7 +442,7 @@
   & #main .top-band #radarCard .maplock{justify-content:flex-end;padding-right:9px}
   & #main .top-band #radarCard .maplock-pill{font-size:12px;padding:7px 10px}
   & #areaSamples{scroll-margin-top:76px}
-  & body.radar-full #areaFit{display:none}
+  & body.radar-full :is(#areaFit,#metroFit){display:none}
 }
 @media(max-width:900px){
   .desk.area-mode{
@@ -463,7 +463,7 @@
 }
 .desk.area-mode[data-theme=dark] #areaAlerts[data-state=warning] .area-status strong{color:#ff9990}
 .desk.area-mode #areaAlerts .area-event summary b{min-width:88px}
-.desk.area-mode #radarCard:has(.map-unavailable) #areaFit{display:none}
+.desk.area-mode #radarCard:has(.map-unavailable) :is(#areaFit,#metroFit){display:none}
 .desk:not(.area-mode) #areaPlot{display:none}
 .desk #areaPlotStatus{margin:0;padding:4px 18px;color:var(--muted);font:650 13px var(--fd)}
 .desk #radar .stn-divicon{pointer-events:none}
@@ -487,7 +487,7 @@
   & .area-strip>div+div{border-left:1px solid var(--border)}
   & #areaDays small{font-size:12px;color:var(--muted)}
   & .area-strip small{font-weight:750;color:var(--accent)}
-  & #areaFit{font-size:12px;padding-inline:9px}
+  & :is(#areaFit,#metroFit){font-size:12px;padding-inline:9px}
 }
 @media(max-width:900px){
   .desk.area-mode{
@@ -544,4 +544,14 @@
 @media(max-width:519px){
   .desk.area-mode #main .top-band #radarCard:has(.desk-compact) .maplock{align-items:flex-start;padding-top:6px}
   .desk.area-mode #main .top-band #radarCard:has(.desk-compact) .maplock-pill{padding:5px 8px}
+}
+
+.desk:not(.area-mode) #echoNote,.desk #echoNote[hidden]{display:none}
+.desk #echoNote{color:var(--muted);font:600 13px/1.4 var(--fd);margin:4px 18px 10px}
+.desk.area-mode #metroFit{margin-right:0}
+.desk.area-mode #areaRadarStamp:has(#metroFit:not([hidden])){flex-wrap:wrap}
+@media(max-width:600px){
+  .desk.area-mode body:not(.radar-full) #areaRadarStamp:has(#metroFit:not([hidden])){justify-content:flex-start;gap:0 8px}
+  .desk.area-mode #areaRadarStamp:has(#metroFit:not([hidden])) #radarTime{flex-basis:100%}
+  .desk.area-mode #metroFit{margin-left:var(--gutter)}
 }

@@ -31,11 +31,77 @@ async function checkPlanning(start){
   }finally{await s.context.close();}
 }
 
+async function checkRadarAndTime(start){
+  const sites=[['KSTL','38.75,-90.37'],['KSUS','38.66,-90.65'],['KSET','38.93,-90.43'],
+    ['KCPS','38.57,-90.16'],['KALN','38.89,-90.05'],['KBLV','38.54,-89.84']]
+    .map(([station,point],i)=>({station,point,grid:(25+i)+',25',temp:61+i,condition:'Clear',next:75,outlook:'Sunny',pop:5}));
+  const c=config('metro radar and clocks',{search:'?desk=1',recorded:false,now,deskSites:sites,maps:true,touch:true});
+  const s=await start(c,390),p=s.page;
+  try{
+    await p.waitForFunction(()=>rvMap&&document.documentElement.dataset.areaRadar==='quiet');
+    await p.waitForSelector('#echoNote');
+    const compact=await p.locator('#radar').evaluate(el=>el.clientHeight);
+    await p.click('#deskChoose');
+    await p.waitForSelector('#locSearch');
+    await p.keyboard.press('Escape');
+    assert(await p.evaluate(()=>AreaDesk.regional()&&!localStorage.getItem('lsxDeskScope')&&document.activeElement.id==='deskChoose'));
+    const west=alert('Tornado Warning',now,true);
+    west.geometry.coordinates=[[[-91.44,39.9],[-91.3,39.9],[-91.3,40],[-91.44,40],[-91.44,39.9]]];
+    Object.assign(west.properties,{areaDesc:'Adams',affectedZones:['https://api.weather.gov/zones/county/ILC001']});
+    s.change({...c,alerts:[west]});
+    await p.evaluate(()=>loadAlerts());
+    await p.waitForFunction(()=>warnLayer.getLayers().some(l=>rvMap.getBounds().contains(l.getBounds())));
+    assert.equal(await p.innerText('#areaTitle'),'St. Louis metro');
+    assert.equal(await p.innerText('#skyTitle'),'St. Louis area radar');
+    assert(await p.isHidden('#echoNote'));
+    await p.click('#metroFit');
+    assert.equal(await p.innerText('#skyTitle'),'Metro radar');
+    await p.click('#areaFit');
+    assert.equal(await p.locator('#areaSites tr').count(),6);
+    assert(await p.evaluate(()=>LsxBoundary.ring.every(([x,y])=>rvMap.getBounds().contains([y,x]))));
+    await p.click('#metroFit');
+    s.change({...c,alerts:[alert('Tornado Watch',now,true)]});
+    await p.evaluate(()=>loadAlerts());
+    assert.equal(await p.innerText('#skyTitle'),'St. Louis area radar');
+    const rain=sites.map(x=>({...x,pop:80,outlook:'Rain'}));
+    s.change({...c,deskSites:rain});
+    await p.clock.setSystemTime(new Date(now+80*60000));
+    await p.evaluate(async()=>{await loadCurrent();await loadAlerts();AreaDesk.refresh(true);});
+    await p.waitForFunction(()=>document.documentElement.dataset.areaRadar==='wet'&&
+      !document.querySelector('#areaDataNote').textContent.startsWith('Checking'));
+    assert(await p.locator('#radar').evaluate(el=>el.clientHeight)>compact);
+    assert(await p.isHidden('#echoNote'));
+    for(const id of ['areaNow','townForecast']) assert.match(await p.innerText('#'+id),/as of 7:59 AM CT/);
+    await p.click('#townButton');
+    assert.match(await p.innerText('#deskObserved'),/7:59 AM CT/);
+    const afternoon=Date.parse('2026-09-30T14:58:00-05:00');
+    await p.clock.setSystemTime(new Date(afternoon));
+    s.change({...c,now:afternoon,temp:61,dayHigh:69});
+    await p.evaluate(async()=>{await loadCurrent();await loadForecast();});
+    assert.match(await p.innerText('#ccToday'),/high today/);
+    await p.clock.setSystemTime(new Date(afternoon+5*60000));
+    await p.evaluate(()=>freshnessCheck());
+    assert.match(await p.innerText('#ccToday'),/high tomorrow/);
+    const fallback=Date.parse('2026-11-01T00:15:00-05:00');
+    await p.clock.setSystemTime(new Date(fallback));
+    s.change({...c,now:fallback});
+    await p.evaluate(async()=>{
+      await loadForecast();
+      smart.hourlyAll=smart.hourlyAll.map((h,i)=>({...h,probabilityOfPrecipitation:{value:i===1?70:0},shortForecast:i===1?'Rain':'Clear'}));
+      WeatherDesk.sync();
+    });
+    assert.match(await p.innerText('#deskTiming'),/1 AM CDT–1 AM CST/);
+    assert.deepEqual(s.errors,[]);
+    console.log('PASS metro warnings and watches, search dismissal, report age, rain, afternoon and DST clocks');
+  }finally{await s.context.close();}
+}
+
 async function checkDesk(start=open){
+  await checkRadarAndTime(start);
   await checkPlanning(start);
   await require("./area-desk-tests").checkArea(start);
   for(const width of [320,390,768,1366]){
-    const c=config('weather desk',{search:'?desk=1',recorded:true,now,deskSites:require("./area-desk-tests").deskSites,aqi:32,uv:4,maps:true,touch:width<600});
+    const c=config('weather desk',{search:'?desk=1',recorded:true,now,deskSites:require("./area-desk-tests").deskSites.map(x=>({...x,pop:5,outlook:"Sunny"})),aqi:32,uv:4,maps:true,touch:width<600});
     const session=await start(c,width), p=session.page;
     const fits=async()=>assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'horizontal overflow at '+width);
     try{
