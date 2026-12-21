@@ -45,6 +45,15 @@ async function checkRadarAndTime(start){
     await p.waitForSelector('#locSearch');
     await p.keyboard.press('Escape');
     assert(await p.evaluate(()=>AreaDesk.regional()&&!localStorage.getItem('lsxDeskScope')&&document.activeElement.id==='deskChoose'));
+    s.change({...c,alertsBrokenFeature:true});
+    await p.evaluate(()=>loadAlerts());
+    assert(await p.evaluate(()=>document.documentElement.dataset.areaRadar==='normal'&&
+      document.documentElement.dataset.townRadar==='normal'));
+    assert(await p.isHidden('#echoNote'));
+    s.change(c);
+    await p.evaluate(()=>loadAlerts());
+    assert(await p.evaluate(()=>document.documentElement.dataset.areaRadar==='quiet'&&
+      document.documentElement.dataset.townRadar==='quiet'));
     const west=alert('Tornado Warning',now,true);
     west.geometry.coordinates=[[[-91.44,39.9],[-91.3,39.9],[-91.3,40],[-91.44,40],[-91.44,39.9]]];
     Object.assign(west.properties,{areaDesc:'Adams',affectedZones:['https://api.weather.gov/zones/county/ILC001']});
@@ -96,12 +105,160 @@ async function checkRadarAndTime(start){
   }finally{await s.context.close();}
 }
 
+async function checkPartialAlerts(start){
+  const local=alert('Tornado Warning',now), away=alert('Severe Thunderstorm Warning',now,true);
+  const c=config('partial alert recovery',{search:'?desk=1',now,alerts:[local],maps:true});
+  const s=await start(c),p=s.page;
+  try{
+    await p.click('#townButton');
+    await p.waitForFunction(()=>warnLayer?.getLayers().length===1&&activeState.active);
+    const checked=await p.evaluate(()=>feedChecks.alerts.successAt);
+    let response={features:[away],pagination:{next:'more'}};
+    await p.route('**/alerts/active?*',route=>route.fulfill({json:response}));
+    await p.evaluate(()=>loadAlerts());
+    assert.equal(await p.locator('#alerts .alert.hits-me').count(),1);
+    assert.equal(await p.locator('#areaAlerts .area-event').count(),2);
+    assert.equal(await p.evaluate(()=>warnLayer.getLayers().length),2);
+    assert.equal(await p.evaluate(()=>feedChecks.alerts.successAt),checked);
+    assert(await p.evaluate(()=>activeState.unverified&&alertsRetained));
+    assert.doesNotMatch(await p.innerText('#activeBar'),/has ended/i);
+    assert(await p.isVisible('#radarAlertNote'));
+    // The missing local warning expires while the other polygon remains.
+    away.properties.ends=away.properties.expires=new Date(now+2*3600000).toISOString();
+    response={features:[away,null]};
+    await p.evaluate(()=>loadAlerts());
+    await p.clock.setSystemTime(new Date(now+61*60000));
+    await p.evaluate(()=>tickCountdowns());
+    assert.equal(await p.locator('#alerts .alert.hits-me').count(),0);
+    assert.equal(await p.evaluate(()=>warnLayer.getLayers().length),1);
+    assert.doesNotMatch(await p.innerText('#alerts'),/No active/i);
+    assert.doesNotMatch(await p.innerText('#activeBar'),/has ended/i);
+    response={features:[away]};
+    await p.evaluate(()=>loadAlerts());
+    assert.match(await p.innerText('#alerts'),/No active.*Lake St. Louis/i);
+    assert(await p.evaluate(()=>!alertsRetained&&!activeState.unverified&&feedChecks.alerts.status==='ready'));
+    // A partial page can verify a new warning even though it cannot clear an old one.
+    const next=alert('Flash Flood Warning',now+61*60000);
+    next.properties.expires=new Date(now+62*60000).toISOString();
+    response={features:[next,away],pagination:{next:'more'}};
+    await p.evaluate(()=>loadAlerts());
+    assert(await p.evaluate(()=>activeState.warning?.event==='Flash Flood Warning'&&alertsRetained));
+    response={features:[next,away]};
+    await p.evaluate(()=>loadAlerts());
+    await p.clock.setSystemTime(new Date(now+62*60000+1000));
+    await p.evaluate(()=>tickCountdowns());
+    assert.doesNotMatch(await p.innerText('#alerts'),/No active/i);
+    assert(await p.evaluate(()=>activeState.unverified&&AreaDesk.uncertain()));
+    response={features:[]};
+    await p.evaluate(()=>loadAlerts());
+    assert.match(await p.innerText('#activeBar'),/has ended/i);
+    assert.deepEqual(s.errors,[]);
+    console.log('PASS incomplete alerts retain local evidence, expire and recover');
+  }finally{await s.context.close();}
+}
+
+async function checkOverlap(start){
+  const warnings=['Shelter in the basement.','Stay away from windows.'].map((instruction,i)=>{
+    const f=alert('Severe Thunderstorm Warning',now);
+    f.id+='-'+i;
+    Object.assign(f.properties,{id:f.id,instruction,ends:new Date(now+(20+i*25)*60000).toISOString()});
+    return f;
+  });
+  const c=config('overlapping warnings',{search:'?desk=1',now,alerts:warnings});
+  const s=await start(c),p=s.page;
+  try{
+    await p.click('#townButton');
+    for(const order of [warnings,[...warnings].reverse()]){
+      s.change({...c,alerts:order});
+      await p.evaluate(()=>loadAlerts());
+      for(const f of warnings){
+        const card=p.locator('#alerts .hits-me[data-bulletin^="'+f.id+'|"]');
+        const end=Date.parse(f.properties.ends);
+        assert.equal(await card.locator('.a2-do p').first().textContent(),f.properties.instruction);
+        assert((await card.locator('.ab-title').innerText()).includes(await p.evaluate(t=>alertEndText(t),end)));
+        assert.equal(await card.locator('.a-cd').getAttribute('data-exp'),String(end));
+      }
+    }
+    assert.deepEqual(s.errors,[]);
+    console.log('PASS same-type local bulletins keep distinct instructions and deadlines');
+  }finally{await s.context.close();}
+}
+
+async function checkTonight(start){
+  const early=Date.parse('2026-09-30T02:00:00-05:00');
+  const s=await start(config('overnight low',{search:'?desk=1',now:early,timezone:'Asia/Tokyo'})),p=s.page;
+  try{
+    const periods=await p.evaluate(()=>nwsLocalForecast.daily.properties.periods.slice(0,3));
+    const times=['09-30T02','09-30T06','09-30T18','10-01T06'].map(t=>'2026-'+t+':00:00-05:00');
+    periods.forEach((period,i)=>Object.assign(period,{name:['Overnight','Today','Tonight'][i],
+      startTime:times[i],endTime:times[i+1],isDaytime:i===1,temperature:[36,71,52][i]}));
+    await p.route('**/forecast',route=>route.fulfill({json:{properties:{periods,updateTime:new Date(early).toISOString()}}}));
+    await p.evaluate(()=>loadForecast());
+    assert.match(await p.innerText('#townForecast'),/Tonight 52°/);
+    periods.pop();
+    await p.evaluate(()=>loadForecast());
+    assert.doesNotMatch(await p.innerText('#townForecast'),/Tonight/);
+    assert.deepEqual(s.errors,[]);
+    console.log('PASS overnight and evening lows use distinct Central periods');
+  }finally{await s.context.close();}
+}
+
+async function checkRadarTransitions(start){
+  const c=config('weather changes',{search:'?desk=1',now,pop:5});
+  const s=await start(c),p=s.page;
+  try{
+    await p.click('#townButton');
+    const mode=()=>p.evaluate(()=>document.documentElement.dataset.townRadar);
+    assert.equal(await mode(),'quiet');
+    for(const [condition,pop,expected] of [['Rain',70,'wet'],['Thunderstorms',80,'warning'],['Snow',10,'wet'],['Sunny',5,'quiet']]){
+      s.change({...c,condition,pop});
+      await p.evaluate(()=>loadForecast());
+      assert.equal(await mode(),expected,condition);
+    }
+    const hourly=await p.evaluate(()=>nwsLocalForecast.hourly);
+    await p.route('**/forecast/hourly',route=>route.fulfill({json:hourly}));
+    // Six records can still contain a gap when the provider repeats an hour.
+    const periods=hourly.properties.periods, fourth=periods[3];
+    periods[3]=periods[2];
+    await p.evaluate(()=>loadForecast());
+    assert.equal(await mode(),'normal');
+    assert.match(await p.innerText('#deskTiming'),/unavailable/);
+    periods[3]=fourth;
+    for(const issued of [now-24*3600000,null,now+3600000]){
+      hourly.properties.updateTime=issued&&new Date(issued).toISOString();
+      await p.evaluate(()=>loadForecast());
+      assert.equal(await mode(),'normal','unverified forecast cannot shrink the radar');
+      assert(await p.isHidden('#deskTiming'));
+      assert(await p.isHidden('#dayAhead'));
+      assert(await p.isHidden('#deskChanges'));
+    }
+    hourly.properties.updateTime=new Date(now-12*3600000+60000).toISOString();
+    await p.evaluate(()=>loadForecast());
+    assert.equal(await mode(),'quiet');
+    await p.clock.setSystemTime(new Date(now+120000));
+    await p.evaluate(()=>freshnessCheck());
+    assert.equal(await mode(),'normal','source ages out between successful fetches');
+    await p.unroute('**/forecast/hourly');
+    s.change({...c,condition:'Rain',pop:80,now:now+120000});
+    await p.evaluate(()=>loadForecast());
+    assert.equal(await mode(),'wet');
+    assert.match(await p.innerText('#deskTiming'),/80%/);
+    assert.deepEqual(s.errors,[]);
+    console.log('PASS town radar responds to changing precipitation, stale issues and recovery');
+  }finally{await s.context.close();}
+}
+
 async function checkDesk(start=open){
+  await checkPartialAlerts(start);
+  await checkOverlap(start);
+  await checkTonight(start);
+  await checkRadarTransitions(start);
   await checkRadarAndTime(start);
   await checkPlanning(start);
   await require("./area-desk-tests").checkArea(start);
   for(const width of [320,390,768,1366]){
-    const c=config('weather desk',{search:'?desk=1',recorded:true,now,deskSites:require("./area-desk-tests").deskSites.map(x=>({...x,pop:5,outlook:"Sunny"})),aqi:32,uv:4,maps:true,touch:width<600});
+    // The trimmed recording only includes periods. Supply a known issue time for layout checks.
+    const c=config('weather desk',{search:'?desk=1',recorded:true,hourlyIssued:new Date(now).toISOString(),now,deskSites:require("./area-desk-tests").deskSites.map(x=>({...x,pop:5,outlook:"Sunny"})),aqi:32,uv:4,maps:true,touch:width<600});
     const session=await start(c,width), p=session.page;
     const fits=async()=>assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'horizontal overflow at '+width);
     try{

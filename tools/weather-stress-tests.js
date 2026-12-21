@@ -243,6 +243,7 @@ async function open(c, width=390) {
       const chosen=scenario.byId?.[id]||c;
       const f=chosen.recorded?clone(recorded.responses):feeds(chosen,id);
       if(chosen.cwa)f.points.properties.cwa=chosen.cwa;
+      if(chosen.hourlyIssued) f.hourly.properties.updateTime=chosen.hourlyIssued;
       if(chosen.delay) await new Promise(resolve=>setTimeout(resolve,chosen.delay));
       if(u.pathname.startsWith('/products/types/AFD/locations/')){
         const office=u.pathname.split('/').at(-1);

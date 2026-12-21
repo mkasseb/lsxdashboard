@@ -17,6 +17,8 @@ function feedUpdate(key,status,issued){
     c.successAt=Date.now();
     var t=typeof issued==="number"?issued:Date.parse(issued||"");
     c.issuedAt=isFinite(t)&&t>0&&t<=Date.now()+10*60000?t:0;
+    // Replayed periods can extend into the future long after issuance.
+    if(key==="hourly"&&globalThis.WeatherDesk) c.sourceMaxAge=WeatherContracts.policy.localForecastAge;
   }
   freshnessCheck();
 }
@@ -1945,7 +1947,8 @@ function tickCountdowns(){
   if(alertsRetained) renderRetainedAlerts();
   else if(lastAlertData&&lastAlertData.features.some(function(f){return alertEvidenceEnd(f.properties)<=now;})){
     lastAlertData={features:liveAlertFeatures(lastAlertData.features,now)};
-    if(feedState(feedChecks.alerts,now,FEEDS.alerts.age)!=="ready"){
+    if(globalThis.AreaDesk?.uncertain()) retainAlerts();
+    else if(feedState(feedChecks.alerts,now,FEEDS.alerts.age)!=="ready"){
       alertsRetained=true;retainedAlertKey="";renderRetainedAlerts();
     }else renderAlertsData(lastAlertData);
   }else if(lastAlertData&&renderAlertsData.nextOnset<=now){

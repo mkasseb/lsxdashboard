@@ -372,7 +372,14 @@ function syncActiveMode(){
     healthy=st==="ready"||st==="partial";
   }
   var local=typeof callLocalAlert!=="undefined"?callLocalAlert:null;
-  var storm=local?stormPriority(callAlertGroups,now):null;
+  var groups=local?callAlertGroups:[];
+  // On an incomplete page, act on newly received warnings. A retained
+  // bulletin alone can keep the layout, but cannot restart its countdown.
+  if(!healthy&&globalThis.AreaDesk){
+    groups=groups.filter(function(g){return AreaDesk.confirmed(g.best,now);});
+  }
+  var storm=groups.length?stormPriority(groups,now):null;
+  if(globalThis.AreaDesk&&storm) healthy=true;
   var next=activeModeNext(activeState,storm,now,healthy);
   activeState.warning=healthy?storm:null;
   if(!next.active) activeState.optOut=false;

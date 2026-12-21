@@ -255,7 +255,8 @@ var WeatherDesk=(function(){
   function sync(){
     const now=Date.now(), start=Math.floor(now/hour)*hour;
     const ready=feedState(feedChecks.hourly,now,FEEDS.hourly.age)==="ready";
-    const key=[locSeq,start,ready].join("|");
+    const alertsClear=feedState(feedChecks.alerts,now,FEEDS.alerts.age)==="ready"&&!callLocalAlert;
+    const key=[locSeq,start,ready,alertsClear].join("|");
     const label=get("dayAheadText");
     if(!get("dayAhead").hidden&&!label.firstElementChild){
       const [lead,...detail]=label.textContent.split(" · ");
@@ -276,11 +277,15 @@ var WeatherDesk=(function(){
     const soon=valid.filter(h=>+h.d<start+6*hour);
     root.dataset.townRadar=soon.some(h=>h.thund)?"warning":
       soon.some(h=>h.pop>=30||h.wint||/snow|rain|shower|drizzle/i.test(h.condition))?"wet":
-      soon.length===6&&soon.every(h=>h.pop!=null&&h.pop<20)?"quiet":"normal";
+      alertsClear&&soon.length===6&&soon.every((h,i)=>+h.d===start+i*hour&&h.pop!=null&&h.pop<20)?"quiet":"normal";
     hours.hidden=!valid.length;
     hourlyLink.setAttribute("href",hours.hidden?"#h24Card":"#deskHours");
     if(valid.length){paint(start,valid);compare();}
-    else{rail.replaceChildren();get("deskReading").textContent="";}
+    else{
+      rail.replaceChildren();
+      get("deskReading").textContent=get("deskTiming").textContent="";
+      get("deskChanges").hidden=true;
+    }
   }
   // Only readings actually seen this Central day, scoped to the reporting station.
   const highs=new Map();

@@ -281,8 +281,10 @@ function liveAlertFeatures(features,now){
 function alertUpdateNotice(){
   var el=document.getElementById("alertUpdateNote"); if(!el) return;
   el.hidden=!alertsRetained;
+  var partial=alertsRetained&&lastAlertData?.incomplete;
   var retained=liveAlertFeatures(lastAlertData&&lastAlertData.features,Date.now()).length>0;
-  el.textContent=alertsRetained?"Alert updates unavailable. "+(retained?"Showing unexpired alerts last verified "
+  el.textContent=partial?"Alert list incomplete. Previously verified alerts may still be shown. Check weather.gov/lsx for new warnings or cancellations.":
+    alertsRetained?"Alert updates unavailable. "+(retained?"Showing unexpired alerts last verified "
     +(feedChecks.alerts.successAt?weatherTime(feedChecks.alerts.successAt,{weekday:"short",hour:"numeric",minute:"2-digit"})+" CT":"earlier")+". ":"No unexpired previously verified alerts remain. ")
     +"New warnings or cancellations cannot be verified. Check weather.gov/lsx.":"";
   var mapNote=document.getElementById("radarAlertNote");
@@ -290,7 +292,8 @@ function alertUpdateNotice(){
   // full explanation lives once, in the alerts card (see paintAlertsChip in dashboard.js).
   if(mapNote){
     mapNote.hidden=el.hidden;
-    mapNote.textContent=alertsRetained?(retained?"Warning outlines last verified "
+    mapNote.textContent=partial?"Alert list incomplete · warning outlines may be outdated.":
+      alertsRetained?(retained?"Warning outlines last verified "
       +(feedChecks.alerts.successAt?weatherTime(feedChecks.alerts.successAt,{hour:"numeric",minute:"2-digit"})+" CT":"earlier")
       :"No verified warning outlines")+" · alert updates unavailable.":"";
   }
@@ -306,7 +309,8 @@ function renderRetainedAlerts(){
   var feats=liveAlertFeatures(lastAlertData&&lastAlertData.features,Date.now());
   var key=JSON.stringify(feats.map(function(f){return f.id||f.properties.id||f.properties.event;}));
   alertUpdateNotice();
-  if(key===retainedAlertKey) return;
+  var onsetDue=feats.length&&renderAlertsData.nextOnset<=Date.now();
+  if(key===retainedAlertKey&&!onsetDue) return;
   retainedAlertKey=key;
   watchFeats=watchFeats.filter(function(f){var p=f.properties||{};return Date.parse(p.ends||p.expiration||"")>Date.now();});
   drawWatchPolygons();
@@ -319,7 +323,7 @@ function loadAlerts(){
   var desk=globalThis.AreaDesk;
   var url=API+"/alerts/active?area=MO,IL";
   var request=(desk?requestJSON(url,{headers:HEADERS,cache:"no-cache"}):getJSON(url,HEADERS)).then(function(data){
-    if(desk&&seq===alertRequestSeq) desk.receiveAlerts(Array.isArray(data?.features)?data:null);
+    if(desk&&seq===alertRequestSeq) return desk.receiveAlerts(Array.isArray(data?.features)?data:null);
     return data;
   },function(error){
     if(desk&&seq===alertRequestSeq) desk.receiveAlerts(null);
@@ -329,16 +333,25 @@ function loadAlerts(){
     if(!fresh()||seq!==alertRequestSeq) return;
     var data=res[0];
     if(!data||!Array.isArray(data.features)||!data.features.every(function(f){return f&&f.properties&&typeof f.properties.event==="string";})) throw new Error("Invalid alerts");
-    lastAlertData={features:liveAlertFeatures(data.features,Date.now())}; alertsRetained=false; retainedAlertKey="";
+    lastAlertData={features:liveAlertFeatures(data.features,Date.now())};
+    if(desk&&desk.uncertain()){
+      lastAlertData.incomplete=true;
+      retainAlerts();
+      return;
+    }
+    alertsRetained=false; retainedAlertKey="";
     alertUpdateNotice();
     feedUpdate("alerts",zonesResolved()?"ready":"partial",data.updated);
     renderAlertsData(lastAlertData);
   }).catch(function(){
     if(!fresh()||seq!==alertRequestSeq) return;
-    alertsRetained=true; retainedAlertKey="";
-    feedUpdate("alerts","unavailable");
-    renderRetainedAlerts();
+    retainAlerts();
   });
+}
+function retainAlerts(){
+  alertsRetained=true; retainedAlertKey="";
+  feedUpdate("alerts","unavailable");
+  renderRetainedAlerts();
 }
 function renderAlertsData(data){
   var el=document.getElementById("alerts"), card=document.getElementById("alertsCard");
@@ -536,7 +549,10 @@ function renderAlertsData(data){
 
     var cardHTMLs=glist.map(function(g,gi){
       var fam=eventFamily(g.ev), fcfg=FAMILY_CFG[fam]||FAMILY_CFG.convective;
-      var priority=g.scope==="here"&&activeState.warning&&activeState.warning.event===g.ev?activeState.warning:null;
+      // stormPriority keeps the exact feature from this render, including for
+      // grouped products. Separate warnings can have the same event and scope.
+      var warning=activeState.warning;
+      var priority=g.scope==="here"&&warning&&g.segs.includes(warning.product)?warning:null;
       var bp=priority&&priority.product?priority.product.properties:(g.best&&g.best.properties)||{};
       var mg=!!(g.phases&&g.phases.length>1);   // a folded card holding several products
       var displayEnd=priority&&!mg?priority.eventEnds:g.eventLatest;

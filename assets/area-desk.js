@@ -198,11 +198,17 @@ var AreaDesk=WeatherDesk&&(function(){
       const text=observationTime(time,now)||timeAgo(obs.raw.properties.timestamp);
       if(stamp.textContent!==text) stamp.textContent=text;
     }
-    const night=globalThis.smart?.days?.[0]?.night;
-    const tonight=night&&fresh("daily")&&Date.parse(night.endTime)>now&&forecastCalendarKey(night)===weatherParts(now).key;
+    // A forecast issued after midnight can lead with the remainder of last night.
+    // Tonight starts this Central afternoon/evening, even if today's high is gone.
+    const today=weatherParts(now).key;
+    const night=globalThis.smart?.days?.find(({night})=>{
+      if(!night||Date.parse(night.endTime)<=now) return false;
+      const start=weatherParts(night.startTime);
+      return start.key===today&&start.hour>=12;
+    })?.night;
     const detail=[reading&&Math.round(reading.temperature)+"° "+(obs.raw.properties.textDescription||""),
       reading&&observationTime(reading.time,now),
-      tonight&&"Tonight "+night.temperature+"°"].filter(Boolean).join(" · ");
+      night&&fresh("daily")&&"Tonight "+night.temperature+"°"].filter(Boolean).join(" · ");
     local.querySelector("strong").textContent=current.name.replace(/ \(home\)$/,"");
     local.querySelector("span").textContent=detail||"View local forecast";
     town.textContent=(get("stickyPlace").textContent||current.name).replace(/ \(home\)$/,"");
@@ -283,6 +289,13 @@ var AreaDesk=WeatherDesk&&(function(){
       '<a href="https://www.weather.gov/lsx/" target="_blank" rel="noopener">NWS St. Louis ↗</a></details>';
   }
   let regionalAlerts=[], checked=0, incomplete=false, failed=false, lastMarkup="", warning=false;
+  let received=new Set();
+  function overdue(now){
+    return failed||!checked||now<checked||now-checked>FEEDS.alerts.age;
+  }
+  function confirmed(f,now){
+    return incomplete&&!overdue(now)&&received.has(f)&&alertEvidenceEnd(f.properties)>now;
+  }
   function receiveAlerts(data){
     if(!data){failed=true;renderAlerts();return;}
     const now=Date.now();
@@ -305,6 +318,8 @@ var AreaDesk=WeatherDesk&&(function(){
       if(!end||match==null){unknown=true;continue;}
       next.push(f);
     }
+    // Only the actual response can verify a new warning or renew a storm hold.
+    received=new Set(next);
     if(unknown){
       // An incomplete list cannot cancel previously verified active warnings.
       const ids=new Set(next.map(f=>f.properties.id||bulletinKey(f.properties)));
@@ -313,11 +328,15 @@ var AreaDesk=WeatherDesk&&(function(){
     regionalAlerts=next;
     checked=now;incomplete=unknown;failed=false;
     renderAlerts();
+    // Town cards, storm mode and radar must use the same validated, merged list.
+    return {features:regionalAlerts,updated:data.updated};
   }
   function renderAlerts(){
     const now=Date.now(), live=regionalAlerts.filter(f=>alertEvidenceEnd(f.properties)>now);
-    const stale=failed||feedState(feedChecks.alerts,now,FEEDS.alerts.age)==="stale"||checked&&(now-checked>FEEDS.alerts.age||now<checked)||
-      regionalAlerts.some(f=>alertEvidenceEnd(f.properties)<=now&&alertEventEnd(f.properties)>now);
+    const expired=regionalAlerts.some(f=>alertEvidenceEnd(f.properties)<=now&&alertEventEnd(f.properties)>now);
+    // Losing bulletin coverage before the event ends requires a fresh check.
+    if(expired) incomplete=true;
+    const stale=expired||failed||checked&&overdue(now)||feedState(feedChecks.alerts,now,FEEDS.alerts.age)==="stale";
     const uncertain=stale||incomplete;
     const status=stale?"Alert updates unavailable":incomplete?"Some alert areas or times unverified":
       !checked?"Checking NWS alerts…":live.length?"NWS alerts · St. Louis area":"No active NWS alerts in the St. Louis area";
@@ -497,7 +516,8 @@ var AreaDesk=WeatherDesk&&(function(){
     const wetWeather=observations.some(x=>wetPattern.test(x.condition))||
       samples.some(x=>wetPeriod(x.active)||wetPeriod(x.next));
     const dryNow=samples.every(x=>(precipChance(x.active?.probabilityOfPrecipitation)??100)<10);
-    const quiet=clearReports&&observations.length===sites.length&&dry&&dryNow&&!wetWeather&&!alertExtent;
+    const quiet=!overdue(now)&&!incomplete&&clearReports&&observations.length===sites.length&&
+      dry&&dryNow&&!wetWeather&&!alertExtent;
     root.dataset.areaRadar=alertExtent?"warning":wetWeather?"wet":quiet?"quiet":"normal";
     WeatherDesk.syncEchoNote();
     plotted.sort((a,b)=>a.tempF-b.tempF);
@@ -565,5 +585,5 @@ var AreaDesk=WeatherDesk&&(function(){
     if(regional()&&plot.value&&(lastStations!==stnObs||Date.now()>nextExpiry)) drawStations();
   }
   scope(initialScope(),false);
-  return {locationSelected,regional,uncertain:()=>failed||incomplete,bulletinKey,focusAlert,warning:()=>warning,fitArea,attachMap,coverage,receiveAlerts,refresh,tick,renderAlerts};
+  return {locationSelected,regional,confirmed,uncertain:()=>failed||incomplete,bulletinKey,focusAlert,warning:()=>warning,fitArea,attachMap,coverage,receiveAlerts,refresh,tick,renderAlerts};
 })();
