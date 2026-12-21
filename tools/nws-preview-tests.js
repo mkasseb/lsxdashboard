@@ -55,7 +55,7 @@ async function main(){
    p.on('requestfailed',r=>audit.networkFailures.push({width,url:r.url().split('?')[0],error:r.failure()?.errorText}));
    p.on('response',r=>{if(/^https:\/\/api\.weather\.gov\/products\/[a-f0-9-]+$/i.test(r.url())&&r.ok())pending.push(r.json().then(d=>products.push(d)).catch(()=>{}));});
    try{
-    const response=await p.goto(origin+'/?preview-verification='+sha,{waitUntil:'domcontentloaded',timeout:60000});assert(response.ok());
+    const response=await p.goto(origin+'/?desk=0&preview-verification='+sha,{waitUntil:'domcontentloaded',timeout:60000});assert(response.ok());
     await p.waitForFunction(()=>typeof refreshInFlight!=='undefined'&&refreshInFlight===null&&nwsMessages&&feedChecks.daily.status!=='loading'&&feedChecks.nbmHourly.status!=='loading',null,{timeout:90000});
     await Promise.all(pending);
     const live=await p.evaluate(async()=>({location:current,coverage:(await pointsFor(current.lat,current.lon)).properties,messages:nwsMessages,checks:{afd:feedChecks.afd,daily:feedChecks.daily,hourly:feedChecks.hourly,alerts:feedChecks.alerts},alerts:{received:lastAlertData?.features?.length,localEvent:callLocalAlert?.event||null,zones:userZones},local:nwsLocalForecast,title:document.getElementById('keyMessagesTitle').textContent,status:document.getElementById('keyMessagesStatus').textContent}));
@@ -110,7 +110,7 @@ async function main(){
     const endpoint='/points/'+saved.lat.toFixed(4)+','+saved.lon.toFixed(4);
     p.on('response',r=>{if(new URL(r.url()).pathname===endpoint&&r.ok())lookup.push(r.json());});
     try{
-     await p.goto(origin+'/?startup-verification='+sha,{waitUntil:'domcontentloaded',timeout:60000});
+     await p.goto(origin+'/?desk=0&startup-verification='+sha,{waitUntil:'domcontentloaded',timeout:60000});
      await p.waitForFunction(()=>!document.getElementById('locFeedback').textContent.startsWith('Checking ')&&refreshInFlight===null&&snapSafeSeq===locSeq&&feedChecks.alerts.status!=='loading',null,{timeout:90000});
      const membership=(await Promise.all(lookup)).at(-1)?.properties;assert(membership,'Actual saved-coordinate coverage response required');assert.equal(membership.cwa||membership.gridId,saved.cwa);
      const active=await p.evaluate(async()=>({location:current,cwa:(await pointsFor(current.lat,current.lon)).properties.cwa,feedback:document.getElementById('locFeedback').textContent,alerts:feedChecks.alerts.status,localEvent:callLocalAlert?.event||null,office:nwsMessages?.office}));

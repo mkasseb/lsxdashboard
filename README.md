@@ -8,9 +8,11 @@ Not an official NWS product. During severe weather, defer to official warnings a
 
 [Open the dashboard](https://lsxdashboard.com/).
 
-## Weather desk preview
+## Weather desk
 
-Open [the branch preview](https://codex-weather-desk.lsxdashboard2.pages.dev/?desk=1) or add `?desk=1` to the local dashboard. The default route keeps the current layout. The preview uses the same live weather feeds, location controls, themes and saved views.
+The weather desk is the default layout. Add `?desk=0` to open the classic layout, which uses the same feeds, location controls, themes and saved views. The first paint waits up to two seconds for the desk to assemble. If the desk script fails, the classic layout appears. If only the 72-hour outlook file fails, alerts, radar and forecasts keep working.
+
+First-time visitors start in the area view. Visitors with a saved town start in that town until they choose a view. A shared link to a different town opens that town without changing the saved view.
 
 The **St. Louis area** view orders alerts by urgency. Within each tier, alerts covering the selected town come first. Each bulletin keeps its own area and end time. Expand it for the original affected area and instructions. Tornado and severe thunderstorm watches stay visible. The red navigation label indicates an active tornado, severe thunderstorm or flash flood warning covering the selected location. Check the alert status for gaps in updates.
 
@@ -28,9 +30,9 @@ The timing table gives the peak precipitation chance, the first hour with storms
 
 The boundary and zone membership come from the [NOAA NWS reference layers](https://mapservices.weather.noaa.gov/static/rest/services/nws_reference_maps/nws_reference_map/MapServer). Run `python3 tools/lsx-boundary.py` to refresh the checked-in geometry and codes after a boundary update, then run `python3 tools/version_assets.py --write` and review the diff.
 
-Tap the town name to open the point forecast and **St. Louis area** to return. The preview remembers your choice in this browser. A link to a specific section opens its corresponding view. Tap **Details** for station readings and **Layers** for radar products. Select an hour to move the full forecast cursor. Arrow keys, Home and End work on the timeline. During a verified warning the dashboard prioritizes the NWS instructions and radar. The illustrated skyline is decorative.
+Tap the town name to open the point forecast and **St. Louis area** to return. The dashboard remembers your choice in this browser. A link to a specific section opens its corresponding view. Tap **Details** for station readings and **Layers** for radar products. Select an hour to move the full forecast cursor. Arrow keys, Home and End work on the timeline. During a verified warning the dashboard prioritizes the NWS instructions and radar. The illustrated skyline is decorative.
 
-Run `node tools/weather-desk-tests.js` with the browser test dependencies installed to exercise the preview with recorded weather. The self-hosted Manrope font is licensed under the [SIL Open Font License](assets/fonts/OFL-manrope.txt).
+Run `node tools/weather-desk-tests.js` with the browser test dependencies installed to exercise the desk with recorded weather. The shared test harness opens the default layout in town view. Suites that measure the classic layout call `setLayout('classic')`. The self-hosted Manrope font is licensed under the [SIL Open Font License](assets/fonts/OFL-manrope.txt).
 
 ## Choose your dashboard
 

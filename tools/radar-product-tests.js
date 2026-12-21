@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 'use strict';
 const assert=require('node:assert/strict'),fs=require('fs'),path=require('path'),playwright=require('playwright');
-const {open,config,alert,setBrowser}=require('./weather-stress-tests');
+const {open,config,alert,setBrowser,setLayout}=require('./weather-stress-tests');
+setLayout('classic'); // This suite measures the classic layout (?desk=0).
 const engine=process.env.WEATHER_BROWSER||'chromium',out=process.env.RADAR_ARTIFACTS;
 const now=Date.parse('2026-09-30T18:00:00Z');
 const scans=(count,step,lag=0)=>Array.from({length:count},(_,i)=>new Date(now-((count-i-1)*step+lag)*60000).toISOString());

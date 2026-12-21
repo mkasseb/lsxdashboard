@@ -124,7 +124,7 @@ async function main(){
    const network=await watchNetwork(page,audit,width,sites);
    page.on('pageerror',e=>audit.runtimeErrors.push({phase:'live',width,message:e.message}));
    try{
-    const response=await page.goto(origin+'/?live-verification=1',{waitUntil:'domcontentloaded',timeout:60000});assert(response.ok());await settled(page);
+    const response=await page.goto(origin+'/?desk=0&live-verification=1',{waitUntil:'domcontentloaded',timeout:60000});assert(response.ok());await settled(page);
     assert.equal(await page.locator('#nbmRangeCard').count(),0);assert.equal(await page.locator('#nbmInfo details').getAttribute('open'),null);
     const first=await compare(page,data);assert(['ready','partial'].includes(first.status),'Refreshed review snapshot must be usable now');audit.live.push({width,test:'Initial real feeds',...first});
     audit.live.push({width,test:'Authentic hourly band',...await compareHourly(page,hourlyData)});
@@ -183,7 +183,7 @@ async function main(){
     await page.clock.install({time:new Date(synthetic.retrievedAt)});
     await page.route('**/data/nbm-hourly.json',r=>r.fulfill({json:synthetic}));
     await page.route('**/forecast/hourly',r=>r.fulfill({json:nws}));
-    await page.goto(origin+'/?controlled-temperature=1',{waitUntil:'domcontentloaded'});await settled(page);
+    await page.goto(origin+'/?desk=0&controlled-temperature=1',{waitUntil:'domcontentloaded'});await settled(page);
     await page.evaluate(async()=>{locSeq++;current={...current,lat:38.8,lon:-90.79};NbmHourly.reset();await loadForecast();await loadNbmHourly();callRisk=null;callLocalAlert=null;callAqi=35;uv.peak=null;feedUpdate('alerts','ready',Date.now());renderTheCall();});
     assert.equal(await page.locator('#nbmBriefNote,#forecastTempContext').count(),0);assert.equal(await page.locator('.nbm-hourly-band').count(),1);
     const unchanged=await page.evaluate(()=>JSON.stringify(renderTheCall._nbmContext.model)===JSON.stringify(buildBottomLine(renderTheCall._nbmContext.candidates,null)));assert(unchanged);
@@ -204,7 +204,7 @@ async function main(){
    await page.route('**/forecast',r=>r.fulfill({json:recorded.forecast}));
    let payload=pointData;
    await page.route('**/data/nbm-range.json',r=>r.fulfill({json:payload}));
-   await page.goto(origin+'/?controlled-verification=1',{waitUntil:'domcontentloaded'});await settled(page);
+   await page.goto(origin+'/?desk=0&controlled-verification=1',{waitUntil:'domcontentloaded'});await settled(page);
    // Explicitly bind the recorded point, without changing the hosted source files.
    await page.evaluate(f=>{locSeq++;current={...current,lat:38.8,lon:-90.79};resetLocationState();clearLocationUI();renderDailyForecast(f,null);},recorded.forecast);
    payload=structuredClone(pointData);payload.periods.filter(p=>p.kind==='TMAX').forEach(p=>{p.p25=p.p50=p.p75=0;p.members.forEach(m=>{m.kelvin=(0-32)*5/9+273.15;m.fahrenheit=0;});});

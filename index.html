@@ -13,6 +13,10 @@
 <link rel="manifest" href="manifest.webmanifest">
 <title>LSX Dashboard — eastern Missouri &amp; southwest Illinois weather</title>
 <script>(function(){try{var t=localStorage.getItem("lsxTheme")||"auto";if(t!=="light"&&t!=="dark")t=(window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches)?"light":"dark";document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+<!-- The desk rearranges the page after it is parsed. Hold the first paint until then, but never
+     longer than two seconds, so a stalled script cannot leave the page blank. -->
+<style>.desk-loading body{opacity:0;animation:desk-reveal 0s 2s forwards}@keyframes desk-reveal{to{opacity:1}}</style>
+<script>if(new URLSearchParams(location.search).get("desk")!=="0")document.documentElement.classList.add("desk-loading");</script>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
 <!-- Warm the sockets for the feeds fetched immediately after paint (DNS+TLS in parallel with render) -->
@@ -58,7 +62,7 @@
 <link rel="preload" href="/assets/fonts/ibm-plex-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/ibm-plex-mono-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/dashboard.css?v=e2b58c20e5f96a5a">
-<link rel="stylesheet" href="/assets/weather-desk.css?v=496a09859247cc5a">
+<link rel="stylesheet" href="/assets/weather-desk.css?v=fe8f838104b8559a">
 </head>
 <body>
 <!-- First focusable thing on the page, and deliberately ahead of the sprite so it stays that way.
@@ -676,7 +680,7 @@
 <script src="/assets/radar-map.js?v=8dc68cd9a6c78581"></script>
 <script src="/assets/station-map.js?v=6afabbad9c330f70"></script>
 <script src="/assets/map-runtime.js?v=a95fbf38cd126425"></script>
-<script src="/assets/location-controls.js?v=8ce4d4cab1e1824d"></script>
+<script src="/assets/location-controls.js?v=ddeca30ef10eeb29"></script>
 <script src="/assets/saved-view.js?v=6eab124901607437"></script>
 <script src="/assets/climate-view.js?v=2583c90e0fe11e40"></script>
 <!-- The desk is an opt-in presentation of the same dashboard. Its illustration
@@ -813,10 +817,11 @@
     <div id="deskReading" role="status"></div>
   </section>
 </template>
-<script src="/assets/weather-desk.js?v=415643b073b9cdc4"></script>
+<script src="/assets/weather-desk.js?v=ce506b3ce44f9686"></script>
 <script src="/assets/lsx-boundary.js?v=9633b808c828475b"></script>
 <script src="/assets/area-outlook.js?v=29bec1f26b9e454d"></script>
-<script src="/assets/area-desk.js?v=eb89c4d902d40461"></script>
+<script src="/assets/area-desk.js?v=4b106bf267d00e22"></script>
+<script>document.documentElement.classList.remove("desk-loading");</script>
 <script src="/assets/dashboard.js?v=960e877da62dea00"></script>
 </body>
 </html>

@@ -27,7 +27,7 @@ async function main(){
   page.on('pageerror',e=>audit.errors.push({width,error:e.message}));
   page.on('response',r=>{if(/^https:\/\/api\.weather\.gov\/gridpoints\/[^/]+\/[^/]+\/forecast$/.test(r.url()))pending.push(r.json().then(payload=>nws.push(payload)).catch(()=>{}));});
   try{
-   assert((await page.goto(parent.origin+'/?guidance-preview='+sha,{waitUntil:'domcontentloaded',timeout:60000})).ok());
+   assert((await page.goto(parent.origin+'/?desk=0&guidance-preview='+sha,{waitUntil:'domcontentloaded',timeout:60000})).ok());
    await page.waitForFunction(()=>typeof refreshInFlight!=='undefined'&&refreshInFlight===null&&smart.days.length===7&&feedChecks.daily.status==='ready'&&feedChecks.nbmRange.status!=='loading',null,{timeout:90000});
    await Promise.all(pending);assert(nws.length,'Actual NWS response required');
    // Independently preserve the issued NWS values and prose, including its day/night pairing.

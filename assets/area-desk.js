@@ -186,7 +186,9 @@ var AreaDesk=WeatherDesk&&(function(){
     // Both area-to-town controls hide on entry; keep focus in the visible view.
     get("stickyLocation").focus({preventScroll:true});
   }
-  function locationSelected(restore){
+  function locationSelected(restore,linked){
+    // A shared town link opens that town without changing the saved view.
+    if(linked) return scope(false,false);
     // A background location check must never undo a section link or deliberate view choice.
     if(restore){
       if(location.hash) return;
@@ -448,7 +450,13 @@ var AreaDesk=WeatherDesk&&(function(){
     ["KSUS","Chesterfield"],["KSET","St. Charles"],["KCPS","Cahokia"],
     ["KALN","East Alton"],["KBLV","Belleville"]
   ].map(([id,name])=>({...STN_LIST.find(s=>s.id===id),name}))];
-  const ahead=createAreaOutlook(wide.map(site=>({name:site.name,grid:()=>grid(site)})),coverage,renderAlerts);
+  // Warnings and radar must keep working if the outlook file fails to load.
+  const ahead=typeof createAreaOutlook==="function"?
+    createAreaOutlook(wide.map(site=>({name:site.name,grid:()=>grid(site)})),coverage,renderAlerts):
+    {refresh(){},context:()=>"",paint(){
+      get("areaNext").innerHTML='<small>72-hour outlook unavailable. Reload the page to try again.</small>';
+      get("areaAhead")?.remove();
+    }};
   const readings=get("areaReadings");
   let manualReadings=false;
   readings.querySelector("summary").onclick=()=>{manualReadings=true;};

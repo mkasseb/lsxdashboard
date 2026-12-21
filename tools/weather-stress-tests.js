@@ -98,7 +98,11 @@ const otherMetadata={
 const features=a=>({features:a.map(attributes=>({attributes}))});
 const results=[];
 let browser;
+// Feature suites use the default page in its town view. Suites that measure the classic layout
+// call setLayout('classic'). A test that passes its own `search` gets exactly that page.
+let layout='town';
 async function open(c, width=390) {
+  if(c.search===undefined)c={...c,search:layout==='classic'?'?desk=0':'',storage:{lsxDeskScope:'town',...c.storage}};
   const testOrigin=c.origin||'https://lsx-weather-test.invalid';
   const context=await browser.newContext({viewport:{width,height:900},hasTouch:!!c.touch,timezoneId:c.timezone||'America/Chicago'});
   const page=await context.newPage();
@@ -132,7 +136,7 @@ async function open(c, width=390) {
       if(active.origin&&u.pathname.startsWith('/assets/'))return route.continue();
       if(u.pathname==='/')return route.fulfill({status:200,contentType:'text/html',headers:active.productionCsp?{'Content-Security-Policy':fs.readFileSync(path.join(root,'_headers'),'utf8').match(/Content-Security-Policy: (.*)/)[1]}:{},body:active.maps&&!active.badMapIntegrity?html.replace(/integrity="[^"]*"/g,""):html});
       if(u.pathname==='/meteograms')return route.fulfill({contentType:'text/html',path:path.join(root,'meteograms.html')});
-      const asset=assets[u.pathname];
+      const asset=u.pathname===active.missingAsset?null:assets[u.pathname];
       return route.fulfill({status:asset?200:404,contentType:asset?.type||'text/plain',body:asset?(active.eagerContext&&typeof asset.content==='string'?asset.content.replace('var deferredFeeds={stations:false,context:false,winter:false};','var deferredFeeds={stations:true,context:true,winter:false};'):asset.content):'Missing static asset'});
     }
     // Capture a request's scenario before any delay; later switches must not rewrite an old response.
@@ -526,7 +530,7 @@ async function main() {
       assert(size.available>0);
       assert.equal(size.actual,size.available,'A forecast loaded while hidden must fit its card as soon as it appears');
     }
-    await run('dashboard view fits the hourly chart after a shortcut or preset reveals it',config('hidden hourly',{
+    await run('dashboard view fits the hourly chart after a shortcut or preset reveals it',config('hidden hourly',{search:'?desk=0',
       storage:{[viewKey]:{mode:'custom',hidden:['forecastSection']}}
     }),async({page})=>{
       assert(await page.locator('#h24Card').isHidden());
@@ -543,7 +547,7 @@ async function main() {
       await page.locator('#viewSave').click();
       await assertHourlyFit(page);
     },320);
-    await run('dashboard view preserves promoted hazards, warning priority and settings',config('view storm',{storage:{[viewKey]:{mode:'custom',hidden:['forecastSection','nwsSection','contextPack','riskCard','riversCard']}}}),async session=>{
+    await run('dashboard view preserves promoted hazards, warning priority and settings',config('view storm',{search:'?desk=0',storage:{[viewKey]:{mode:'custom',hidden:['forecastSection','nwsSection','contextPack','riskCard','riversCard']}}}),async session=>{
       const {page}=session;
       assert(await page.locator('#forecastSection').isHidden());
       await page.evaluate(()=>{setAttention('riskCard',true);setAttention('riversCard',true);});
@@ -768,7 +772,7 @@ async function main() {
       const dry=await page.evaluate(()=>{renderHourly24(smart.hourlyAll.map(h=>({...h,probabilityOfPrecipitation:{value:0}})));return document.querySelectorAll('#hourly24 .h24-bar').length;});
       assert.equal(dry,0,'A dry forecast draws no bars');
     });
-    await run('calm-day radar shrinks on a phone and grows back when rain is near',config('calm radar',{maps:true}),async session=>{
+    await run('calm-day radar shrinks on a phone and grows back when rain is near',config('calm radar',{search:'?desk=0',maps:true}),async session=>{
       const {page}=session;
       await page.waitForFunction(()=>typeof rvMap!=='undefined'&&rvMap&&document.documentElement.classList.contains('radar-calm'));
       const box=async()=>page.evaluate(()=>{const r=document.querySelector('#radarCard .imgwrap').getBoundingClientRect(),m=rvMap.getSize();return {ratio:r.width/r.height,h:r.height,mapH:m.y};});
@@ -861,6 +865,10 @@ async function main() {
         assert.equal(b.hidden,'true');
         assert.deepEqual(b.bounds,bars[0].bounds,'Official and model tracks align');
       }
+      assert(await page.locator('#mgpChart li').evaluateAll(rows=>rows.every(row=>{
+        const bar=row.querySelector('.tbar').getBoundingClientRect();
+        return [...row.querySelectorAll('.dt>span')].every(e=>{const r=e.getBoundingClientRect();return r.width&&(r.right<=bar.left||r.left>=bar.right);});
+      })),'Model temperatures stay clear of the bars');
       assert.match(await page.locator('#meteogramCard a').getAttribute('href'),/^\/meteograms\?lat=38\.8000&lon=-90\.7900&name=Lake\+St\.\+Louis/);
       assert.equal(await page.locator('#mgpChart').getAttribute('role'),'status');
       assert.equal(await page.locator('#mgpChart .dt .lo').count(),3);
@@ -1078,7 +1086,7 @@ async function main() {
       const r=await page.evaluate(()=>{const b=document.querySelector('#radarCard .imgwrap').getBoundingClientRect();return b.width/b.height;});
       assert(r<1.5,'A storm radar is never the calm 16:9 strip: '+r);
     },390);
-    await run('desktop radar keeps its height on a calm day',config('calm radar desktop',{maps:true}),async({page})=>{
+    await run('desktop radar keeps its height on a calm day',config('calm radar desktop',{search:'?desk=0',maps:true}),async({page})=>{
       await page.waitForFunction(()=>typeof rvMap!=='undefined'&&rvMap&&document.documentElement.classList.contains('radar-calm'));
       assert(Math.abs((await page.locator('#radar').boundingBox()).height-440)<2,'Beside Now a smaller radar saves no height');
     },1440);
@@ -1112,7 +1120,7 @@ async function main() {
       assert.equal(await page.locator('#ccTake').count(),1,'One slot after the reading lands');
       assert(await page.locator('#ccTake .glance-lead').isVisible());
     });
-    for(const width of [900,1280])await run('the takeaway fits the narrow storm-layout Now card '+width,config('takeaway storm narrow',{pop:90,condition:'Thunderstorms',alerts:[alert('Severe Thunderstorm Warning',base)]}),async({page})=>{
+    for(const width of [900,1280])await run('the takeaway fits the narrow storm-layout Now card '+width,config('takeaway storm narrow',{search:'?desk=0',pop:90,condition:'Thunderstorms',alerts:[alert('Severe Thunderstorm Warning',base)]}),async({page})=>{
       await page.waitForFunction(()=>document.documentElement.classList.contains('lsx-active'));
       await page.locator('#ccTake .glance-headline').waitFor();
       const g=await page.evaluate(()=>{const card=document.getElementById('currentCard').getBoundingClientRect(),lead=document.querySelector('#ccTake .glance-lead'),l=lead.getBoundingClientRect(),t=document.querySelector('#current .cc-temp').getBoundingClientRect(),h=lead.querySelector('.glance-headline');
@@ -1244,7 +1252,7 @@ async function main() {
       await expectText(page,'#stickyLocation',/Lake St\. Louis/);
       await page.locator('#stickyLocation').click();assert.equal(await page.evaluate(()=>document.activeElement.id),'locSearch');
     },320);
-    await run('phone header folds search behind the one place name',config('phone header',{maps:true}),async({page})=>{
+    await run('phone header folds search behind the one place name',config('phone header',{search:'?desk=0',maps:true}),async({page})=>{
       // One copy of the place and no wall clock: the sticky label is the only place name on screen.
       assert.equal(await page.locator('#locNow').count(),0);assert.equal(await page.locator('#clock').count(),0);
       await expectText(page,'#glanceScope',/^Next 24 hours$/);
@@ -1613,9 +1621,9 @@ async function main() {
     await run('grid outage leaves hourly forecasts usable',config('grid outage',{gridDown:true}),async({page})=>{
       await expectText(page,'#precipEvents',/unavailable/);await durations(page);await expectText(page,'#hourlyDetail',/Gusts unavailable/);
     });
-    for(const search of ['', '?desk=1'])await run('grid outage follows hourly availability '+(search||'default'),
+    for(const search of ['?desk=0', ''])await run('grid outage follows hourly availability '+(search||'default'),
       config('grid outage',{search,gridDown:true,hourlyDown:true}),async({page,change})=>{
-        if(search) await page.click('#townButton');
+        if(!search) await page.click('#townButton');
         const note=page.locator('#precipEvents');
         assert.equal(await note.innerText(),'Precipitation amounts unavailable.');
         change(config('hourly recovered',{search,gridDown:true,pop:60}));
@@ -2219,7 +2227,7 @@ async function main() {
     const heatFirst=alert('Extreme Heat Warning',base);heatFirst.properties.severity='Extreme';
     const radarWarning=alert('Severe Thunderstorm Warning',base);
     radarWarning.properties.instruction='First sentence. Second official sentence.\n\nMore detail.';
-    await run('storm layout prioritizes simultaneous radar warning without changing NWS text',config('multiple',{alerts:[heatFirst,radarWarning]}),async session=>{
+    await run('storm layout prioritizes simultaneous radar warning without changing NWS text',config('multiple',{search:'?desk=0',alerts:[heatFirst,radarWarning]}),async session=>{
       const {page}=session;
       await expectText(page,'#activeBarText',/Severe Thunderstorm Warning.*town point/i);
       await expectText(page,'.priority-action',/First sentence. Second official sentence/);
@@ -2241,7 +2249,7 @@ async function main() {
     // simulated sleep also makes verification depend on a racing network refresh.
     pendingWarning.properties.onset=new Date(base+30000).toISOString();
     pendingWarning.properties.instruction='New polygon guidance.';
-    await run('storm layout respects the onset of a second segment',config('segments',{alerts:[pendingWarning,countyWarning]}),async({page})=>{
+    await run('storm layout respects the onset of a second segment',config('segments',{search:'?desk=0',alerts:[pendingWarning,countyWarning]}),async({page})=>{
       await expectText(page,'#activeBarText',/selected county/);
       await expectText(page,'.priority-action',/Current county guidance/);
       assert.equal(await page.locator('#stormCountdown').getAttribute('data-exp'),String(base+10*60000));
@@ -2254,14 +2262,14 @@ async function main() {
       assert(await page.locator('#stormCountdown').isHidden());
       assert.equal(await page.locator('.warning-live').count(),0);
     },390);
-    await run('storm layout does not claim point coverage when zones fail',config('unknown',{pointsDown:true,alerts:[alert('Tornado Warning',base,true)]}),async({page})=>{
+    await run('storm layout does not claim point coverage when zones fail',config('unknown',{search:'?desk=0',pointsDown:true,alerts:[alert('Tornado Warning',base,true)]}),async({page})=>{
       await expectText(page,'#activeBarText',/Local coverage is unverified/);
       assert(await page.locator('#stormCountdown').isHidden());
       assert.equal(await page.locator('.priority-action,.warning-live').count(),0);
       assert(await page.locator('#dayAhead').isHidden());
     },390);
     const stormReports=[['FUNNEL CLOUD',9,38.80,-90.88,'','2 W Lake St. Louis'],['HAIL',17,38.81,-90.85,1.75,'Wentzville'],['TSTM WND DMG',21,38.78,-90.70,'',"O'Fallon"],['HAIL',5,37.2,-93.3,1,'Springfield','SGF']];
-    for(const width of [390,1280])await run('storm layout follows a covering warning '+width,config('storm layout',{alerts:[alert('Tornado Warning',base),alert('Severe Thunderstorm Warning',base,true)],reports:stormReports}),async session=>{
+    for(const width of [390,1280])await run('storm layout follows a covering warning '+width,config('storm layout',{search:'?desk=0',alerts:[alert('Tornado Warning',base),alert('Severe Thunderstorm Warning',base,true)],reports:stormReports}),async session=>{
       const {page}=session;
       await page.waitForFunction(()=>document.querySelectorAll('#reports .lsr-row').length===3);
       assert(await page.evaluate(()=>document.documentElement.classList.contains('lsx-active')),'A covering Tornado Warning turns the storm layout on');
@@ -2293,7 +2301,7 @@ async function main() {
       assert.equal(await page.evaluate(()=>deferredFeeds.reports),false,'Storm reports stop polling with the layout');
       assert(await page.locator('#forecastCard').isVisible());
     },width);
-    await run('storm layout transitions keep every state honest',config('storm transitions',{alerts:[alert('Tornado Warning',base)],reports:stormReports}),async session=>{
+    await run('storm layout transitions keep every state honest',config('storm transitions',{search:'?desk=0',alerts:[alert('Tornado Warning',base)],reports:stormReports}),async session=>{
       const {page}=session;
       await page.waitForFunction(()=>document.querySelectorAll('#reports .lsr-row').length===3);
       // A fold button moves focus into what it reveals.
@@ -2389,7 +2397,7 @@ async function main() {
         assert(await page.locator('#'+id+'Body').isVisible(),id+' saved content is reachable');
       }
     });
-    await run('deferred station and climate work starts on approach or request',config('deferral',{maps:true,climateFixture:true}),async({page,requests})=>{
+    await run('deferred station and climate work starts on approach or request',config('deferral',{search:'?desk=0',maps:true,climateFixture:true}),async({page,requests})=>{
       assert.equal(await page.evaluate(()=>stnMap),null);
       assert.equal(await page.evaluate(()=>deferredFeeds.context),false);
       assert(!requests.some(u=>u.includes('/stations/KSTL/observations')));
@@ -2477,7 +2485,7 @@ async function main() {
     for(const event of ['High Wind Warning','Dense Fog Advisory','Dense Smoke Advisory'])await run('seasonal conflicting '+event,config('alert constraint',{temp:65,rh:40,aqi:35,alerts:[alert(event,base)]}),async({page})=>{
       assert(!/Excellent outdoor|Good window-opening/.test(await page.locator('#callRow').innerText()));await expectText(page,'#alerts',new RegExp(event));
     });
-    await run('complete outage renders explicit unavailable states',config('offline',{offline:true}),async({page})=>{
+    await run('complete outage renders explicit unavailable states',config('offline',{search:'?desk=0',offline:true}),async({page})=>{
       await expectText(page,'#hourly24',/unavailable/);await expectText(page,'#precipEvents',/unavailable/);
       assert.doesNotMatch(await page.locator('#precipEvents').innerText(),/remain in the hourly forecast/);
       assert.equal(await page.locator('.spc-threat-value').filter({hasText:'Unavailable'}).count(),6);assert(!(await page.locator('#refresh').isDisabled()));
@@ -2495,4 +2503,4 @@ async function main() {
   if(report.failed)process.exitCode=1;
 }
 if(require.main===module)main().catch(e=>{console.error(e);process.exitCode=1;});
-module.exports={open,config,alert,openLocationPanel,setBrowser:value=>{browser=value;}};
+module.exports={open,config,alert,openLocationPanel,setBrowser:value=>{browser=value;},setLayout:value=>{layout=value;}};
