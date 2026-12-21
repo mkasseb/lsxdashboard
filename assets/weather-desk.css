@@ -595,7 +595,7 @@
 }
 .desk .maplock-wrap.unlocked #echoNote{right:92px;max-width:calc(100% - 144px)}
 @media(max-width:480px){
-  .desk.area-mode{--quiet-map-min:200px}
+  .desk.area-mode{--quiet-map-min:190px}
   .desk #echoNote,.desk .maplock-wrap.unlocked #echoNote{right:6px;max-width:calc(100% - 58px)}
   .desk.area-mode .maplock-wrap:has(#echoNote:not([hidden])) .maplock-toggle{top:auto;bottom:26px}
 }
@@ -604,6 +604,37 @@
 .desk.area-mode #areaRadarStamp:has(#metroFit:not([hidden])){flex-wrap:wrap}
 @media(max-width:600px){
   .desk.area-mode body:not(.radar-full) #areaRadarStamp:has(#metroFit:not([hidden])){justify-content:flex-start;gap:0 8px}
-  .desk.area-mode #areaRadarStamp:has(#metroFit:not([hidden])) #radarTime{flex-basis:100%}
-  .desk.area-mode #metroFit{margin-left:var(--gutter)}
+  .desk.area-mode #areaRadarStamp:has(#metroFit:not([hidden])) #radarTime{flex:1 1 112px}
+  .desk.area-mode #areaRadarStamp :is(#metroFit,#areaFit){margin-left:0}
+}
+
+/* Keep the headline close to the current readings. Regional detail spans
+   both columns so a long list of impacts never stretches the radar. */
+.desk:not(.area-mode) #areaAhead{display:none}
+.desk.area-mode{
+  & #areaNext:not([hidden]){display:grid;gap:3px;margin:5px 0 9px;color:white;text-decoration:none;line-height:1.35}
+  & #areaNext strong{font:800 clamp(17px,2vw,22px)/1.2 var(--fd);color:var(--amber)}
+  & #areaNext span,& #areaNext small{font:600 14px/1.35 var(--fd)}
+  & #areaNext small{color:var(--ice);font-size:12px}
+  & .area-future{display:inline-block;margin:4px 0;font-weight:750;color:var(--accent)}
+  & #areaAhead{grid-column:1/-1;display:grid;grid-template-columns:2fr 3fr;gap:24px;padding:20px var(--gutter);
+    background:var(--panel);color:var(--text);border-block:1px solid var(--border);scroll-margin-top:76px}
+  & #areaAhead h3{margin:0;font:800 19px/1.25 var(--fd)}
+  & #areaAhead p{margin:5px 0 9px;color:var(--muted);font:600 13px/1.4 var(--fd)}
+  & #areaAhead ul{list-style:none;padding:0;margin:0}
+  & #areaAhead li{padding:9px 0;border-top:1px solid var(--border);font:550 14px/1.45 var(--fd);overflow-wrap:anywhere}
+  & #areaAhead li b{font-weight:800;display:block}
+  & #areaRiskDays li:is([data-level="1"],[data-level="2"],[data-level="3"],[data-level="4"],[data-level="5"]){border-left:4px solid var(--warn);padding-left:10px}
+  & #areaReadings summary{cursor:pointer;font:750 16px/1.4 var(--fd);padding:12px 0;color:var(--accent)}
+}
+@media(min-width:901px){
+  .desk.area-mode #areaTeaser:not([hidden]){display:block;color:var(--ice);margin-block:6px}
+  .desk.area-mode[data-area-radar=quiet]:not(.lsx-active) body:not(.radar-full) #main .top-band #radarCard{align-self:start}
+  .desk.area-mode[data-area-radar=quiet]:not(.lsx-active) body:not(.radar-full) #main .top-band #radarCard:not(:has([data-retry-maps])) #rsRadar .imgwrap{min-height:clamp(290px,28vw,410px)}
+}
+@media(max-width:900px){
+  .desk.area-mode #areaAhead{grid-area:4/1;grid-template-columns:1fr;gap:16px}
+  .desk.area-mode #areaDiscussion{grid-row:5}
+  .desk.area-mode #areaWeek{grid-row:6}
+  .desk.area-mode .area-samples{grid-row:7}
 }

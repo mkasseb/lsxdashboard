@@ -58,7 +58,7 @@
 <link rel="preload" href="/assets/fonts/ibm-plex-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/ibm-plex-mono-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/dashboard.css?v=e2b58c20e5f96a5a">
-<link rel="stylesheet" href="/assets/weather-desk.css?v=d1e00a21b8c8d652">
+<link rel="stylesheet" href="/assets/weather-desk.css?v=51d36f10d295aaa4">
 </head>
 <body>
 <!-- First focusable thing on the page, and deliberately ahead of the sprite so it stays that way.
@@ -694,9 +694,10 @@
         <h2 id="areaTitle">St. Louis metro</h2>
         <button type="button" id="areaSwitch">Wider region</button>
       </div>
+      <a id="areaNext" href="#areaAhead">Checking the 72-hour outlook…</a>
+      <a id="areaTeaser" href="#areaDiscussion" hidden><strong>NWS messages</strong><span></span><b aria-hidden="true">↓</b></a>
       <div id="areaNow"></div>
       <div id="areaGust" hidden></div>
-      <a id="areaTeaser" href="#areaDiscussion" hidden><strong>NWS messages</strong><span></span><b aria-hidden="true">↓</b></a>
     </div>
     <div class="area-summary">
       <a id="sampleLink" href="#areaSamples"><span>Around the region</span><span>All stations ↓</span></a>
@@ -710,13 +711,26 @@
       <h3 id="areaWeekTitle" title="St. Louis Lambert International Airport (KSTL)">Next 5 days · St. Louis</h3>
       <div id="areaDays"></div>
     </section>
+    <section id="areaAhead" aria-label="Regional outlook">
+      <div><h3>Severe storm outlook</h3>
+        <p>Highest SPC risk in the St. Louis forecast area · Days include the following night</p>
+        <ul id="areaRiskDays"></ul>
+      </div>
+      <div><h3>Next 72 hours by place</h3>
+        <p>NWS airport forecasts · Peak chances and changes · Central time</p>
+        <ul id="areaTiming"></ul>
+      </div>
+    </section>
     <div class="area-samples" id="areaSamples">
+      <details id="areaReadings" open>
+      <summary>Airport readings</summary>
       <table>
         <caption id="areaCaption">Metro airports</caption>
         <thead><tr><th scope="col">Station</th><th scope="col">Observed</th>
           <th scope="col"><span id="areaTarget">NWS forecast</span></th></tr></thead>
         <tbody id="areaSites"></tbody>
       </table>
+      </details>
       <p id="areaDataNote"></p>
     </div>
   </section>
@@ -796,7 +810,8 @@
 </template>
 <script src="/assets/weather-desk.js?v=415643b073b9cdc4"></script>
 <script src="/assets/lsx-boundary.js?v=9633b808c828475b"></script>
-<script src="/assets/area-desk.js?v=3bd76192ab7178a0"></script>
+<script src="/assets/area-outlook.js?v=b5fdb24cb6df25ef"></script>
+<script src="/assets/area-desk.js?v=ec51b70cc188a3c3"></script>
 <script src="/assets/dashboard.js?v=960e877da62dea00"></script>
 </body>
 </html>

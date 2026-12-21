@@ -361,6 +361,7 @@ Synthetic weather discussion.
 
 async function checkDesk(start=open){
   await checkTownSummary(start);
+  await require('./area-outlook-tests')(start);
   await checkPartialAlerts(start);
   await checkOverlap(start);
   await checkTonight(start);
