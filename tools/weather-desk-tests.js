@@ -108,6 +108,17 @@ async function checkDesk(start=open){
       assert.equal(await p.innerText('#areaTitle'),'St. Louis metro');
       assert.equal(await p.locator('#areaSites tr').count(),6);
       assert.match(await p.innerText('#areaSites'),/Chesterfield[\s\S]*Belleville/);
+      if(width===1366||width===390){
+        await p.waitForFunction(()=>rvMap&&document.getElementById('skyTitle').textContent==='Metro radar');
+        const span=()=>p.evaluate(()=>rvMap.getBounds().getEast()-rvMap.getBounds().getWest());
+        if(width===1366){
+          assert(await span()>=2.4,'desktop shows the approaches on both sides of the metro');
+          await p.evaluate(()=>rvMap.zoomIn(1,{animate:false}));
+          assert(await span()<2.4,'manual zoom still works');
+          await p.click('#metroFit');
+          assert(await span()>=2.4,'Show metro restores the wider desktop framing');
+        }else assert(await span()<2.4,'phone keeps the closer metro view');
+      }
       await p.click('#areaSwitch');
       await p.waitForFunction(()=>document.querySelector("#areaSites").textContent.includes("79°"));
       await fits();

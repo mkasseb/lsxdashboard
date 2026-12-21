@@ -93,7 +93,11 @@ var AreaDesk=WeatherDesk&&(function(){
     rvMap.invalidateSize({animate:false});
     root.dataset.radarScope=whole?"area":"metro";
     WeatherDesk.radarTitle();
-    const bounds=!whole?L.latLngBounds([[38.43,-90.92],[39.02,-89.72]]):boundary.getBounds();
+    // On the two-column desktop layout show one more zoom level of context
+    // around the metro. Only change the fit, so manual zoom remains unrestricted.
+    const metroBounds=L.latLngBounds([[38.43,-90.92],[39.02,-89.72]]);
+    const bounds=whole?boundary.getBounds():
+      matchMedia("(max-width: 900px)").matches?metroBounds:metroBounds.pad(0.5);
     if(metro){
       rvMarker.setLatLng([current.lat,current.lon]);
       if(root.classList.contains("lsx-active")) bounds.extend([current.lat,current.lon]);
