@@ -442,14 +442,13 @@ var AreaDesk=WeatherDesk&&(function(){
 
   // Fixed samples across the CWA. Only the public station and its own LSX
   // grid may populate a row. A gap never borrows the selected town's data.
-  const wide=[["KUIN","Quincy"],["KCOU","Columbia"],["KSTL","St. Louis"],["KSLO","Salem"],["KFAM","Farmington"]]
+  const wide=[["KUIN","Quincy"],["KCOU","Columbia"],["KSTL","St. Louis"],["KSLO","Salem, IL"],["KFAM","Farmington"]]
     .map(([id,name])=>({...STN_LIST.find(s=>s.id===id),name}));
   const nearby=[wide[2],...[
     ["KSUS","Chesterfield"],["KSET","St. Charles"],["KCPS","Cahokia"],
     ["KALN","East Alton"],["KBLV","Belleville"]
   ].map(([id,name])=>({...STN_LIST.find(s=>s.id===id),name}))];
-  const outlookPlaces=[...wide,...nearby.slice(1),{...STN_LIST.find(s=>s.id==="KJEF"),name:"Jefferson City"}];
-  const ahead=createAreaOutlook(wide.map(site=>({name:site.name,grid:()=>grid(site)})),outlookPlaces,coverage,renderAlerts);
+  const ahead=createAreaOutlook(wide.map(site=>({name:site.name,grid:()=>grid(site)})),coverage,renderAlerts);
   const readings=get("areaReadings");
   let manualReadings=false;
   readings.querySelector("summary").onclick=()=>{manualReadings=true;};

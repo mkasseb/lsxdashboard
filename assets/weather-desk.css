@@ -91,7 +91,7 @@
   display:grid;grid-template-columns:1fr auto;gap:3px 8px;align-items:center;
   padding:10px var(--gutter);background:#153552;color:white;text-decoration:none;font:600 15px/1.35 var(--fd);
   & strong,& b{color:var(--amber);font:750 13px/1.35 var(--fd)}
-  & span{grid-column:1/-1;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+  & span{grid-column:1/-1;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;overflow-wrap:anywhere}
   &:hover b,&:focus-visible b{text-decoration:underline}
 }
 /* One continuous stage. The scenery never covers text or intercepts map gestures. */
@@ -340,6 +340,7 @@
     & .cc-main>div:nth-child(2){padding:2px 0 5px}
     & > #deskHours{padding-top:0}
   }
+  .desk #townTeaser{padding-block:4px;gap:1px 8px;font-size:13px;line-height:1.25}
 }
 @media(max-width:375px){
   .desk #stickyKind{font-size:10px}
@@ -529,7 +530,7 @@
     & #areaTitle{font-size:14px;color:var(--ice);letter-spacing:0}
     & #areaNow{font-size:18px}
     & #areaTeaser:not([hidden]){font-size:14px;line-height:1.35}
-    & #areaTeaser span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;white-space:normal;overflow-wrap:anywhere}
+    & #areaTeaser span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;white-space:normal;overflow-wrap:anywhere}
     & #areaTeaser strong{max-width:78px}
     & #townForecast{margin:6px 0 0;display:flex;flex-wrap:wrap;justify-content:space-between;padding:8px 10px;font-size:13px}
     & #townForecast:after{margin:0}
@@ -617,19 +618,29 @@
   & #areaNext span,& #areaNext small{font:600 14px/1.35 var(--fd)}
   & #areaNext small{color:var(--ice);font-size:12px}
   & .area-future{display:inline-block;margin:4px 0;font-weight:750;color:var(--accent)}
-  & #areaAhead{grid-column:1/-1;display:grid;grid-template-columns:2fr 3fr;gap:24px;padding:20px var(--gutter);
+  & #areaAhead{grid-column:1/-1;display:grid;grid-template-columns:1fr 2fr;gap:28px;padding:20px var(--gutter);
     background:var(--panel);color:var(--text);border-block:1px solid var(--border);scroll-margin-top:76px}
   & #areaAhead h3{margin:0;font:800 19px/1.25 var(--fd)}
   & #areaAhead p{margin:5px 0 9px;color:var(--muted);font:600 13px/1.4 var(--fd)}
   & #areaAhead ul{list-style:none;padding:0;margin:0}
   & #areaAhead li{padding:9px 0;border-top:1px solid var(--border);font:550 14px/1.45 var(--fd);overflow-wrap:anywhere}
   & #areaAhead li b{font-weight:800;display:block}
+  & #areaRiskDays li span{display:block;margin-top:3px}
+  & #areaAhead table{width:100%;border-collapse:collapse;font:550 14px/1.4 var(--fd)}
+  & #areaAhead thead th{font-size:12px;font-weight:700;color:var(--muted);padding:0 10px 7px 0;text-align:left;vertical-align:bottom}
+  & #areaAhead tbody :is(th,td){padding:9px 10px 9px 0;border-top:1px solid var(--border);text-align:left;vertical-align:top}
+  & #areaAhead tbody th{font-weight:800}
+  & #areaAhead td span{display:block}
+  & #areaAhead td span+span{margin-top:5px}
+  & #areaAhead td b{font-weight:750}
+  & #areaAhead :is(td,th) small{display:block;color:var(--muted);font:600 12px/1.35 var(--fd)}
   & #areaRiskDays li:is([data-level="1"],[data-level="2"],[data-level="3"],[data-level="4"],[data-level="5"]){border-left:4px solid var(--warn);padding-left:10px}
   & #areaReadings summary{cursor:pointer;font:750 16px/1.4 var(--fd);padding:12px 0;color:var(--accent)}
 }
 @media(min-width:901px){
   .desk.area-mode #areaTeaser:not([hidden]){display:block;color:var(--ice);margin-block:6px}
-  .desk.area-mode[data-area-radar=quiet]:not(.lsx-active) body:not(.radar-full) #main .top-band #radarCard{align-self:start}
+  /* The map stays short on dry days, so the space under it matches the card instead of the navy band. */
+  .desk.area-mode[data-area-radar=quiet]:not(.lsx-active) body:not(.radar-full) #main .top-band #radarCard:not(:has([data-retry-maps])) #rsRadar .imgwrap{flex-grow:0}
   .desk.area-mode[data-area-radar=quiet]:not(.lsx-active) body:not(.radar-full) #main .top-band #radarCard:not(:has([data-retry-maps])) #rsRadar .imgwrap{min-height:clamp(290px,28vw,410px)}
 }
 @media(max-width:900px){
@@ -637,4 +648,15 @@
   .desk.area-mode #areaDiscussion{grid-row:5}
   .desk.area-mode #areaWeek{grid-row:6}
   .desk.area-mode .area-samples{grid-row:7}
+}
+@media(max-width:600px){
+  /* Five columns cannot fit a phone, so each place becomes a labelled two-column card. */
+  .desk.area-mode #areaAhead{
+    & table,& tbody{display:block}
+    & thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+    & tbody tr{display:grid;grid-template-columns:repeat(3,1fr);gap:9px 12px;padding:11px 0;border-top:1px solid var(--border)}
+    & tbody :is(th,td){display:block;border:0;padding:0;min-width:0}
+    & tbody th{grid-column:1/-1;font-size:16px}
+    & td:before{content:attr(data-label);display:block;color:var(--muted);font:650 12px/1.4 var(--fd)}
+  }
 }

@@ -1,6 +1,40 @@
 /* Regional guidance uses fixed NWS airport grids and whole SPC products.
    No selected-town data or alert state is written here. */
-function createAreaOutlook(sites,places,coverage,renderAlerts){
+/* Towns inside the LSX boundary, grouped by the names NWS St. Louis uses. An outlook can cover
+   a dozen counties, and naming the one airport inside it told everyone else they were clear.
+   Each region lists its best-known towns first because the summary only names a few. */
+const OUTLOOK_REGIONS=[
+  ["the St. Louis metro",[["St. Louis",38.627,-90.199],["St. Charles",38.784,-90.481],["Chesterfield",38.663,-90.577],["Festus",38.221,-90.396]]],
+  ["the Metro East",[["Belleville",38.520,-89.984],["Edwardsville",38.811,-89.953],["Alton",38.891,-90.184],["Waterloo",38.336,-90.150]]],
+  ["south-central Illinois",[["Vandalia",38.961,-89.094],["Hillsboro",39.161,-89.495],["Salem, IL",38.627,-88.946],["Greenville",38.892,-89.413],
+    ["Centralia",38.525,-89.133],["Litchfield",39.175,-89.654],["Carlinville",39.280,-89.882],["Carlyle",38.610,-89.373],["Nashville, IL",38.344,-89.381]]],
+  ["southwest Illinois",[["Sparta",38.123,-89.702],["Chester",37.914,-89.822]]],
+  ["west-central Illinois",[["Quincy",39.936,-91.410],["Pittsfield",39.608,-90.805],["Mount Sterling",39.987,-90.764],["Carrollton",39.302,-90.407],["Jerseyville",39.120,-90.328]]],
+  ["northeast Missouri",[["Hannibal",39.708,-91.358],["Canton",40.125,-91.525],["Edina",40.167,-92.173],["Shelbina",39.694,-92.043],["Bowling Green",39.342,-91.195]]],
+  ["central Missouri",[["Columbia",38.952,-92.334],["Jefferson City",38.577,-92.174],["Mexico, MO",39.170,-91.883],["Fulton",38.847,-91.948],["California, MO",38.628,-92.567]]],
+  ["east-central Missouri",[["Hermann",38.704,-91.437],["Warrenton",38.811,-91.141],["Union",38.450,-91.008],["Troy",38.979,-90.981],["Montgomery City",38.978,-91.505]]],
+  ["southeast Missouri",[["Farmington",37.781,-90.422],["Potosi",37.936,-90.788],["Cuba, MO",38.063,-91.404],["Fredericktown",37.560,-90.294],["Ironton",37.597,-90.627],["Ste. Genevieve",37.981,-90.042]]]
+].map(([name,towns])=>({name,towns:towns.map(([town,lat,lon])=>({name:town,lat,lon}))}));
+const listWords=a=>a.length<3?a.join(" and "):a.slice(0,-1).join(", ")+" and "+a.at(-1);
+/* Describe the towns at exactly this risk level. A region is only "parts of" when some of its
+   towns sit below the level, so a small corner never reads as the whole region, or the reverse. */
+function describeOutlookArea(levels,level){
+  const regions=OUTLOOK_REGIONS.map(({name,towns})=>({name,
+    hits:towns.filter(t=>levels.get(t.name)===level).map(t=>t.name),
+    partial:towns.some(t=>(levels.get(t.name)||0)<level)})).filter(x=>x.hits.length)
+    .sort((a,b)=>b.hits.length-a.hits.length);
+  if(!regions.length) return {where:"a small part of the St. Louis forecast area",towns:""};
+  const all=OUTLOOK_REGIONS.reduce((n,x)=>n+x.towns.length,0), count=regions.reduce((n,x)=>n+x.hits.length,0);
+  const where=regions.length>3?(count>=all*.6?"most":"parts")+" of the St. Louis forecast area":
+    (regions.some(x=>x.partial)?"parts of ":"")+listWords(regions.map(x=>x.name));
+  // One town from each region before a second from any of them.
+  const towns=[];
+  for(let i=0;towns.length<3&&i<9;i++) for(const x of regions) if(x.hits[i]&&towns.length<3) towns.push(x.hits[i]);
+  // "Vandalia, Salem, IL and Hillsboro" is hard to read, so a name carrying its state goes last.
+  return {where,towns:listWords(towns.sort((a,b)=>a.includes(",")-b.includes(",")))};
+}
+
+function createAreaOutlook(sites,coverage,renderAlerts){
   "use strict";
   const get=id=>document.getElementById(id), hour=3600000;
   const when=t=>weatherTime(t,{weekday:"short",hour:"numeric"});
@@ -31,14 +65,15 @@ function createAreaOutlook(sites,places,coverage,renderAlerts){
       if(match==null) return null;
       if(!match) continue;
       level=Math.max(level,risk.lvl);
-      if(risk.lvl>0) for(const site of places){
-        if(ptInRing(site.lon,site.lat,LsxBoundary.ring)&&ptInGeometry(site.lon,site.lat,f.geometry))
-          hits.set(site.name,Math.max(risk.lvl,hits.get(site.name)||0));
+      if(risk.lvl>0) for(const region of OUTLOOK_REGIONS) for(const town of region.towns){
+        if(ptInGeometry(town.lon,town.lat,f.geometry))
+          hits.set(town.name,Math.max(risk.lvl,hits.get(town.name)||0));
       }
     }
-    const names=places.filter(s=>hits.get(s.name)===level).map(s=>s.name);
-    const where=names.length?names.slice(0,3).join(", ")+(names.length>3?" and "+(names.length-3)+" more sites":""):"parts of the LSX area";
-    return {period,product:data.features[0].properties,level,where,lambert:hits.get("St. Louis"),checked:now};
+    // Highest first. Lower categories surround it and cover more people, so they are named too.
+    const areas=[];
+    for(let l=level;l>0;l--) if(l===level||[...hits.values()].includes(l)) areas.push({level:l,...describeOutlookArea(hits,l)});
+    return {period,product:data.features[0].properties,level,areas,checked:now};
   }
   function currentRisks(now){
     return outlooks.map(({day,value})=>{
@@ -46,6 +81,7 @@ function createAreaOutlook(sites,places,coverage,renderAlerts){
       return value;
     });
   }
+  const columns=[["rain","Peak rain chance"],["storms","Storms or ice"],["temp","Temperature"],["wind","Gusts"],["chill","Wind chill"]];
   const strongest=risks=>risks.filter(r=>r?.level>0).sort((a,b)=>b.level-a.level)[0];
   function context(now){
     const peak=strongest(currentRisks(now));
@@ -71,7 +107,7 @@ function createAreaOutlook(sites,places,coverage,renderAlerts){
     const start=Math.floor(now/hour)*hour;
     const periods=fresh(s.hours?.issued,now)?forecastWindowHours(s.hours.periods,72,now):[];
     const gusts=fresh(s.gusts?.issued,now)?s.gusts.values:[];
-    const rows=[], parts=[];
+    const rows=[], cells={};
     let peak, cold, drop, gust, storm, winter, wind;
     for(const p of periods){
       const t=Date.parse(p.startTime), temp=p.temperature;
@@ -82,8 +118,11 @@ function createAreaOutlook(sites,places,coverage,renderAlerts){
       if(chill!=null&&chill<=20&&(!cold||chill<cold.value)) cold={t,value:chill};
       if(g!=null&&g>=30&&(!gust||g>gust.value)) gust={t,value:Math.round(g)};
       if(mph>=25&&(!wind||mph>wind.value)) wind={t,value:mph};
-      if(!storm&&/thunder|\bt-?storm/i.test(p.shortForecast)) storm=t;
-      if(!winter&&/snow|sleet|freezing rain|wintry/i.test(p.shortForecast)) winter=t;
+      // NWS writes "slight chance" below about 25%. Naming those hours would put storms in most
+      // summer forecasts, so storms need a real chance. Ice and snow stay listed with their chance.
+      if(!storm&&pop>=30&&/thunder|\bt-?storm/i.test(p.shortForecast)) storm={t,pop};
+      if(pop!=null&&/snow|sleet|freezing|wintry|\bice\b/i.test(p.shortForecast)&&
+        (!winter||winter.pop<30&&pop>winter.pop)) winter={t,pop};
       if(pop!=null&&(!peak||pop>peak.pop)) peak={t,pop,text:p.shortForecast};
       // Compare only contiguous hours. A missing interval cannot establish a front.
       for(let i=rows.length-1;i>=0&&rows.length-i<=12;i--){
@@ -94,46 +133,43 @@ function createAreaOutlook(sites,places,coverage,renderAlerts){
       rows.push({t,temp,pop,g,mph});
     }
     const offer=(score,t,text,action,magnitude=0)=>add({score,t,magnitude,text:s.name+" · "+text,action});
-    if(peak&&peak.pop>=30){
+    const gaps={hourly:rows.length<72,precipitation:rows.some(h=>h.pop==null),wind:rows.some(h=>h.mph==null),
+      gusts:!gusts.length||rows.some(h=>h.g==null)};
+    const cell=(key,value,time,text)=>{(cells[key]||=[]).push({value,time});return text;};
+    if(peak&&peak.pop>=10){
       const kind=/snow|sleet|wintry|freezing/i.test(peak.text)?"Precipitation":/rain|shower|drizzle/i.test(peak.text)?"Rain":"Precipitation";
-      const line=kind+" "+peak.pop+"% "+when(peak.t);
-      parts.push(line);
-      offer(peak.pop>=60?35:20,peak.t,line,"Check timing before outdoor plans.",peak.pop);
+      const line=cell("rain",peak.pop+"%",when(peak.t),kind+" "+peak.pop+"% "+when(peak.t));
+      if(peak.pop>=30) offer(peak.pop>=60?35:20,peak.t,line,"Check timing before outdoor plans.",peak.pop);
+    }else if(peak) cell("rain","Below 10%","");
+    if(storm){
+      // The percentage is for any precipitation, so it must not read as a chance of storms.
+      cell("storms","Storms possible","from "+when(storm.t));
+      offer(72,storm.t,"Thunderstorms possible "+when(storm.t),"Plan an indoor backup.");
     }
-    for(const [t,label,score,action] of [[storm,"Thunderstorms",72,"Plan an indoor backup."],
-      [winter,"Wintry precipitation",76,"Check road conditions before travel."]]){
-      if(!t) continue;
-      const line=label+" possible "+when(t);
-      parts.push(line);
-      offer(score,t,line,action);
+    if(winter){
+      cell("storms",winter.pop<30?"Slight wintry chance":"Wintry mix possible",when(winter.t));
+      if(winter.pop>=30) offer(76,winter.t,"Wintry precipitation possible "+when(winter.t),"Check road conditions before travel.");
     }
+    if(!cells.storms&&rows.length&&!gaps.hourly&&!gaps.precipitation) cell("storms","None likely","");
     if(drop){
       const line=drop.from.temp+"° "+when(drop.from.t)+" → "+drop.temp+"° "+when(drop.t);
-      parts.push(line);
+      cell("temp",drop.from.temp+"° → "+drop.temp+"°",when(drop.from.t)+" to "+when(drop.t));
       offer(drop.delta>=25?79:55,drop.from.t,line,"Bring extra layers for the temperature drop.",drop.delta);
+    }else if(rows.length){
+      const temps=rows.map(h=>h.temp);
+      const low=Math.min(...temps), high=Math.max(...temps);
+      cell("temp",(low===high?"":low+"–")+high+"°","No sharp drop");
     }
     if(gust||wind){
-      const w=gust||wind, line=(gust?"Gusts ":"Wind ")+w.value+" mph "+when(w.t);
-      parts.push(line);
+      const w=gust||wind, line=cell("wind",w.value+" mph",(gust?"":"Sustained ")+when(w.t),(gust?"Gusts ":"Wind ")+w.value+" mph "+when(w.t));
       offer(w.value>=50?90:64,w.t,line,"Secure loose outdoor items.",w.value);
-    }
+    }else if(rows.length&&!gaps.hourly&&!gaps.gusts) cell("wind","Below 30 mph","");
     if(cold){
-      const line="Wind chill "+cold.value+"° "+when(cold.t);
-      parts.push(line);
+      const line=cell("chill",cold.value+"°",when(cold.t),"Wind chill "+cold.value+"° "+when(cold.t));
       offer(cold.value<=0?91:58,cold.t,line,"Cover exposed skin outdoors.",-cold.value);
-    }
-    const gaps=[];
-    if(rows.length<72) gaps.push("hourly");
-    if(rows.some(h=>h.pop==null)) gaps.push("precipitation");
-    if(rows.some(h=>h.mph==null)) gaps.push("wind");
-    if(!gusts.length||rows.some(h=>h.g==null)) gaps.push("gusts");
-    if(!parts.length&&rows.length){
-      if(peak) parts.push("Precipitation up to "+peak.pop+"%");
-      const temps=rows.map(h=>h.temp);
-      parts.push(Math.min(...temps)+"–"+Math.max(...temps)+"°");
-    }
-    if(gaps.length) parts.push("Incomplete data · "+gaps.join(", "));
-    return {text:parts.join(" · "),partial:!!gaps.length};
+    }else if(rows.length&&!gaps.hourly&&!gaps.wind) cell("chill","Above 20°","");
+    const missing=Object.keys(gaps).filter(k=>gaps[k]);
+    return {cells,missing};
   }
 
   function paint(message=fallback){
@@ -146,22 +182,25 @@ function createAreaOutlook(sites,places,coverage,renderAlerts){
     const candidates=[], labels=["General thunderstorms","Marginal","Slight","Enhanced","Moderate","High"];
     if(peak){
       const t=peak.period.start;
-      candidates.push({score:peak.level>=2?100:80,t,magnitude:peak.level,text:"Severe storms possible "+dayLabel(peak.period,now)+" · "+peak.where,
-        action:labels[peak.level]+" risk ("+peak.level+"/5). Review your shelter plan and check updates."});
+      const {where,towns}=peak.areas[0];
+      candidates.push({score:peak.level>=2?100:80,t,magnitude:peak.level,text:"Severe storms possible "+dayLabel(peak.period,now)+" · "+where,
+        action:labels[peak.level]+" risk ("+peak.level+"/5)"+(towns?", including "+towns:"")+". Review your shelter plan and check updates."});
     }
     const missing=[];
     const days=risks.map((r,i)=>{
       const title="Day "+(i+1);
       if(!r) return "<li><b>"+title+"</b> "+(loading?"Checking…":"Unavailable")+"</li>";
-      const secondary=r.lambert&&r.lambert<r.level?" · "+labels[r.lambert]+" at St. Louis":"";
-      const detail=r.level>0?labels[r.level]+" "+r.level+"/5 · "+r.where+secondary:
+      const detail=r.level>0?r.areas.map(a=>"<span><strong>"+labels[a.level]+" "+a.level+"/5</strong> · "+
+        esc(a.where.replace(/^./,c=>c.toUpperCase()))+(a.towns?", including "+esc(a.towns):"")+"</span>").join(""):
         r.level===0?labels[0]:"No elevated severe risk";
-      return '<li data-level="'+r.level+'"><b>'+title+" · "+dayLabel(r.period,now)+"</b> "+esc(detail)+"</li>";
+      return '<li data-level="'+r.level+'"><b>'+title+" · "+dayLabel(r.period,now)+"</b> "+detail+"</li>";
     });
     const rows=sites.map(s=>{
       const row=summarize(s,now,c=>candidates.push(c));
-      if(row.partial) missing.push(s.name);
-      return "<li><b>"+esc(s.name)+"</b> "+esc(row.text)+"</li>";
+      if(row.missing.length) missing.push(s.name);
+      return '<tr role="row"><th role="rowheader" scope="row">'+esc(s.name)+(row.missing.length&&!loading?"<small>Incomplete data · "+row.missing.join(", ")+"</small>":"")+"</th>"+
+        columns.map(([key,label])=>'<td role="cell" data-label="'+label+'">'+(row.cells[key]||[{value:loading?"Checking…":"Unavailable",time:""}])
+          .map(c=>"<span><b>"+esc(c.value)+"</b>"+(c.time?" <small>"+esc(c.time)+"</small>":"")+"</span>").join("")+"</td>").join("")+"</tr>";
     });
     const lead=candidates.sort((a,b)=>b.score-a.score||b.magnitude-a.magnitude||a.t-b.t)[0];
     const status=[];
@@ -188,7 +227,8 @@ function createAreaOutlook(sites,places,coverage,renderAlerts){
     const risk=discoverSpcLayers().then(()=>{
       if(!RISK_READY.spc) throw new Error("No categorical layers");
       return Promise.all(outlooks.map(async row=>{
-        row.value=await categorical(row.day).catch(()=>null);
+        // One dropped request would hide the biggest risk behind a smaller one, so try twice.
+        row.value=await categorical(row.day).catch(()=>new Promise(done=>setTimeout(done,1500)).then(()=>categorical(row.day))).catch(()=>null);
       }));
     }).catch(()=>{for(const row of outlooks) row.value=null;}).finally(()=>{
       lastRender="";
@@ -197,6 +237,8 @@ function createAreaOutlook(sites,places,coverage,renderAlerts){
     });
     await Promise.allSettled([risk,...sites.map(loadSite)]);
     loading=false;
+    // Fill gaps within minutes. A complete outlook can wait the full half hour.
+    if(outlooks.some(o=>!o.value)||sites.some(s=>!s.hours||!s.gusts)) nextCheck=Date.now()+2*60000;
     lastRender="";
     paint();
     renderAlerts();

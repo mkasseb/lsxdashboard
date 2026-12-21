@@ -235,6 +235,7 @@ async function open(c, width=390) {
           h.periods.forEach((p,i)=>{
             p.probabilityOfPrecipitation.value=i===a.peak?85:5;
             p.shortForecast=i===a.peak?'Rain':'Clear';
+            if(a.storm&&i===10){p.probabilityOfPrecipitation.value=a.storm;p.shortForecast=(a.storm<30?'Slight ':'')+'Chance T-storms';}
             if(a.front){
               p.temperature=50-Math.min(i,12)*2.5;
               p.windSpeed='20 mph';
