@@ -540,7 +540,10 @@ var AreaDesk=WeatherDesk&&(function(){
     const wetPeriod=p=>precipChance(p?.probabilityOfPrecipitation)>=30||wetPattern.test(p?.shortForecast||"");
     const wetWeather=observations.some(x=>wetPattern.test(x.condition))||
       samples.some(x=>wetPeriod(x.active)||wetPeriod(x.next));
-    const quiet=!overdue(now)&&!incomplete&&clearReports&&observations.length===sites.length&&
+    // Wait for the first observation requests to settle. An offline station
+    // supplies no sky evidence and must still have fresh, dry forecasts.
+    const missingCovered=samples.every(x=>(x.obs&&x.s.condition)||x.dryPeriods);
+    const quiet=!overdue(now)&&!incomplete&&clearReports&&sites.every(s=>s.checkedObservation)&&
       samples.every(x=>x.dryPeriods)&&!wetWeather&&!alertExtent;
     root.dataset.areaRadar=alertExtent?"warning":wetWeather?"wet":quiet?"quiet":"normal";
     // Widen once on entry to quiet weather. Keep manual framing on routine
@@ -551,8 +554,6 @@ var AreaDesk=WeatherDesk&&(function(){
     }
     WeatherDesk.syncEchoNote();
     plotted.sort((a,b)=>a.tempF-b.tempF);
-    // A blank sky report needs dry forecasts for both periods at that site.
-    const missingCovered=samples.every(x=>!x.obs||x.s.condition||x.dryPeriods);
     const markers=clearReports&&missingCovered&&!alertExtent&&!wetWeather?[plotted[0],plotted.at(-1),...plotted.slice(1,-1)]:[];
     if(JSON.stringify(markers)!==JSON.stringify(autoStations)){
       autoStations=markers;
@@ -605,7 +606,7 @@ var AreaDesk=WeatherDesk&&(function(){
     loading=true;
     renderSites();
     Promise.allSettled(sites.flatMap(s=>[
-      observation(s).catch(()=>{s.reading=null;}).finally(renderSites),
+      observation(s).catch(()=>{s.reading=null;}).finally(()=>{s.checkedObservation=true;renderSites();}),
       forecast(s).catch(()=>{s.forecast=null;s.url=null;}).finally(renderSites)
     ])).then(()=>{loading=false;renderSites();if(pending){pending=false;refresh(true);}});
   }

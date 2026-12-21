@@ -46,7 +46,7 @@ async function checkRadarAndTime(start){
     assert.equal(await pressed('metroFit'),'false');
     assert(await p.evaluate(()=>LsxBoundary.ring.every(([x,y])=>rvMap.getBounds().contains([y,x]))));
     await p.waitForSelector('#radar .desk-compact .stn2-v');
-    assert.equal(await p.locator('#radar .desk-compact').count(),2,'temperature extremes remain visible at whole-area zoom');
+    assert.match(await p.innerText('#radar'),/61°[\s\S]*66°/,'temperature extremes remain visible at whole-area zoom');
     assert(await p.evaluate(()=>{
       const note=document.getElementById('echoNote').getBoundingClientRect();
       const map=document.getElementById('radar').getBoundingClientRect();
@@ -66,6 +66,18 @@ async function checkRadarAndTime(start){
     const mode=()=>p.evaluate(()=>document.documentElement.dataset.areaRadar);
     await refresh(sites);
     assert.equal(await pressed('areaFit'),'false','routine refresh preserves a manual pan');
+    const offline=sites.map(x=>({...x,condition:'Clear',staleObservation:x.station==='KCPS'}));
+    await refresh(offline);
+    assert.match(await p.innerText('#areaDataNote'),/5 of 6 stations reporting/);
+    assert.equal(await mode(),'quiet');
+    assert.match(await p.innerText('#echoNote'),/Showers can occur between airports/);
+    assert(await p.isVisible('#echoNote'));
+    assert.equal(await p.locator('#radar [title="Cahokia"]').count(),0);
+    await refresh(offline.map(x=>x.station==='KCPS'?{...x,staleForecast:true}:x));
+    assert.equal(await mode(),'normal','a missing reading needs a current forecast');
+    assert(await p.isHidden('#echoNote'));
+    await refresh(offline);
+    assert.equal(await pressed('areaFit'),'true');
     await refresh(sites.map(x=>x.station==='KSTL'?{...x,condition:'  '}:x));
     assert.equal(await mode(),'normal','two reports are insufficient');
     assert(await p.isHidden('#echoNote'));

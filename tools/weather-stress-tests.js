@@ -224,6 +224,7 @@ async function open(c, width=390) {
         const data=feeds({...c,recorded:false,temp:sample.temp,condition:sample.condition},sample.grid);
         if(u.pathname.startsWith('/points/'))return reply(data.points);
         if(u.pathname.endsWith('/observations/latest')){
+          if(sample.staleObservation)data.observation.properties.timestamp=new Date(c.now-3*H).toISOString();
           if(sample.gust!=null)data.observation.properties.windGust={value:sample.gust,unitCode:'wmoUnit:mi_h-1'};
           data.observation.properties.station='https://api.weather.gov/stations/'+(sample.observedStation||sample.station);
           return reply(data.observation);
