@@ -58,7 +58,7 @@
 <link rel="preload" href="/assets/fonts/ibm-plex-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/ibm-plex-mono-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/dashboard.css?v=e2b58c20e5f96a5a">
-<link rel="stylesheet" href="/assets/weather-desk.css?v=a06e484391c5bbe0">
+<link rel="stylesheet" href="/assets/weather-desk.css?v=094f110b7e831f37">
 </head>
 <body>
 <!-- First focusable thing on the page, and deliberately ahead of the sprite so it stays that way.
@@ -730,9 +730,9 @@
     </select>
   </label>
   <p id="areaPlotStatus" role="status" hidden></p>
-  <p id="echoNote" hidden>Light echoes near the radar can come from objects on the ground. Rain between stations is still possible.</p>
-  <button type="button" id="metroFit" hidden>Show metro</button>
-  <button type="button" id="areaFit" title="Fit LSX forecast area on radar">Show whole area</button>
+  <p id="echoNote" hidden>Ground echoes can look like rain.</p>
+  <button type="button" id="metroFit" aria-pressed="false" hidden>Metro</button>
+  <button type="button" id="areaFit" aria-pressed="false" title="Fit LSX forecast area on radar">Whole area</button>
   <button type="button" id="townForecast"><strong></strong><span></span></button>
   <svg class="desk-mark" viewBox="0 0 44 40" fill="none" aria-hidden="true">
     <path d="M7 22a15 15 0 1 1 30 0" fill="#ffbd47"/>
@@ -795,7 +795,7 @@
 </template>
 <script src="/assets/weather-desk.js?v=13481d6c85096a96"></script>
 <script src="/assets/lsx-boundary.js?v=9633b808c828475b"></script>
-<script src="/assets/area-desk.js?v=6263295b555f8e1c"></script>
+<script src="/assets/area-desk.js?v=dc2191958a50481a"></script>
 <script src="/assets/dashboard.js?v=08b822fce5df03d6"></script>
 </body>
 </html>

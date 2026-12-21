@@ -529,6 +529,12 @@
 .desk #radar .desk-compact .stn2{margin-top:-9px}
 .desk #radar .desk-compact .stn2-v{padding:3px 5px;font-size:12px}
 .desk #radar .desk-compact .stn2-id{display:none}
+.desk #radar .label-above .stn2{transform:translateY(-26px)}
+.desk #radar .label-below .stn2{transform:translateY(26px)}
+.desk #radar :is(.label-above,.label-below)::before{
+  content:"";position:absolute;left:-1px;width:2px;height:17px;background:#13436a;box-shadow:0 0 1px white
+}
+.desk #radar .label-above::before{bottom:0}
 @media(max-width:375px){
   .desk.area-mode #townForecast{display:grid;grid-template-columns:1fr auto}
   .desk.area-mode #townForecast:after{grid-area:1/2/3/3}
@@ -542,12 +548,18 @@
 }
 .desk #radar .desk-compact .stn2-v{pointer-events:auto;cursor:help}
 @media(max-width:519px){
-  .desk.area-mode #main .top-band #radarCard:has(.desk-compact) .maplock{align-items:flex-start;padding-top:6px}
+  .desk.area-mode #main .top-band #radarCard:has(.desk-compact) .maplock{justify-content:flex-end;padding-right:6px}
   .desk.area-mode #main .top-band #radarCard:has(.desk-compact) .maplock-pill{padding:5px 8px}
 }
 
 .desk:not(.area-mode) #echoNote,.desk #echoNote[hidden]{display:none}
-.desk #echoNote{color:var(--muted);font:600 13px/1.4 var(--fd);margin:4px 18px 10px}
+.desk #echoNote{
+  position:absolute;z-index:1201;top:7px;left:52px;right:52px;width:fit-content;
+  max-width:calc(100% - 104px);margin:0 auto;padding:5px 9px;border-radius:8px;
+  background:rgba(10,30,49,.91);color:white;pointer-events:none;text-align:center;font:650 12px/1.3 var(--fd)
+}
+.desk .maplock-wrap.unlocked #echoNote{right:92px;max-width:calc(100% - 144px)}
+.desk.area-mode :is(#areaFit,#metroFit)[aria-pressed=true]{background:#13436a;color:white}
 .desk.area-mode #metroFit{margin-right:0}
 .desk.area-mode #areaRadarStamp:has(#metroFit:not([hidden])){flex-wrap:wrap}
 @media(max-width:600px){

@@ -34,13 +34,55 @@ async function checkPlanning(start){
 async function checkRadarAndTime(start){
   const sites=[['KSTL','38.75,-90.37'],['KSUS','38.66,-90.65'],['KSET','38.93,-90.43'],
     ['KCPS','38.57,-90.16'],['KALN','38.89,-90.05'],['KBLV','38.54,-89.84']]
-    .map(([station,point],i)=>({station,point,grid:(25+i)+',25',temp:61+i,condition:'Clear',next:75,outlook:'Sunny',pop:5}));
+    .map(([station,point],i)=>({station,point,grid:(25+i)+',25',temp:61+i,
+      condition:['KSET','KALN','KBLV'].includes(station)?'':'Clear',next:75,outlook:'Mostly Clear',pop:5}));
   const c=config('metro radar and clocks',{search:'?desk=1',recorded:false,now,deskSites:sites,maps:true,touch:true});
   const s=await start(c,390),p=s.page;
   try{
     await p.waitForFunction(()=>rvMap&&document.documentElement.dataset.areaRadar==='quiet');
     await p.waitForSelector('#echoNote');
+    const pressed=id=>p.getAttribute('#'+id,'aria-pressed');
+    assert.equal(await pressed('areaFit'),'true');
+    assert.equal(await pressed('metroFit'),'false');
+    assert(await p.evaluate(()=>LsxBoundary.ring.every(([x,y])=>rvMap.getBounds().contains([y,x]))));
+    await p.waitForSelector('#radar .desk-compact .stn2-v');
+    assert.equal(await p.locator('#radar .desk-compact').count(),2,'temperature extremes remain visible at whole-area zoom');
+    assert(await p.evaluate(()=>{
+      const note=document.getElementById('echoNote').getBoundingClientRect();
+      const map=document.getElementById('radar').getBoundingClientRect();
+      return note.top>=map.top&&note.bottom<map.top+map.height/2&&note.left>=map.left&&note.right<=map.right;
+    }));
     const compact=await p.locator('#radar').evaluate(el=>el.clientHeight);
+    await p.click('#metroFit');
+    assert.equal(await pressed('metroFit'),'true');
+    assert.equal(await pressed('areaFit'),'false');
+    await p.evaluate(()=>rvMap.panBy([36,0],{animate:false}));
+    assert.equal(await pressed('metroFit'),'false');
+    const refresh=async deskSites=>{
+      s.change({...c,deskSites});
+      await p.evaluate(()=>AreaDesk.refresh(true));
+      await p.waitForFunction(()=>!document.querySelector('#areaDataNote').textContent.startsWith('Checking'));
+    };
+    const mode=()=>p.evaluate(()=>document.documentElement.dataset.areaRadar);
+    await refresh(sites);
+    assert.equal(await pressed('areaFit'),'false','routine refresh preserves a manual pan');
+    await refresh(sites.map(x=>x.station==='KSTL'?{...x,condition:'  '}:x));
+    assert.equal(await mode(),'normal','two reports are insufficient');
+    assert(await p.isHidden('#echoNote'));
+    assert.equal(await p.locator('#radar .desk-compact').count(),0);
+    for(const [pop,expected] of [[null,'normal'],[20,'normal'],[70,'wet']]){
+      await refresh(sites.map(x=>x.station==='KSET'?{...x,pop}:x));
+      assert.equal(await mode(),expected);
+      assert(await p.isHidden('#echoNote'));
+      assert.equal(await p.locator('#radar .desk-compact').count(),0);
+    }
+    await refresh(sites.map(x=>x.station==='KSET'?{...x,staleForecast:true}:x));
+    assert.equal(await mode(),'normal','a blank report cannot rely on an old forecast');
+    await refresh(sites.map(x=>x.station==='KSUS'?{...x,condition:'Rain'}:x));
+    assert.equal(await mode(),'wet','a wet observation overrides a dry forecast');
+    await refresh(sites);
+    assert.equal(await mode(),'quiet');
+    assert.equal(await pressed('areaFit'),'true');
     await p.click('#deskChoose');
     await p.waitForSelector('#locSearch');
     await p.keyboard.press('Escape');

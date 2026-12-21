@@ -23,7 +23,8 @@ var AreaDesk=WeatherDesk&&(function(){
   radarStamp.append(get("radarTime"),metroFit,fit);
   document.querySelector("#radarCard .radar-options").append(take("areaPlot"));
   const plot=get("areaPlotMode"), plotStatus=take("areaPlotStatus");
-  get("rsLegend").after(echoNote,plotStatus);
+  get("radar").after(echoNote);
+  get("rsLegend").after(plotStatus);
   const regional=()=>root.classList.contains("area-mode");
   const scopeKey="lsxDeskScope";
   function initialScope(){
@@ -59,7 +60,8 @@ var AreaDesk=WeatherDesk&&(function(){
     }
     lastStations=stnObs;
     nextExpiry=Infinity;
-    const compact=auto&&size.x<520;
+    const clustered=auto&&metro&&whole&&rvMap.getZoom()<7.5;
+    const compact=auto&&(size.x<520||clustered);
     for(const o of auto?autoStations:stnObs){
       if(!o?.verified||WeatherContracts.sourceState(o.ts,now,STN_STALE_MS).state!=="ready") continue;
       nextExpiry=Math.min(nextExpiry,Date.parse(o.ts)+STN_STALE_MS);
@@ -70,11 +72,19 @@ var AreaDesk=WeatherDesk&&(function(){
       const pt=rvMap.latLngToContainerPoint([o.lat,o.lon]);
       const half=compact?18:Math.max(24,6+3.2*name.length);
       if(pt.x<half||pt.y<12||pt.x>size.x-half||pt.y>size.y-(compact?12:19)) continue;
-      if(points.some(p=>Math.abs(pt.x-p.x)<half+p.half&&Math.abs(pt.y-p.y)<(compact?21:38))) continue;
-      points.push({x:pt.x,y:pt.y,half});
+      // On a whole-area phone map all metro sites can fall under the town
+      // pin. Keep their geographic anchors and offset only the labels.
+      const offset=(clustered?[0,-26,26]:[0]).find(dy=>{
+        const y=pt.y+dy;
+        return y>=12&&y<=size.y-12&&!points.some(p=>
+          Math.abs(pt.x-p.x)<half+p.half&&Math.abs(y-p.y)<(compact?21:38));
+      });
+      if(offset==null) continue;
+      points.push({x:pt.x,y:pt.y+offset,half});
       const marker=L.marker([o.lat,o.lon],{interactive:compact,keyboard:false,title:name,
         icon:L.divIcon({className:compact?"stn-divicon desk-compact":"stn-divicon",html,iconSize:[0,0],iconAnchor:[0,0]})}).addTo(stationLayer);
-      if(compact) marker.bindTooltip(esc(name),{direction:"top",offset:[0,-9]});
+      if(offset) marker.getElement().classList.add(offset<0?"label-above":"label-below");
+      if(compact) marker.bindTooltip(esc(name),{direction:"top",offset:[0,offset-9]});
     }
     get("radar").classList.toggle("station-labels",stationLayer.getLayers().length>0);
     const label=auto?"Temperature (°F)":plot.selectedOptions[0].textContent;
@@ -83,7 +93,15 @@ var AreaDesk=WeatherDesk&&(function(){
     if(plotStatus.textContent!==text) plotStatus.textContent=text;
   }
   // The camera can show the entire forecast area without changing the station list.
-  let whole=false, alertExtent="";
+  let whole=false, alertExtent="", fitted=null, quietView=false;
+  function syncFrameButtons(){
+    if(!regional()||!fitted) return;
+    // A manual pan or zoom leaves both presets available for recentering.
+    const matches=rvMap.getZoom()===fitted.zoom&&
+      rvMap.project(rvMap.getCenter()).distanceTo(rvMap.project(fitted.center))<2;
+    metroFit.setAttribute("aria-pressed",String(matches&&!whole));
+    fit.setAttribute("aria-pressed",String(matches&&whole));
+  }
   function frame(wideView){
     whole=wideView;
     fitArea();
@@ -103,11 +121,13 @@ var AreaDesk=WeatherDesk&&(function(){
       if(root.classList.contains("lsx-active")) bounds.extend([current.lat,current.lon]);
     }
     rvMap.fitBounds(bounds,{padding:[14,20],animate:false});
+    fitted={center:rvMap.getCenter(),zoom:rvMap.getZoom()};
+    syncFrameButtons();
   }
   function attachMap(){
     if(boundary) boundary.remove();
     stationLayer=L.layerGroup().addTo(rvMap);
-    rvMap.on("moveend",drawStations);
+    rvMap.on("moveend",drawStations).on("moveend",syncFrameButtons);
     boundary=L.geoJSON({type:"Polygon",coordinates:[ring]},{
       interactive:false,style:{color:"#065785",weight:2,fill:false,className:"lsx-border"}
     });
@@ -424,6 +444,7 @@ var AreaDesk=WeatherDesk&&(function(){
     get("areaTitle").textContent=metro?"St. Louis metro":"Wider region";
     get("areaCaption").textContent=metro?"St. Louis metro airports":"Across the region";
     get("sampleLink").firstElementChild.textContent=metro?"Around the metro":"Around the region";
+    quietView=false;
     whole=!metro||!!alertExtent;
     root.dataset.radarScope=whole?"area":"metro";
   }
@@ -455,7 +476,7 @@ var AreaDesk=WeatherDesk&&(function(){
     // A response that cannot verify the station must not keep its row
     // looking current. Other stations and this station's forecast still stand.
     site.reading=verified?WeatherContracts.observation(obs,Date.now(),null,true):null;
-    site.condition=site.reading&&typeof p.textDescription==="string"?p.textDescription:"";
+    site.condition=site.reading&&typeof p.textDescription==="string"?p.textDescription.trim():"";
   }
   function outlook(periods,now){
     const box=get("areaDays"), today=weatherParts(now).key;
@@ -498,7 +519,9 @@ var AreaDesk=WeatherDesk&&(function(){
         plotted.push({id:s.id,lat:s.lat,lon:s.lon,tempF:temp,ts:new Date(obs.time).toISOString(),verified:true});
       }
       if(next) forecasts.push({site:s.name,temp:value,period:periodName(next)});
-      return {s,obs,temp,active,next,value,pop:precipChance(next?.probabilityOfPrecipitation)};
+      const pop=precipChance(next?.probabilityOfPrecipitation);
+      const dryPeriods=pop!=null&&pop<10&&(precipChance(active?.probabilityOfPrecipitation)??100)<10;
+      return {s,obs,temp,active,next,value,pop,dryPeriods};
     });
     const dry=samples.every(x=>x.pop!=null&&x.pop<10);
     const rows=samples.map(({s,obs,temp,next,value,pop})=>{
@@ -509,19 +532,28 @@ var AreaDesk=WeatherDesk&&(function(){
           (dry?"<br>":'<small>'+chance+'</small>')+esc(next.shortForecast):"Unavailable")+'</td></tr>';
     }).join("");
     // Use reports as a proxy for dry conditions. Never infer dry weather from a missing radar frame.
-    const clearReports=observations.length>=3&&observations.every(x=>/^(fair|clear|sunny|mostly sunny|partly cloudy|cloudy|mostly cloudy|overcast)$/i.test(x.condition));
+    const described=observations.filter(x=>x.condition);
+    const clearReports=described.length>=3&&described.every(x=>
+      /^(fair|clear|mostly clear|sunny|mostly sunny|partly cloudy|cloudy|mostly cloudy|overcast)$/i.test(x.condition));
     const wetPattern=/rain|snow|drizzle|thunder|sleet|shower|freezing/i;
     // A table row may already show tonight while the afternoon is still wet.
     const wetPeriod=p=>precipChance(p?.probabilityOfPrecipitation)>=30||wetPattern.test(p?.shortForecast||"");
     const wetWeather=observations.some(x=>wetPattern.test(x.condition))||
       samples.some(x=>wetPeriod(x.active)||wetPeriod(x.next));
-    const dryNow=samples.every(x=>(precipChance(x.active?.probabilityOfPrecipitation)??100)<10);
     const quiet=!overdue(now)&&!incomplete&&clearReports&&observations.length===sites.length&&
-      dry&&dryNow&&!wetWeather&&!alertExtent;
+      samples.every(x=>x.dryPeriods)&&!wetWeather&&!alertExtent;
     root.dataset.areaRadar=alertExtent?"warning":wetWeather?"wet":quiet?"quiet":"normal";
+    // Widen once on entry to quiet weather. Keep manual framing on routine
+    // refreshes. A new warning or watch owns the camera independently.
+    if(quietView!==quiet){
+      quietView=quiet;
+      if(metro&&!alertExtent) frame(quiet);
+    }
     WeatherDesk.syncEchoNote();
     plotted.sort((a,b)=>a.tempF-b.tempF);
-    const markers=clearReports&&!alertExtent&&!wetWeather?[plotted[0],plotted.at(-1),...plotted.slice(1,-1)]:[];
+    // A blank sky report needs dry forecasts for both periods at that site.
+    const missingCovered=samples.every(x=>!x.obs||x.s.condition||x.dryPeriods);
+    const markers=clearReports&&missingCovered&&!alertExtent&&!wetWeather?[plotted[0],plotted.at(-1),...plotted.slice(1,-1)]:[];
     if(JSON.stringify(markers)!==JSON.stringify(autoStations)){
       autoStations=markers;
       if(plot.value==="auto") drawStations();
