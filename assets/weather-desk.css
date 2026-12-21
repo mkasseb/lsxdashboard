@@ -425,7 +425,7 @@
   & #areaMessages ul{padding-left:18px;margin:4px 0}
   & #areaMessages li{margin:8px 0}
   & #areaMessages .area-missing{font-size:14px}
-  & .area-samples{flex:1;padding:18px var(--gutter);background:var(--panel);color:var(--text)}
+  & .area-samples{grid-column:1/-1;border-top:1px solid var(--border);padding:18px var(--gutter);background:var(--panel);color:var(--text)}
   & .area-samples table{width:100%;border-collapse:collapse;text-align:left;table-layout:fixed;font-size:14px}
   & .area-samples caption{text-align:left;font:800 22px var(--fd);letter-spacing:-.035em;margin:0 0 12px}
   & .area-samples th,& .area-samples td{padding:7px 6px 7px 0;line-height:1.3;vertical-align:middle;overflow-wrap:anywhere}
@@ -591,17 +591,8 @@
 }
 
 .desk:not(.area-mode) #echoNote,.desk #echoNote[hidden]{display:none}
-.desk #echoNote{
-  position:absolute;z-index:1201;top:7px;left:52px;right:52px;width:fit-content;
-  max-width:calc(100% - 104px);margin:0 auto;padding:5px 9px;border-radius:8px;
-  background:rgba(10,30,49,.91);color:white;pointer-events:none;text-align:center;font:650 12px/1.3 var(--fd)
-}
-.desk .maplock-wrap.unlocked #echoNote{right:92px;max-width:calc(100% - 144px)}
-@media(max-width:480px){
-  .desk.area-mode{--quiet-map-min:190px}
-  .desk #echoNote,.desk .maplock-wrap.unlocked #echoNote{right:6px;max-width:calc(100% - 58px)}
-  .desk.area-mode .maplock-wrap:has(#echoNote:not([hidden])) .maplock-toggle{top:auto;bottom:26px}
-}
+.desk #echoNote{margin:0;padding:2px 19px 6px;color:var(--muted);font:500 12px/1.35 var(--fd)}
+@media(max-width:480px){.desk.area-mode{--quiet-map-min:190px}}
 .desk.area-mode :is(#areaFit,#metroFit)[aria-pressed=true]{background:#13436a;color:white}
 .desk.area-mode #metroFit{margin-right:0}
 .desk.area-mode #areaRadarStamp:has(#metroFit:not([hidden])){flex-wrap:wrap}
@@ -613,7 +604,7 @@
 
 /* Keep the headline close to the current readings. Regional detail spans
    both columns so a long list of impacts never stretches the radar. */
-.desk:not(.area-mode) #areaAhead{display:none}
+.desk:not(.area-mode) :is(#areaAhead,#areaSamples){display:none}
 .desk.area-mode{
   & #areaNext:not([hidden]){display:grid;gap:3px;margin:5px 0 9px;color:white;text-decoration:none;line-height:1.35}
   & #areaNext strong{font:800 clamp(17px,2vw,22px)/1.2 var(--fd);color:var(--amber)}

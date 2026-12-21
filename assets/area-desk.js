@@ -10,7 +10,8 @@ var AreaDesk=WeatherDesk&&(function(){
   const hour=3600000, ring=LsxBoundary.ring, zones=LsxBoundary.zones;
   get("alertsCard").prepend(alerts);
   band.prepend(brief);
-  band.append(get("areaAhead"));
+  // Both tables span the band, so an open station list cannot leave a gap beside the radar.
+  band.append(get("areaAhead"),get("areaSamples"));
   get("currentCard").before(take("townTeaser"));
   const local=take("townForecast");
   brief.querySelector(".area-lead").append(local);
@@ -25,8 +26,8 @@ var AreaDesk=WeatherDesk&&(function(){
   radarStamp.append(get("radarTime"),metroFit,fit);
   document.querySelector("#radarCard .radar-options").append(take("areaPlot"));
   const plot=get("areaPlotMode"), plotStatus=take("areaPlotStatus");
-  get("radar").after(echoNote);
   get("rsLegend").after(plotStatus);
+  plotStatus.after(echoNote);
   const regional=()=>root.classList.contains("area-mode");
   const scopeKey="lsxDeskScope";
   function initialScope(){
@@ -64,19 +65,24 @@ var AreaDesk=WeatherDesk&&(function(){
     nextExpiry=Infinity;
     const clustered=auto&&metro&&whole&&rvMap.getZoom()<7.5;
     const compact=auto&&(size.x<520||clustered);
-    for(const o of auto?autoStations:stnObs){
+    // The whole-area map shows airports across the region first, in priority order, at their true
+    // positions. Metro airports fill the space left. Only St. Louis may shift clear of the town pin.
+    const across=auto&&whole&&mode?regionStations.filter(s=>s.reading).map(s=>({id:s.id,name:s.name,lat:s.lat,lon:s.lon,
+      tempF:Math.round(s.reading.temperature),ts:new Date(s.reading.time).toISOString(),verified:true})):[];
+    const listed=auto?[...across,...autoStations.filter(o=>!across.some(s=>s.id===o.id))]:stnObs;
+    for(const o of listed){
       if(!o?.verified||WeatherContracts.sourceState(o.ts,now,STN_STALE_MS).state!=="ready") continue;
       nextExpiry=Math.min(nextExpiry,Date.parse(o.ts)+STN_STALE_MS);
       const gust=mode==="gust";
-      const name=sites.find(s=>s.id===o.id)?.name||stnName(o.id).split(/,| Airport/)[0];
+      const name=o.name||sites.find(s=>s.id===o.id)?.name||stnName(o.id).split(/,| Airport/)[0];
       const html=stnMarkerHTML(gust?{...o,windMph:o.gustMph,windDir:null}:o,gust?"wind":mode,false,name);
       if(!html) continue;
       const pt=rvMap.latLngToContainerPoint([o.lat,o.lon]);
       const half=compact?18:Math.max(24,6+3.2*name.length);
       if(pt.x<half||pt.y<12||pt.x>size.x-half||pt.y>size.y-(compact?12:19)) continue;
-      // On a whole-area phone map all metro sites can fall under the town
-      // pin. Keep their geographic anchors and offset only the labels.
-      const offset=(clustered?[0,-26,26]:[0]).find(dy=>{
+      // On a whole-area phone map St. Louis can fall under the town pin. Shift
+      // its label. Any other label that does not fit is left out.
+      const offset=(clustered&&o.id==="KSTL"?[0,-26,26]:[0]).find(dy=>{
         const y=pt.y+dy;
         return y>=12&&y<=size.y-12&&!points.some(p=>
           Math.abs(pt.x-p.x)<half+p.half&&Math.abs(y-p.y)<(compact?21:38));
@@ -91,7 +97,7 @@ var AreaDesk=WeatherDesk&&(function(){
     get("radar").classList.toggle("station-labels",stationLayer.getLayers().length>0);
     const label=auto?"Temperature (°F)":plot.selectedOptions[0].textContent;
     const count=stationLayer.getLayers().length;
-    const text=label+(count?" · Latest observations · "+count+" shown":" · No current readings in view");
+    const text=label+(count?" · Latest observations":" · No current readings in view");
     if(plotStatus.textContent!==text) plotStatus.textContent=text;
   }
   // The camera can show the entire forecast area without changing the station list.
@@ -450,6 +456,10 @@ var AreaDesk=WeatherDesk&&(function(){
     ["KSUS","Chesterfield"],["KSET","St. Charles"],["KCPS","Cahokia"],
     ["KALN","East Alton"],["KBLV","Belleville"]
   ].map(([id,name])=>({...STN_LIST.find(s=>s.id===id),name}))];
+  // Map-only airports, all inside the LSX boundary. They never affect the metro table or headline.
+  const regionStations=[["KUIN","Quincy"],["KCOU","Columbia"],["KFAM","Farmington"],["KSLO","Salem, IL"],["KSTL","St. Louis"],
+    ["K3LF","Litchfield",39.16,-89.67],["KSAR","Sparta"],["KPPQ","Pittsfield"],["KJEF","Jefferson City"]]
+    .map(([id,name,lat,lon])=>({...(STN_LIST.find(s=>s.id===id)||{id,lat,lon}),name}));
   // Warnings and radar must keep working if the outlook file fails to load.
   const ahead=typeof createAreaOutlook==="function"?
     createAreaOutlook(wide.map(site=>({name:site.name,grid:()=>grid(site)})),coverage,renderAlerts):
@@ -642,6 +652,9 @@ var AreaDesk=WeatherDesk&&(function(){
     nextCheck=now+10*60000;
     loading=true;
     renderSites();
+    Promise.allSettled(regionStations.map(s=>observation(s).catch(()=>{s.reading=null;}))).then(()=>{
+      if(plot.value==="auto") drawStations();
+    });
     Promise.allSettled(sites.flatMap(s=>[
       observation(s).catch(()=>{s.reading=null;}).finally(()=>{s.checkedObservation=true;renderSites();}),
       forecast(s).catch(()=>{s.forecast=null;s.lookup=null;}).finally(renderSites)
