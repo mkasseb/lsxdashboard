@@ -26,14 +26,17 @@ var WeatherDesk=(function(){
   // Keep the original anchor targets. The shorter forecast sits before the
   // map on a phone, then spans both desktop columns below the forecast stage.
   band.after(get("glanceCard"));
+  const shortPhone=matchMedia("(max-width: 600px) and (max-height: 780px)");
   function placeHours(){
     const focused=document.activeElement;
-    if(mobile.matches) card.after(hours);
+    if(shortPhone.matches) card.append(hours);
+    else if(mobile.matches) card.after(hours);
     else band.after(hours);
     if(hours.contains(focused)) focused.focus({preventScroll:true});
   }
   placeHours();
   mobile.addEventListener("change",placeHours);
+  shortPhone.addEventListener("change",placeHours);
 
   // The warning control updates the text of its link on transitions.
   const icons=["alert","sun","target","stats","record","info"];

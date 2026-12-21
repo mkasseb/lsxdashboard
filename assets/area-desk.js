@@ -10,6 +10,7 @@ var AreaDesk=WeatherDesk&&(function(){
   const hour=3600000, ring=LsxBoundary.ring, zones=LsxBoundary.zones;
   get("alertsCard").prepend(alerts);
   band.prepend(brief);
+  get("currentCard").before(take("townTeaser"));
   const local=take("townForecast");
   brief.querySelector(".area-lead").append(local);
   get("locSearch").placeholder="Search a city or town…";
@@ -411,14 +412,22 @@ var AreaDesk=WeatherDesk&&(function(){
   }
 
   function renderMessages(){
-    const m=nwsMessages, now=Date.now(), box=get("areaMessages");
+    const m=nwsMessages?.generation===locSeq?nwsMessages:null, now=Date.now(), box=get("areaMessages");
     const ok=m?.status==="ready"&&feedState(feedChecks.afd,now,FEEDS.afd.age)==="ready"&&now-m.issuedAt<=NWS_MESSAGES_MAX_AGE&&
       (!m.sectionIssuedAt||now-m.sectionIssuedAt<=NWS_MESSAGES_MAX_AGE);
     const teaser=get("areaTeaser");
+    const townTeaser=get("townTeaser");
+    const count=ok?m.messages.length+" message"+(m.messages.length===1?"":"s"):"";
     teaser.hidden=!ok;
+    teaser.querySelector("strong").textContent="NWS · "+count;
+    townTeaser.querySelector("b").textContent=(count||"Details")+" ↓";
     const impact=/\b(?:rain|snow|ice|storms?|thunderstorms?|severe|hazardous|flooding|gusts?|drop|plunge|cold front|freezing|heat)\b/i;
-    const first=ok?(m.messages.find(t=>impact.test(t)&&!/^no |\bno (?:rain|snow|storms)\b/i.test(t))||m.messages[0]):"";
+    const first=ok?(m.messages.find(t=>/\btornado(?:es|s)?\b/i.test(t))||
+      m.messages.find(t=>impact.test(t)&&!/^no |\bno (?:rain|snow|storms)\b/i.test(t))||m.messages[0]):"";
     if(teaser.querySelector("span").textContent!==first) teaser.querySelector("span").textContent=first;
+    const stale=m?.status==="stale"||(!ok&&m?.status==="ready");
+    const fallback=!m?"Checking messages…":stale?"Regional messages are stale.":"Regional messages unavailable.";
+    townTeaser.querySelector("span").textContent=first||fallback;
     const text=ok?'<ul>'+m.messages.map(s=>'<li>'+esc(s)+'</li>').join("")+'</ul>':
       '<p class="area-missing">'+(m?'Current messages unavailable. <a href="https://www.weather.gov/lsx/">Read the NWS outlook ↗</a>':'Checking the latest discussion…')+'</p>';
     if(box.dataset.markup!==text){
