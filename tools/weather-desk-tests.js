@@ -307,7 +307,7 @@ async function checkTownSummary(start){
 National Weather Service St Louis MO
 .KEY MESSAGES...
 - Storms may produce damaging wind gusts overnight across parts of southeast Missouri.
-- Tornadoes are possible Wednesday afternoon in Illinois.
+- The better chance for strong to severe thunderstorms will be Wednesday afternoon across Illinois where damaging winds and tornadoes will be the main hazards.
 - Much colder weather will follow on Thursday.
 &&
 .SHORT TERM...
@@ -317,12 +317,12 @@ Synthetic weather discussion.
   const session=await start(c,390),p=session.page;
   try{
     await p.waitForSelector('#areaTeaser');
-    assert.match(await p.innerText('#areaTeaser'),/3 messages[\s\S]*Tornadoes/);
+    assert.match(await p.innerText('#areaTeaser'),/3 messages[\s\S]*tornadoes/);
     await p.click('#townButton');
     await p.waitForSelector('.desk-wind');
     await p.waitForSelector('#deskRail button');
     await p.evaluate(()=>document.fonts.ready);
-    assert.match(await p.innerText('#townTeaser'),/Regional · NWS St. Louis[\s\S]*3 messages[\s\S]*Tornadoes/);
+    assert.match(await p.innerText('#townTeaser'),/Regional · NWS St. Louis[\s\S]*3 messages[\s\S]*tornadoes/);
     assert.match(await p.textContent('.desk-wind'),/Wind SW 10 mph No gusts reported/);
     for(const [width,height] of [[320,568],[390,844],[1366,768]]){
       await p.setViewportSize({width,height});
@@ -334,6 +334,11 @@ Synthetic weather discussion.
       });
       assert(layout.overflow<=1&&layout.top>=0&&layout.wind<=layout.bottom&&
         (width>600||layout.titleBottom<=layout.bottom),width+' '+JSON.stringify(layout));
+      assert(await p.locator('#townTeaser span').evaluate(e=>{
+        const text=e.firstChild, at=text.data.indexOf('tornadoes'), range=document.createRange();
+        range.setStart(text,at);range.setEnd(text,at+9);
+        return at>=0&&range.getBoundingClientRect().bottom<=e.getBoundingClientRect().bottom+1;
+      }),'the tornado hazard is not cut off at '+width);
     }
     await p.click('#townTeaser');
     assert.equal(new URL(p.url()).hash,'#callCard');
@@ -346,7 +351,7 @@ Synthetic weather discussion.
       document.querySelector('#townTeaser').getBoundingClientRect().top));
     await p.evaluate(()=>{feedChecks.afd.successAt=Date.now()-FEEDS.afd.age-1;freshnessCheck();});
     assert.match(await p.innerText('#townTeaser'),/stale/);
-    assert.doesNotMatch(await p.innerText('#townTeaser'),/Tornadoes|3 messages/);
+    assert.doesNotMatch(await p.innerText('#townTeaser'),/tornadoes|3 messages/);
     session.change({...c,afdDown:true,observedWind:{windSpeed:{value:null}}});
     await p.evaluate(()=>Promise.all([loadAFD(),loadCurrent()]));
     assert.match(await p.innerText('#townTeaser'),/unavailable/);
@@ -361,6 +366,7 @@ Synthetic weather discussion.
 
 async function checkDesk(start=open){
   await checkTownSummary(start);
+  await require('./area-outlook-tests')(start);
   await checkPartialAlerts(start);
   await checkOverlap(start);
   await checkTonight(start);
