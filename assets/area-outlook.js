@@ -81,7 +81,7 @@ function createAreaOutlook(sites,coverage,renderAlerts){
       return value;
     });
   }
-  const columns=[["rain","Peak rain chance"],["storms","Storms or ice"],["temp","Temperature"],["wind","Gusts"],["chill","Wind chill"]];
+  const columns=[["rain","Peak rain chance"],["storms","Storms or ice"],["temp","Temperature"],["wind","Gusts"],["chill","Feels like"]];
   const strongest=risks=>risks.filter(r=>r?.level>0).sort((a,b)=>b.level-a.level)[0];
   function context(now){
     const peak=strongest(currentRisks(now));
@@ -114,7 +114,8 @@ function createAreaOutlook(sites,coverage,renderAlerts){
       if((t-start)%hour||Date.parse(p.endTime)!==t+hour||rows.at(-1)?.t===t) continue;
       const pop=precipChance(p.probabilityOfPrecipitation);
       const mph=/mph/i.test(p.windSpeed)?parseMph(p.windSpeed):null;
-      const chill=windChillF(temp,mph), g=gridGustAt(gusts,t);
+      // Wind chill is undefined in near-calm air, where it feels like the air temperature.
+      const chill=mph==null?null:windChillF(temp,mph)??temp, g=gridGustAt(gusts,t);
       if(chill!=null&&chill<=20&&(!cold||chill<cold.value)) cold={t,value:chill};
       if(g!=null&&g>=30&&(!gust||g>gust.value)) gust={t,value:Math.round(g)};
       if(mph>=25&&(!wind||mph>wind.value)) wind={t,value:mph};
@@ -165,7 +166,7 @@ function createAreaOutlook(sites,coverage,renderAlerts){
       offer(w.value>=50?90:64,w.t,line,"Secure loose outdoor items.",w.value);
     }else if(rows.length&&!gaps.hourly&&!gaps.gusts) cell("wind","Below 30 mph","");
     if(cold){
-      const line=cell("chill",cold.value+"°",when(cold.t),"Wind chill "+cold.value+"° "+when(cold.t));
+      const line=cell("chill",cold.value+"°",when(cold.t),"Feels like "+cold.value+"° "+when(cold.t));
       offer(cold.value<=0?91:58,cold.t,line,"Cover exposed skin outdoors.",-cold.value);
     }else if(rows.length&&!gaps.hourly&&!gaps.wind) cell("chill","Above 20°","");
     const missing=Object.keys(gaps).filter(k=>gaps[k]);

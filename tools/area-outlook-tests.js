@@ -69,6 +69,10 @@ module.exports=async function checkOutlook(start){
     await update({areaSpc});
     assert.equal(drops,2);
     assert.match(await hero.innerText(),/Wednesday · parts of south-central Illinois/);
+    // Wind chill is undefined in calm air. Bitter cold must not read as above 20°.
+    await update({areaSpc:none,deskSites:sites.map(x=>({...x,ahead:{calmCold:true}}))});
+    assert.doesNotMatch(await timing.innerText(),/Above 20°/);
+    assert.match(await hero.innerText(),/Feels like 0°/);
     // A slight chance is not a headline. A real chance is.
     const storms=storm=>sites.map(x=>({...x,ahead:{storm}}));
     await update({areaSpc:none,deskSites:storms(20)});
