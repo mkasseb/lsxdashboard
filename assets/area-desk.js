@@ -10,6 +10,7 @@ var AreaDesk=WeatherDesk&&(function(){
   const hour=3600000, ring=LsxBoundary.ring, zones=LsxBoundary.zones;
   get("alertsCard").prepend(alerts);
   band.prepend(brief);
+  band.append(get("areaAhead"));
   const local=take("townForecast");
   brief.querySelector(".area-lead").append(local);
   get("locSearch").placeholder="Search a city or town…";
@@ -30,7 +31,7 @@ var AreaDesk=WeatherDesk&&(function(){
   function initialScope(){
     // Explicit section links take precedence over this browser's preference.
     if(location.hash&&!["#alertsCard","#radarCard","#main"].includes(location.hash))
-      return ["#areaBrief","#areaAlerts","#areaSamples","#areaTitle","#areaDiscussion"].includes(location.hash);
+      return ["#areaBrief","#areaAhead","#areaAlerts","#areaSamples","#areaTitle","#areaDiscussion"].includes(location.hash);
     try{return localStorage.getItem(scopeKey)!=="town";}catch{return true;}
   }
   get("jumpMore").before(take("areaMessageLink"),take("areaStationLink"));
@@ -372,7 +373,9 @@ var AreaDesk=WeatherDesk&&(function(){
         alertEventEnd(a.f.properties)-alertEventEnd(b.f.properties));
     const prominent=ordered.filter(row=>row.level<4), other=ordered.filter(row=>row.level===4);
     const rows=list=>list.map(row=>alertRow(row,now)).join("");
+    const future=checked&&!uncertain&&!live.length&&ahead.context(now);
     const markup='<div class="area-status" tabindex="-1"><strong>'+status+'</strong><span>'+stamp+'</span></div>'+
+      (future?'<a class="area-future" href="#areaAhead">'+esc(future)+' ↓</a>':"")+
       (uncertain?'<p>New warnings or cancellations may be missing. <a href="https://www.weather.gov/lsx/">Check NWS St. Louis ↗</a></p>':"")+
       rows(prominent)+(other.length>2?'<details id="areaOtherAlerts"><summary>'+other.length+' other alerts</summary>'+rows(other)+'</details>':rows(other));
     const urgent=prominent.filter(({f,level})=>level===1&&!(onset(f.properties)>now));
@@ -415,9 +418,10 @@ var AreaDesk=WeatherDesk&&(function(){
     const ok=m?.status==="ready"&&feedState(feedChecks.afd,now,FEEDS.afd.age)==="ready"&&now-m.issuedAt<=NWS_MESSAGES_MAX_AGE&&
       (!m.sectionIssuedAt||now-m.sectionIssuedAt<=NWS_MESSAGES_MAX_AGE);
     const teaser=get("areaTeaser");
-    teaser.hidden=!ok;
+
     const impact=/\b(?:rain|snow|ice|storms?|thunderstorms?|severe|hazardous|flooding|gusts?|drop|plunge|cold front|freezing|heat)\b/i;
     const first=ok?(m.messages.find(t=>impact.test(t)&&!/^no |\bno (?:rain|snow|storms)\b/i.test(t))||m.messages[0]):"";
+    ahead.paint(first);
     if(teaser.querySelector("span").textContent!==first) teaser.querySelector("span").textContent=first;
     const text=ok?'<ul>'+m.messages.map(s=>'<li>'+esc(s)+'</li>').join("")+'</ul>':
       '<p class="area-missing">'+(m?'Current messages unavailable. <a href="https://www.weather.gov/lsx/">Read the NWS outlook ↗</a>':'Checking the latest discussion…')+'</p>';
@@ -436,9 +440,16 @@ var AreaDesk=WeatherDesk&&(function(){
     ["KSUS","Chesterfield"],["KSET","St. Charles"],["KCPS","Cahokia"],
     ["KALN","East Alton"],["KBLV","Belleville"]
   ].map(([id,name])=>({...STN_LIST.find(s=>s.id===id),name}))];
+  const outlookPlaces=[...wide,...nearby.slice(1),{...STN_LIST.find(s=>s.id==="KJEF"),name:"Jefferson City"}];
+  const ahead=createAreaOutlook(wide.map(site=>({name:site.name,grid:()=>grid(site)})),outlookPlaces,coverage,renderAlerts);
+  const readings=get("areaReadings");
+  let manualReadings=false;
+  readings.querySelector("summary").onclick=()=>{manualReadings=true;};
+  get("sampleLink").addEventListener("click",()=>{manualReadings=true;readings.open=true;});
   let metro=true, sites=nearby, nextCheck=0, loading=false, pending=false;
   const switcher=get("areaSwitch");
   function geography(){
+    manualReadings=false;
     sites=metro?nearby:wide;
     switcher.textContent=metro?"Wider region":"Metro view";
     get("areaTitle").textContent=metro?"St. Louis metro":"Wider region";
@@ -456,16 +467,22 @@ var AreaDesk=WeatherDesk&&(function(){
     geography();
     renderSites();
     mapScope();
-    refresh(true);
+    refresh(true,false);
   };
-  async function forecast(site){
-    if(!site.url){
-      const point=await getJSON(API+"/points/"+site.lat+","+site.lon,HEADERS);
+  // Share the airport lookup with the 72-hour outlook, independently of
+  // the selected town and its cancellation signal.
+  function grid(site){
+    if(!site.lookup) site.lookup=getJSON(API+"/points/"+site.lat+","+site.lon,HEADERS).then(point=>{
       const p=point?.properties;
-      if(p?.cwa!=="LSX"||!/^https:\/\/api\.weather\.gov\/gridpoints\/LSX\/\d+,\d+\/forecast$/.test(p.forecast)) return;
-      site.url=p.forecast;
-    }
-    const d=WeatherContracts.forecast(await getJSON(site.url,HEADERS),Date.now());
+      if(p?.cwa!=="LSX"||!/^https:\/\/api\.weather\.gov\/gridpoints\/LSX\/\d+,\d+\/forecast$/.test(p.forecast))
+        throw new Error("Unexpected forecast grid");
+      return p.forecast.slice(0,-9);
+    }).catch(error=>{site.lookup=null;throw error;});
+    return site.lookup;
+  }
+  async function forecast(site){
+    const url=await grid(site);
+    const d=WeatherContracts.forecast(await getJSON(url+"/forecast",HEADERS),Date.now());
     site.forecast=d?.properties;
     site.checked=Date.now();
   }
@@ -585,6 +602,10 @@ var AreaDesk=WeatherDesk&&(function(){
       return '<span>Coolest '+label(list[0])+'</span> <span>Warmest '+label(list.at(-1))+'</span>';
     }
     const range=get("areaRange");
+    if(!loading&&!manualReadings){
+      const similar=metro&&temps.length>=4&&Math.max(...temps)-Math.min(...temps)<=4&&conditions.length===1&&!wetWeather;
+      readings.open=!similar;
+    }
     const observed=times.length&&Math.max(...times)-Math.min(...times)<60000?" · "+clock(times[0]):"";
     const sampleSummary=list=>pair(list)+(list.length>0&&list.length<sites.length?
       '<small>'+list.length+' of '+sites.length+' stations</small>':"");
@@ -598,7 +619,8 @@ var AreaDesk=WeatherDesk&&(function(){
       (dry?"Precipitation below 10% at all "+sites.length+" stations. ":"")+
       "Airport readings and local forecasts · Fahrenheit · Central time";
   }
-  function refresh(force){
+  function refresh(force,includeOutlook=true){
+    if(includeOutlook) ahead.refresh(force);
     const now=Date.now();
     if(loading){pending=pending||force;return;}
     if(!force&&now<nextCheck)return;
@@ -607,8 +629,8 @@ var AreaDesk=WeatherDesk&&(function(){
     renderSites();
     Promise.allSettled(sites.flatMap(s=>[
       observation(s).catch(()=>{s.reading=null;}).finally(()=>{s.checkedObservation=true;renderSites();}),
-      forecast(s).catch(()=>{s.forecast=null;s.url=null;}).finally(renderSites)
-    ])).then(()=>{loading=false;renderSites();if(pending){pending=false;refresh(true);}});
+      forecast(s).catch(()=>{s.forecast=null;s.lookup=null;}).finally(renderSites)
+    ])).then(()=>{loading=false;renderSites();if(pending){pending=false;refresh(true,false);}});
   }
   function tick(){
     queueMicrotask(updateTown);

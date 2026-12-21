@@ -26,7 +26,7 @@ function attrs(now, day, issueOffset=0) {
   const d=new Date(now);
   let start=Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate(),12);
   if(start>now) start-=24*H;
-  if(day===2) start+=24*H;
+  start+=(day-1)*24*H;
   const utc=t=>new Date(t).toISOString().replace(/[-:TZ]/g,'').slice(0,12);
   return {valid:utc(start),expire:utc(start+24*H),issue:utc(now-H+issueOffset)};
 }
@@ -229,6 +229,20 @@ async function open(c, width=390) {
           data.observation.properties.station='https://api.weather.gov/stations/'+(sample.observedStation||sample.station);
           return reply(data.observation);
         }
+        if(sample.ahead&&!u.pathname.endsWith('/forecast')){
+          const a=sample.ahead, h=data.hourly.properties;
+          if(a.stale) h.updateTime=new Date(c.now-24*H).toISOString();
+          h.periods.forEach((p,i)=>{
+            p.probabilityOfPrecipitation.value=i===a.peak?85:5;
+            p.shortForecast=i===a.peak?'Rain':'Clear';
+            if(a.front){
+              p.temperature=50-Math.min(i,12)*2.5;
+              p.windSpeed='20 mph';
+            }
+          });
+          if(a.front) data.grid.properties.windGust=layer(c.now,[[0,12,60],[12,80,20]],'wmoUnit:km_h-1');
+          return reply(u.pathname.endsWith('/hourly')?data.hourly:data.grid);
+        }
         if(!u.pathname.endsWith('/forecast'))return reply({},404);
         const forecast=feeds({...c,temp:sample.next,pop:sample.pop,condition:sample.outlook},sample.grid).daily;
         for(const period of forecast.properties.periods){
@@ -281,6 +295,14 @@ async function open(c, width=390) {
           return reply(SPC);
         }
         const id=Number(u.pathname.split('/').at(-2)),day=id<9?1:2,a=attrs(c.now,day);
+        if(u.searchParams.get('f')==='geojson'&&c.areaSpc){
+          const d=[1,9,17].indexOf(id)+1, shapes=c.areaSpc[d];
+          if(!shapes)return reply({},503);
+          return reply({type:'FeatureCollection',features:shapes.map(({dn,coordinates,stale})=>({
+            type:'Feature',properties:{dn,...attrs(c.now-(stale?24*H:0),d)},
+            geometry:{type:'Polygon',coordinates}
+          }))});
+        }
         if(c.spcHoldProducts&&[1,9].includes(id)&&!u.searchParams.has('geometry')){
           heldSpcProducts.push({route,body:features([{...a,dn:c.spcCategory||0}])});return;
         }

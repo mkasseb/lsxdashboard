@@ -303,6 +303,7 @@ async function checkRadarTransitions(start){
 }
 
 async function checkDesk(start=open){
+  await require('./area-outlook-tests')(start);
   await checkPartialAlerts(start);
   await checkOverlap(start);
   await checkTonight(start);
