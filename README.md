@@ -8,6 +8,26 @@ Not an official NWS product. During severe weather, defer to official warnings a
 
 [Open the dashboard](https://lsxdashboard.com/).
 
+## Weather desk preview
+
+Open [the branch preview](https://codex-weather-desk.lsxdashboard2.pages.dev/?desk=1) or add `?desk=1` to the local dashboard. The default route keeps the current layout. The preview uses the same live weather feeds, location controls, themes and saved views.
+
+The **St. Louis area** view orders alerts by urgency. Within each tier, alerts covering the selected town come first. Each bulletin keeps its own area and end time. Expand it for the original affected area and instructions. Tornado and severe thunderstorm watches stay visible. The red navigation label indicates an active tornado, severe thunderstorm or flash flood warning covering the selected location. Check the alert status for gaps in updates.
+
+**My town.** Verified location choices open the town forecast. The pin opens search on phones. A restored location respects an explicit view preference or section link. The local briefing summarizes the next six hours and tomorrow’s high when available. The hourly strip identifies the first consecutive run of precipitation chances at or above 30% in the next 24 hours. These are forecast hours, not measured rain arrivals.
+
+**Forecast changes.** The town view stores one NWS hourly grid forecast in this browser. A newer issue can show changes of at least 5°F or 20 percentage points for identical hourly timestamps on that grid, compared with a check within 24 hours. The comparison stores no device coordinates. Storage failures leave the forecast usable.
+
+**Metro and wider region.** The initial metro view covers six airports in Missouri and Illinois. Wider region restores the five-station forecast-area view. Both show all regional warnings and the same NWS highlights. Show whole area widens the radar without changing the metro station table. New tornado or severe thunderstorm watches and tornado, severe thunderstorm or flash flood warnings automatically fit the forecast area. Show metro returns to the closer view. Compact radar requires complete dry station reports and precipitation chances below 10% for both the current and displayed periods. Light echoes can have non-weather causes. The display preserves all radar returns. Unlock the map and tap compact temperature markers for place names. Under Layers, choose temperature, wind or gusts. Readings stay current during playback. On phones, the map grows for wet weather or warnings and shrinks in quieter conditions.
+
+**Stations** compares airport observations with the NWS forecast at each airport. After reaching the daytime high or from 3 PM Central, forecasts look ahead to tonight’s low. The town view pairs it with tomorrow’s high. The five-day strip uses St. Louis Lambert, with the icon of the period with the higher precipitation chance. The headline and town card include the observation time when the newest reading is more than 30 minutes old. Station coverage counts appear with the comparison and table. Missing reports stay marked.
+
+The boundary and zone membership come from the [NOAA NWS reference layers](https://mapservices.weather.noaa.gov/static/rest/services/nws_reference_maps/nws_reference_map/MapServer). Run `python3 tools/lsx-boundary.py` to refresh the checked-in geometry and codes after a boundary update, then run `python3 tools/version_assets.py --write` and review the diff.
+
+Tap the town name to open the point forecast and **St. Louis area** to return. The preview remembers your choice in this browser. A link to a specific section opens its corresponding view. Tap **Details** for station readings and **Layers** for radar products. Select an hour to move the full forecast cursor. Arrow keys, Home and End work on the timeline. During a verified warning the dashboard prioritizes the NWS instructions and radar. The illustrated skyline is decorative.
+
+Run `node tools/weather-desk-tests.js` with the browser test dependencies installed to exercise the preview with recorded weather. The self-hosted Manrope font is licensed under the [SIL Open Font License](assets/fonts/OFL-manrope.txt).
+
 ## Choose your dashboard
 
 Select **View** beside the location. **Detailed** is the default. **Essential** keeps

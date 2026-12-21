@@ -49,6 +49,7 @@ function feeds(c, id='0') {
   const daily=Array.from({length:14},(_,i)=>{
     const p=clone(periods[i*12]);p.name=i===0?'Today':i%2?'Tonight':'Thursday';p.detailedForecast='Scenario '+c.name;p.endTime=stamp(start+(i+1)*12*H);return p;
   });
+  if(c.dayHigh!=null)daily[0].temperature=c.dayHigh;
   if(c.extendedSample){
     const days=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
     const high=[58,63,46,48,48,49,54], low=[50,32,25,25,29,30,35];
@@ -217,9 +218,33 @@ async function open(c, width=390) {
       let id='0';
       if(u.pathname.startsWith('/points/')) id=u.pathname.split('/').pop();
       else if(u.pathname.startsWith('/gridpoints/LSX/')) id=u.pathname.split('/').slice(3,u.pathname.endsWith('/forecast/hourly')?-2:u.pathname.endsWith('/forecast')||u.pathname.endsWith('/stations')?-1:undefined).join('/');
+      // Isolated regional station observations and their corresponding grids.
+      const sample=c.deskSites?.find(x=>id===x.point||id===x.grid||u.pathname==='/stations/'+x.station+'/observations/latest');
+      if(sample){
+        const data=feeds({...c,recorded:false,temp:sample.temp,condition:sample.condition},sample.grid);
+        if(u.pathname.startsWith('/points/'))return reply(data.points);
+        if(u.pathname.endsWith('/observations/latest')){
+          if(sample.staleObservation)data.observation.properties.timestamp=new Date(c.now-3*H).toISOString();
+          if(sample.gust!=null)data.observation.properties.windGust={value:sample.gust,unitCode:'wmoUnit:mi_h-1'};
+          data.observation.properties.station='https://api.weather.gov/stations/'+(sample.observedStation||sample.station);
+          return reply(data.observation);
+        }
+        if(!u.pathname.endsWith('/forecast'))return reply({},404);
+        const forecast=feeds({...c,temp:sample.next,pop:sample.pop,condition:sample.outlook},sample.grid).daily;
+        for(const period of forecast.properties.periods){
+          if(!period.isDaytime&&sample.night){
+            period.temperature=sample.night.temp;
+            period.shortForecast=sample.night.condition;
+            period.probabilityOfPrecipitation.value=sample.night.pop;
+          }
+        }
+        if(sample.staleForecast) forecast.properties.updateTime=new Date(c.now-24*H).toISOString();
+        return reply(forecast);
+      }
       const chosen=scenario.byId?.[id]||c;
       const f=chosen.recorded?clone(recorded.responses):feeds(chosen,id);
       if(chosen.cwa)f.points.properties.cwa=chosen.cwa;
+      if(chosen.hourlyIssued) f.hourly.properties.updateTime=chosen.hourlyIssued;
       if(chosen.delay) await new Promise(resolve=>setTimeout(resolve,chosen.delay));
       if(u.pathname.startsWith('/products/types/AFD/locations/')){
         const office=u.pathname.split('/').at(-1);
@@ -1564,6 +1589,17 @@ async function main() {
     await run('grid outage leaves hourly forecasts usable',config('grid outage',{gridDown:true}),async({page})=>{
       await expectText(page,'#precipEvents',/unavailable/);await durations(page);await expectText(page,'#hourlyDetail',/Gusts unavailable/);
     });
+    for(const search of ['', '?desk=1'])await run('grid outage follows hourly availability '+(search||'default'),
+      config('grid outage',{search,gridDown:true,hourlyDown:true}),async({page,change})=>{
+        if(search) await page.click('#townButton');
+        const note=page.locator('#precipEvents');
+        assert.equal(await note.innerText(),'Precipitation amounts unavailable.');
+        change(config('hourly recovered',{search,gridDown:true,pop:60}));
+        await page.evaluate(()=>loadForecast());
+        assert.match(await note.innerText(),/Precipitation chances remain in the hourly forecast/);
+        await page.evaluate(()=>{feedChecks.hourly.successAt=Date.now()-FEEDS.hourly.age-1;freshnessCheck();});
+        assert.equal(await note.innerText(),'Precipitation amounts unavailable.');
+      });
     await run('hourly outage preserves independent grid totals',config('hourly outage',{hourlyDown:true,qpf:[[0,6,25.4],[6,90,0]]}),async({page})=>{
       await expectText(page,'.precip-total',/1\.00″ rain/);await expectText(page,'#hourly24',/unavailable/);assert(await page.locator('#hourlyOptions button').first().isDisabled());
     });
@@ -2418,7 +2454,9 @@ async function main() {
       assert(!/Excellent outdoor|Good window-opening/.test(await page.locator('#callRow').innerText()));await expectText(page,'#alerts',new RegExp(event));
     });
     await run('complete outage renders explicit unavailable states',config('offline',{offline:true}),async({page})=>{
-      await expectText(page,'#hourly24',/unavailable/);await expectText(page,'#precipEvents',/unavailable/);assert.equal(await page.locator('.spc-threat-value').filter({hasText:'Unavailable'}).count(),6);assert(!(await page.locator('#refresh').isDisabled()));
+      await expectText(page,'#hourly24',/unavailable/);await expectText(page,'#precipEvents',/unavailable/);
+      assert.doesNotMatch(await page.locator('#precipEvents').innerText(),/remain in the hourly forecast/);
+      assert.equal(await page.locator('.spc-threat-value').filter({hasText:'Unavailable'}).count(),6);assert(!(await page.locator('#refresh').isDisabled()));
       assert.equal(await page.locator('#statusDot').getAttribute('data-state'),'unavailable');
       await expectText(page,'#lastUpdate',/Weather data unavailable/);
       assert(!/Last updated/.test(await page.locator('#lastUpdate').innerText()));

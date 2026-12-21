@@ -160,6 +160,7 @@ function resetLocationState(){
        dry:null, hist:null, normWeek:{}, recStation:""};
   uv={now:null, peak:null, daily:{}};
   smart.hourly=[]; smart.hourlyAll=[]; smart.days=[]; smart.weekDays=[];
+  if(typeof WeatherDesk!=="undefined"&&WeatherDesk) WeatherDesk.reset();
   forecastGrid={status:"loading",properties:null,gusts:[]};
   heroNow.temp=null; heroNow.observation=null;   // discard the previous location's reading
   aqiState={val:null, pm:null, err:false}; callAqi=null; callRisk=null; callLocalAlert=null; callAlertGroups=[];
@@ -207,6 +208,7 @@ function setLocation(loc,opts,town){
   clearLocationUI();
   updateLocNow();
   if(opts.url!==false) updateLocationURL(loc.precision==="representative"?locationURL(loc):withoutLocationParams().href);
+  if(opts.save) globalThis.AreaDesk?.locationSelected(opts.restore);
   var keys=feedTasks(true);stampSched(keys);
   var jobs=keys.map(runFeed);
   loadRadar();      // discovers a missing station itself, and retries on later cycles
@@ -247,7 +249,7 @@ function useMyLocation(explicit){
          second request. The literal stays as the fallback when the field is missing. */
       var rl=pt&&pt.properties&&pt.properties.relativeLocation&&pt.properties.relativeLocation.properties;
       var nm=rl&&rl.city?rl.city+(rl.state?", "+rl.state:""):"My Location";
-      setLocation({name:nm,lat:lat,lon:lon,station:null,precision:"device"},{save:true},relativeTown(pt));
+      setLocation({name:nm,lat:lat,lon:lon,station:null,precision:"device"},{save:true,restore:!explicit},relativeTown(pt));
     }).catch(function(e){
       if(isAbort(e)||!active()) return;
       if(explicit) alert("Couldn't verify that your location is inside the St. Louis (LSX) forecast area. Your current dashboard location was kept.");
@@ -616,7 +618,7 @@ function closeLocationPanel(restoreFocus){
   var header=document.querySelector("header"); if(!header||!header.classList.contains("loc-open")) return;
   var inside=header.contains(document.activeElement);
   header.classList.remove("loc-open");
-  if(locationPanelFolds()&&(restoreFocus||inside)) document.getElementById("stickyLocation").focus({preventScroll:true});
+  if(locationPanelFolds()&&(restoreFocus||inside)) document.getElementById(globalThis.AreaDesk?.regional()?"deskChoose":"stickyLocation").focus({preventScroll:true});
 }
 function pickSuggestion(i){
   var s=sugItems[i]; if(!s) return;
@@ -742,7 +744,7 @@ function openSharedLocation(){
   var shared=sharedLocation(params);
   var hasLocation=pointLink||params.has("lat")||params.has("lon");
   if(hasLocation&&(!shared||shared.precision!=="representative")) updateLocationURL(withoutLocationParams().href);
-  if(shared){chooseVerifiedLocation(shared,{save:true});return true;}
+  if(shared){chooseVerifiedLocation(shared,{save:true,restore:true});return true;}
   if(hasLocation) locationFeedback("The shared location link is invalid. Showing your saved or default location.");
   return false;
 }
@@ -754,6 +756,6 @@ function initLocation(){
   // Stored coordinates need the same LSX check as a shared link or favorite. Keep the
   // known local default (including snapshot/alert scope) until verification succeeds;
   // chooseVerifiedLocation also discards replies superseded by another selection.
-  if(saved){chooseVerifiedLocation(saved,{save:true});return;}
+  if(saved){chooseVerifiedLocation(saved,{save:true,restore:true});return;}
   useMyLocation(false);           // silent attempt; falls back to default if denied
 }

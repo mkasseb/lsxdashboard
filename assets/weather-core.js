@@ -1771,6 +1771,7 @@ function feedState(check,now,maxAge){
   if(check.saved) return "saved";
   if(check.status==="ready"||check.status==="partial"){
     if(!check.successAt||now<check.successAt||now-check.successAt>maxAge) return "stale";
+    if(check.sourceMaxAge&&WeatherContracts.sourceState(check.issuedAt,now,check.sourceMaxAge).state!=="ready") return "stale";
   }
   return check.status;
 }

@@ -1,0 +1,574 @@
+/* Weather desk preview. The production layout has no .desk class. */
+@font-face{font-family:Manrope;src:url("/assets/fonts/manrope-latin.woff2") format("woff2");font-weight:200 800;font-display:swap;unicode-range:U+0000-00FF,U+0100-017F,U+2000-206F}
+:root.desk{
+  --fd:Manrope,system-ui,sans-serif;--maxw:1540px;--gutter:clamp(16px,3.6vw,60px);
+  --navy:#0b223b;--ice:#b6e8ff;--amber:#ffc554;--sea:#137ab6;
+  --bg:#091727;--text:#f2f8ff;--muted:#abc1d5;--panel:#10263e;--panel-2:#1c3650;
+  --border:#31516a;--rain:#88d9ff;--accent:#8fdaff;--chip:#223f5d;--inset:#162f49;
+  --r-sm:8px;--r-md:12px;--r-lg:18px;--r-pill:30px;--jump-h:60px;
+  --glass1:var(--panel);--glass2:var(--panel);--reading-top:var(--panel);--reading-bottom:var(--panel);
+  --far:#5684a1;--mid:#284d71;--bank:#0b223b;--water:#5288ad;--arch:#113458;
+  --sky:#162f59;--horizon:#6c93b8;--ink:#fff;--curve:#8edefe;
+}
+:root.desk[data-theme=light]{
+  --bg:#edf4f9;--text:#0c2743;--muted:#476179;--panel:#fff;--panel-2:#e2eff9;
+  --border:#cfdee9;--rain:#065e91;--accent:#075f94;--chip:#d7ebf8;--inset:#f0f7fc;
+  --sky:#a2dcfc;--horizon:#fff1ce;--ink:#0a2747;--curve:#126ca5;
+  --far:#6394b5;--mid:#305b80;--water:#91c6e1;
+}
+.desk{
+  & body{padding:0 0 38px;background:var(--bg);font-family:var(--fd);line-height:1.45}
+  & :is(header,.jump-wrap,.grid.redesign-grid,footer){width:100%;max-width:var(--maxw);margin-inline:auto}
+  & :is(header,.jump-wrap){padding-inline:var(--gutter);border:0;margin-block:0}
+  & header{background:var(--navy);color:white;padding-block:max(10px,env(safe-area-inset-top)) 10px;gap:0 22px}
+  & header .brand{gap:10px}
+  & #stickyPlace{min-width:0}
+  & header .desk-mark{width:41px;height:38px}
+  & header .brand h1{display:block;color:white;font:800 26px/1 var(--fd);letter-spacing:-.05em;text-transform:none}
+  & header .brand-word{display:inline;font:500 24px/1 var(--fd);letter-spacing:-.05em;color:var(--ice)}
+  & header :is(#geoBtn,#themeBtn,#refresh,#locSearch){background:#153552;color:white;border:1px solid #41617c;border-radius:12px;font-family:var(--fd)}
+  & header #locSearch::placeholder{color:#c9dcec}
+  & header .locbar{justify-content:center}
+  & header #nowCheck{color:#cedfeb;font-size:11px}
+  & header .location-tools{color:white;align-self:center}
+  & header .location-tools summary{color:#e4f3ff;font-weight:650;text-decoration:none}
+  & header .location-tools[open]{color:var(--text);background:var(--panel);padding:12px 20px;border-radius:12px}
+  & header .location-tools[open] summary{color:var(--text)}
+  & header #locFeedback:not(:empty){color:var(--ice)}
+  & .jump-wrap{background:var(--panel);gap:12px;box-shadow:0 2px 18px #0d2d5010}
+  & .sticky-context{gap:10px;flex:1 1 auto;padding-block:7px}
+  & #stickyLocation{font:800 17px/1.25 var(--fd);letter-spacing:-.03em;gap:6px}
+  & #stickyLocation .ic{color:var(--accent);width:19px;height:19px}
+  & #stickyLocation:after{content:"";border:solid currentColor;border-width:0 2px 2px 0;width:6px;height:6px;transform:translateY(-2px) rotate(45deg);margin-inline:3px}
+  & #stickyKind{font:500 11px var(--fd)}
+  & #viewButton:not([hidden]){padding:0 13px;border-radius:22px;font:750 14px var(--fd);letter-spacing:0;background:var(--inset);color:var(--text)}
+  & #jumpNav{flex:0 1 auto;gap:2px}
+  & #jumpNav :is(a,#jumpMore){border:0;color:var(--muted);font:720 14px/1.1 var(--fd);letter-spacing:-.01em;min-height:44px;border-radius:22px;padding:0 12px}
+  & #jumpNav :is(a,#jumpMore):is(:hover,[aria-current],[aria-expanded=true]):not(.warning-live){color:var(--accent);background:var(--inset)}
+  & #jumpNav :is(a,#jumpMore).warning-live{background:#ad2335;color:white}
+  & #jumpNav :is(a,#jumpMore)>.ic{display:none}
+  & #jumpExtra{border-radius:14px}
+  & #main .redesign-grid{gap:22px;padding-inline:var(--gutter)}
+  & #main .redesign-grid>:is(#alertsCard,.top-band,#deskHours){margin-inline:calc(-1 * var(--gutter))}
+  & #alertsCard{max-width:none;padding:12px var(--gutter);margin-bottom:-22px;border-radius:0}
+  & #alertsCard.bannered:not(.calm){padding:12px var(--gutter)}
+  & #alertsCard.calm{display:flex;align-items:center;justify-content:space-between;gap:6px 18px;flex-wrap:wrap;background:var(--inset);padding-block:10px}
+  & #alertsCard.calm .calmrow{font:600 13px/1.4 var(--fd);gap:9px;margin:0;padding:0}
+  & #alertsCard.calm #fresh-alerts{font-size:12px;margin:0;padding:0;border:0}
+  & #alerts .alert{border-radius:14px}
+  & #alerts .ab-title{font:800 22px/1.22 var(--fd);letter-spacing:-.03em}
+  & #alerts .priority-action{font-size:17px}
+  & #activeBar{margin-block:8px -10px;border-radius:12px}
+  & #activeBar .active-toggle{background:none;border:0;color:inherit;text-decoration:underline;padding-inline:0;flex:none}
+  & #main .now-stack #reportsCard{background:var(--panel);padding:18px var(--gutter)}
+  & #activeBarText{font-size:14px}
+  & .card h2,& #radarCard .rs-head h2,& .desk-heading h2,& .rail-t{font:800 24px/1.15 var(--fd);letter-spacing:-.04em;text-transform:none}
+  & .card,& #main .planning-grid>.card,& #main .nws-band>.card,& #main #glanceCard{
+    border:0;background:var(--panel);border-radius:18px;padding:clamp(15px,1.7vw,26px);min-width:0
+  }
+  & .masonry>.card{padding:18px}
+  & .masonry>.card h2{font-size:20px}
+  & #main #glanceCard{margin:0}
+  & #glance .glance-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr));gap:16px}
+  & #glance .glance-list li{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:4px 0;border:0}
+  & .glance-row-label{font:700 13px var(--fd);color:var(--accent)}
+  & footer{padding-inline:var(--gutter)}
+}
+.desk[data-theme=dark] #stormCountdown{color:#ffaeae}
+.desk.lsx-active #main .top-band{margin-top:-6px}
+.desk #main #alertsCard.bannered:not(.calm){padding:10px var(--gutter)}
+.desk #main #alertsCard #alerts .ab-title{font-size:clamp(18px,3vw,24px)}
+.desk #main #alertsCard #alerts .ab-head{gap:8px}
+.desk #main .redesign-grid:has(#activeBar:not([hidden])) #alertsCard{margin-bottom:-10px}
+.desk #main #activeBar:not([hidden]){margin-top:0;gap:2px 12px}
+.desk #main #activeBar .active-dot{display:none}
+.desk #main #activeBar #activeBarText{flex-grow:1}
+.desk #main #activeBar .active-toggle{font-size:13px}
+.desk #main #activeBar .storm-radar{font-size:13px}
+.desk #main #roadLinks{font-size:12px}
+.desk #main #activeBar:not([hidden])+#roadLinks:not([hidden]){margin-top:6px}
+/* One continuous stage. The scenery never covers text or intercepts map gestures. */
+.desk .top-band{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.04fr);gap:0;align-items:stretch;background:var(--navy);
+  & .now-stack{display:flex;flex-direction:column;align-items:stretch;min-width:0;container-type:normal;background:var(--navy);border:0;gap:0}
+}
+.desk #main .now-stack #currentCard{
+  --pad:var(--gutter);
+  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(198px,1fr) auto;
+  flex:1;container-type:normal;background:var(--navy);border:0;margin:0;border-radius:0;padding:0;
+  --text:#f7fbff;--muted:#bfd2e5;--accent:var(--ice);--border:#38526a;color:var(--text);
+  & #current,& #current .cc-main{display:contents}
+  & :is(h2,.cc-main>div:nth-child(2),.cc-icon,.cc-today,.cc-observation-source,.cc-grid,.cc-expo,.cc-ctx,#deskStation,.cc-take,#dayAhead,.feed-status,.empty,.loading,.stn){grid-column:1;min-width:0;position:relative;margin:0 var(--pad)}
+  & #deskScene{grid-area:1/1/3/2;position:relative;overflow:hidden;background:linear-gradient(160deg,var(--sky),var(--horizon) 94%)}
+  & #deskScene svg{position:absolute;bottom:0;right:0;width:100%;height:100%}
+  & #deskScene:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,var(--sky) 0%,color-mix(in srgb,var(--sky) 94%,transparent) 40%,transparent 65%)}
+  & .desk-clouds{opacity:.52}
+  & h2{grid-row:1;display:flex;justify-content:space-between;padding-top:24px;color:var(--ink);font:750 14px var(--fd);letter-spacing:.01em}
+  & h2 #ccStation{color:var(--ink);font-size:12px}
+  & .cc-main>div:nth-child(2){grid-row:2;align-self:center;max-width:48%;padding-block:10px 22px;color:var(--ink)}
+  & .cc-temp{font:650 clamp(100px,9.2vw,154px)/1 var(--fd);letter-spacing:-.09em;margin-left:-.044em;color:inherit}
+  & .cc-desc{font:800 clamp(23px,2.2vw,32px)/1.15 var(--fd);margin:6px 0;letter-spacing:-.045em;color:inherit;overflow-wrap:anywhere}
+  & .cc-feels{font:620 16px/1.35 var(--fd);color:inherit;margin:0}
+  & .cc-icon{display:none}
+  & #current .cc-expo :is(.k,.v,.s,.aqi-modeled),& #current .cc-ctx :is(.stn,.cc-sun,.muted){color:var(--text)}
+  & #current .cc-expo .v{color:var(--text)!important}
+  & #current .cc-expo :is(.cc-uv,.aqi-mini){background:transparent}
+  & .cc-today{grid-row:3;padding:13px 0 0;color:var(--ice)}
+  & .cc-range{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 14px;margin:0}
+  & .cr-end,& .cr-lbl,& .cr-delta{color:var(--ice);font:600 13px var(--fd)}
+  & .cr-end strong{color:inherit;font-size:16px}
+  & .cc-track{display:none}
+  & .cr-lbl{font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+  & .cc-sun{position:relative;margin:6px 0 0;flex-wrap:wrap;color:var(--ice)}
+  & .cc-sun b{color:inherit}
+  & #dayAhead,& #ccTake{grid-row:4}
+  &:has(#ccTake:not(:empty)) #dayAhead{display:none}
+  & #dayAhead:not([hidden]),& #ccTake:not(:empty){padding-block:12px 8px}
+  & #dayAhead a,& .glance-label{display:block;width:fit-content;color:var(--amber);font:800 12px var(--fd);letter-spacing:.12em;text-transform:uppercase;margin:0 0 6px;text-decoration:none}
+  & #dayAhead a:after{content:" ↓";font-family:Arial,sans-serif}
+  & #dayAheadText,& .glance-detail,& .glance-action{color:#e2eff9;font:500 15px/1.45 var(--fd)}
+  & #dayAheadText strong,& .glance-headline{display:block;font:800 clamp(22px,2vw,30px)/1.19 var(--fd);letter-spacing:-.04em;color:#fff;margin-bottom:5px}
+  & .glance-lead{display:block;border:none;background:none;padding:0}
+  & .glance-lead-ico{display:none}
+  & #current .cc-observation-source{grid-row:5;align-self:center;margin-right:calc(94px + var(--pad));padding:12px 0;color:var(--muted);font:500 12px/1.45 var(--fd)}
+  & #deskStation{grid-row:5;justify-self:end;gap:8px;display:flex;align-items:center;justify-content:space-between;font:750 14px var(--fd);padding:0;min-height:46px;border:0;border-radius:0;background:none;color:var(--ice)}
+  & #deskStation:after{content:"+";font-size:21px}
+  & #deskStation[aria-expanded=true]:after{content:"−"}
+  & #deskStation[hidden]{display:none}
+  & .cc-grid{grid-row:7;grid-template-columns:repeat(3,minmax(0,1fr))}
+  & .cc-expo{grid-row:8;padding-block:12px}
+  & .cc-ctx{grid-row:9}
+  &:not(.desk-expanded):has(.cc-grid) :is(.cc-grid,.cc-expo,.cc-ctx,.cc-sun,.cr-delta){display:none}
+  & .feed-status:not([hidden]){padding-block:8px;color:#ffda89}
+  & .empty,& .loading{grid-row:2;align-self:center;max-width:50%;color:var(--ink);padding:16px 0;text-align:left;line-height:1.5}
+}
+.desk body:not([data-wx=sun]) #deskScene .desk-sun{display:none}
+.desk[data-theme=dark] #main #currentCard #deskScene .desk-clouds{opacity:.16}
+.desk body:is([data-wx=rain],[data-wx=storm],[data-wx=cloud],[data-wx=fog]){--sky:#b4cfe0;--horizon:#e3ebef}
+.desk[data-theme=dark] body:is([data-wx=rain],[data-wx=storm],[data-wx=cloud],[data-wx=fog]){--sky:#1e354b;--horizon:#617385}
+/* Map canvas, source, and the native Leaflet playback controls. */
+.desk body:not(.radar-full) #main .top-band #radarCard{
+  display:flex;flex-direction:column;min-height:0;padding:0;margin:0;border:0;border-radius:0;align-self:stretch;overflow:visible;background:var(--panel);
+  & .rs-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:0;padding:10px 22px 0;gap:2px 14px}
+  & .rs-head h2{font-size:21px;margin:0}
+  & .rs-right{gap:12px;margin-left:auto}
+  & .rs-right .link{font:650 12px var(--fd)}
+  & .rs-full{border:0;border-radius:20px;background:var(--inset);color:var(--text);height:40px;padding:0 12px}
+  & .rsf-t{display:none}
+  & .rs-right{position:relative}
+  & #deskLayers{position:static}
+  & #deskLayers summary{display:flex;align-items:center;gap:8px;list-style:none;cursor:pointer;min-height:44px;font:750 14px var(--fd)}
+  & #deskLayers summary::-webkit-details-marker{display:none}
+  & #deskLayers summary:after{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
+  & .radar-options{position:absolute;z-index:25;top:100%;right:0;padding:14px;gap:10px;min-width:236px;background:var(--panel);border:1px solid var(--border);border-radius:15px;box-shadow:0 8px 24px #03192f35}
+  & .radar-options :is(.rs-tab,select){min-height:44px;font:650 13px var(--fd)}
+  & #radarTime,& #radarProductNote,& #radarAlertNote{margin:0;padding:2px 22px 9px;font:650 13px var(--fd)}
+  & #rsRadar{flex:1;display:flex;flex-direction:column;min-height:0}
+  & #rsRadar .imgwrap{isolation:isolate;flex:1;aspect-ratio:auto;min-height:290px;max-height:none;height:auto;border:0;border-radius:0}
+  & #radar{position:absolute;inset:0;height:100%}
+  & .radar-ctl{margin:0;padding:4px 18px;gap:12px;background:var(--panel);border:0}
+  & #radarPlay{font:750 13px var(--fd);background:var(--navy);color:white;padding-inline:14px;border-radius:24px;min-height:44px}
+  & #radarSlider{min-height:40px;accent-color:var(--accent)}
+  & #rsLegend,& #rsWarnKey,& #rsCap,& .resource-links{padding-inline:20px}
+  & #rsLegend{margin-block:0 6px}
+  & .resource-links{margin:0;padding-block:4px 12px}
+  &:has([data-retry-maps]) #rsRadar .imgwrap{min-height:0}
+  &:has([data-retry-maps]) #radar{position:relative;height:auto}
+  &:has([data-retry-maps]) #deskLayers{display:none}
+}
+.desk.lsx-active .top-band{grid-template-columns:minmax(0,1fr)}
+.desk.lsx-active body:not(.radar-full) #main .top-band #radarCard #rsRadar .imgwrap{min-height:min(55vh,540px)}
+/* An hour has one evenly spaced column, including across gaps in the feed. */
+.desk #deskHours{
+  padding:20px var(--gutter) 16px;background:var(--panel);color:var(--text);min-width:0;scroll-margin-top:var(--jump-h);
+  & .desk-heading,& .desk-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+  & .desk-heading{justify-content:space-between;margin-bottom:12px}
+  & h2{margin:0}
+  & .desk-tools button{display:grid;place-content:center;min-width:44px;min-height:44px;background:var(--inset);color:var(--text);border:0;border-radius:50%;font:500 26px/1 var(--fd);cursor:pointer}
+  & .desk-tools button:disabled{opacity:.4;cursor:default}
+  & a{display:flex;align-items:center;min-height:44px;color:var(--accent);font:750 14px var(--fd);text-decoration:none;margin-right:8px}
+  & #deskRail{display:grid;position:relative;overflow-x:auto;grid-auto-flow:column;grid-auto-columns:clamp(73px,7.14%,112px);scrollbar-width:thin;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scrollbar-color:var(--border) transparent;padding-bottom:5px}
+  & #deskRail :is(button,.desk-gap){display:grid;grid-template-rows:24px 36px 28px 48px 22px;align-items:center;justify-items:center;scroll-snap-align:start;white-space:normal;margin:0;padding:7px 0;border:0;border-radius:14px;background:none;color:var(--muted);font:700 13px var(--fd);cursor:pointer}
+  & #deskRail button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--curve);background:var(--navy);color:#fff;--text:white;--curve:var(--amber);--rain:var(--ice)}
+  & #deskRail button:focus-visible{outline-offset:-3px;outline:3px solid var(--amber)}
+  & #deskRail button:hover:not([aria-pressed=true]){background:var(--inset)}
+  & #deskRail button>:first-child{line-height:1}
+  & #deskRail b{font:800 21px/1 var(--fd);color:var(--text);letter-spacing:-.04em}
+  & #deskRail button>:last-child{color:var(--rain)}
+  & #deskRail button>svg[viewBox="0 0 100 48"]{grid-area:4/1;width:100%;height:48px;stroke:var(--curve);stroke-width:3px;fill:none}
+  & #deskRail i{grid-area:4/1;align-self:start;position:relative;margin-top:-4px;width:8px;height:8px;background:var(--curve);border-radius:50%}
+  & #deskReading{margin-top:8px;padding:11px 14px;border-radius:12px;background:var(--inset);font:650 15px/1.55 var(--fd);color:var(--text)}
+}
+.desk:not(.lsx-active) .top-band+#deskHours{margin-top:-22px}
+
+/* Shared NWS temperature scale with the low and high on either side. */
+.desk{
+  & .planning-grid{grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:20px}
+  & #forecastCard #daily .day{display:grid;grid-template-columns:minmax(80px,1.2fr) 34px 52px 40px minmax(44px,1fr) 40px 12px;gap:6px;align-items:center;padding:14px 0;min-height:70px}
+  & #forecastCard .day-item{border-bottom:1px solid var(--border)}
+  & #forecastCard #daily .day .dt{display:contents}
+  & #forecastCard .day .dt>span{grid-area:1/6;display:block;font:800 16px var(--fd);text-align:center;color:var(--text)}
+  & #forecastCard .day .dt>span:is(.lo,.dt-na){grid-column:4;color:var(--muted)}
+  & #forecastCard .day .tl{display:none}
+  & #forecastCard .day .di{grid-area:1/2}
+  & #forecastCard .day .dp{grid-area:1/3}
+  & #forecastCard .day .chev{grid-area:1/7}
+  & #forecastCard .day .tbar{grid-area:1/5;height:9px;background:var(--inset);border-radius:8px}
+  & #forecastCard .day .dn{font:800 15px var(--fd)}
+  & #forecastCard .day .dcond{font:550 12px var(--fd);white-space:normal}
+  & #forecastCard .day .di .wxi{width:32px;height:32px}
+  & .hourly-options button,& .h24-pill{border-radius:12px}
+  & #h24Card .hourly-options button[aria-pressed=true]{background:var(--navy);color:#fff}
+  & #h24Card .mg-row{margin-top:0}
+  & #h24Card .h24-cursor{accent-color:var(--accent)}
+  & #h24Card .h24-detail{background:var(--inset);padding:14px;border-radius:12px}
+}
+@media(max-width:1150px){
+  .desk header{gap:0 10px}
+  .desk .planning-grid{grid-template-columns:1fr}
+  .desk #jumpNav :is(a,#jumpMore){padding-inline:9px}
+  .desk .top-band{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .desk #main .now-stack #currentCard{--pad:24px}
+}
+@media(max-width:900px){
+  .desk .top-band{grid-template-columns:minmax(0,1fr)}
+  .desk #main .now-stack #currentCard{grid-template-rows:auto minmax(172px,1fr) auto;--pad:var(--gutter)}
+  .desk #main .now-stack #currentCard #deskScene svg{width:min(100%,625px)}
+  .desk #main .now-stack #currentCard .cc-temp{font-size:100px}
+  .desk #main .now-stack #currentCard h2{padding-top:18px}
+  .desk #main .now-stack #currentCard .cc-main>div:nth-child(2){padding:10px 0 14px}
+  .desk #deskHours #deskRail{grid-auto-columns:clamp(64px,16.66%,93px)}
+  .desk #main .now-stack #deskHours{margin:0}
+  .desk #main .redesign-grid{gap:16px}
+  .desk #alertsCard{margin-bottom:-16px}
+  .desk #main .top-band #radarCard{border-top:1px solid var(--border)}
+  .desk body:not(.radar-full) #main .top-band #radarCard #rsRadar .imgwrap{min-height:clamp(245px,66vw,425px)}
+  .desk.lsx-active body:not(.radar-full) #main .top-band #radarCard #rsRadar .imgwrap{min-height:clamp(245px,72vw,425px)}
+}
+@media(max-width:800px){
+  :root.desk{--jump-h:56px}
+  .desk{
+    & body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+    & header .desk-mark{width:32px;height:32px}
+    & header .brand{gap:6px}
+    & header .brand h1{font-size:21px}
+    & header .brand-word{font-size:18px}
+    & header .header-right{width:auto;gap:4px}
+    & header #nowCheck{font-size:10px}
+    & #stickyPlace{white-space:normal;overflow-wrap:anywhere;line-height:1.2}
+    & header #refresh{flex-shrink:1}
+    & #main .now-stack #currentCard #dayAhead a{display:none}
+    & #main .now-stack #currentCard .cc-observation-source{font-size:11px}
+    & #main .now-stack #currentCard .cc-range{gap:3px 9px}
+    & #main .now-stack #currentCard .cc-sun{font-size:13px}
+    & header #refresh{padding-inline:6px;font-size:12px}
+    & .jump-wrap{display:block}
+    & .sticky-context{padding:4px 0}
+    & #viewButton:not([hidden]){margin-left:auto}
+    & #jumpNav.menu-ready{position:fixed;inset:auto 0 0 0;width:100%;z-index:50;display:flex;gap:0;background:var(--panel);padding:5px 5px calc(5px + env(safe-area-inset-bottom));box-shadow:0 -2px 20px #0d274025;border-top:1px solid var(--border)}
+    & #jumpNav.menu-ready>a,& #jumpNav.menu-ready #jumpMore{display:flex;flex-direction:column;justify-content:center;align-items:center;flex:1;min-height:55px;border-radius:13px;gap:4px;font:750 12px var(--fd);padding:0 2px}
+    & #jumpNav.menu-ready :is(a,#jumpMore)>.ic{display:block;width:20px;height:20px}
+    & #jumpNav #jumpMore:after{display:none}
+    & #jumpNav.menu-ready #jumpExtra{inset:auto 8px calc(100% + 8px) auto}
+    & #jumpNav #jumpExtra a{justify-content:flex-start;padding-inline:14px}
+    & body.radar-full #jumpNav{display:none}
+    & #deskHours .desk-tools button{display:none}
+    & #deskHours h2{font-size:21px}
+    & #deskHours a{font-size:13px;margin:0}
+    & #deskHours{padding-top:10px}
+    & #deskHours .desk-heading{margin-bottom:4px}
+    & #deskHours #deskReading{font-size:14px}
+    & #deskHours #deskRail button{grid-template-rows:20px 32px 24px 48px 20px}
+    & #deskHours #deskRail button[aria-pressed=true]{background:#123958}
+    & #alertsCard.calm .calmrow{font-size:12px}
+    & #alertsCard.calm #fresh-alerts{font-size:11px;margin-left:18px}
+    & #alertsCard.calm{gap:2px}
+    & .card h2,& #radarCard .rs-head h2{font-size:21px}
+    & #main .planning-grid>.card{padding:14px}
+  }
+  html.desk{scroll-padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+}
+@media(max-width:600px){
+  .desk #main .now-stack #currentCard{
+    & #deskScene svg{width:107%}
+    & .cc-today{padding:10px 0 0}
+    & .cc-range{gap:2px 10px}
+    & .cc-temp{font-size:92px}
+    & .cc-desc{font-size:22px}
+    & .cc-feels{font-size:14px}
+    & .cr-end,& .cr-lbl,& .cr-delta{font-size:12px}
+    & #dayAhead:not([hidden]),& #ccTake:not(:empty){padding:9px 0 3px}
+    & #dayAheadText,& .glance-detail{font-size:14px}
+  }
+  .desk #forecastCard #daily .day{grid-template-columns:minmax(56px,1fr) 28px 52px 32px minmax(38px,1fr) 32px 10px;gap:3px}
+  .desk #forecastCard .day .dt>span{font-size:13px}
+  .desk #forecastCard .day .dn{font-size:13px}
+  .desk #forecastCard .day .dcond{font-size:11px;overflow-wrap:anywhere}
+  .desk #forecastCard .day .di .wxi{width:26px;height:26px}
+  .desk #forecastCard .day .dp{font-size:12px}
+  .desk #main .planning-grid>.card{padding:14px 10px}
+  .desk body:not(.radar-full) #main .top-band #radarCard .rs-head{padding:8px 14px 0;gap:0 8px}
+  .desk body:not(.radar-full) #main .top-band #radarCard #radarTime{padding-inline:14px}
+}
+@media(max-width:375px){
+  .desk #stickyKind{font-size:10px}
+  .desk #stickyLocation{font-size:15px}
+  .desk header .brand-word{display:none}
+  .desk #deskHours h2{font-size:18px}
+  .desk #deskHours a{font-size:12px}
+  .desk #main .now-stack #currentCard .cr-lbl{font-size:10px;letter-spacing:0}
+  .desk #main .now-stack #currentCard .cc-grid{grid-template-columns:1fr 1fr}
+  .desk #main #activeBar{padding-inline:8px}
+  .desk #main #activeBar .storm-countdown{flex-basis:100%}
+  .desk #forecastCard #daily .day{grid-template-columns:minmax(48px,1fr) 24px 50px 30px minmax(26px,1fr) 30px 10px}
+}
+
+.desk #areaRadarStamp{display:contents}
+/* LSX regional desk. The point view keeps its own weather, alerts and camera. */
+.desk{
+  & #areaButton,& #townButton,& :is(#areaFit,#metroFit),& #townForecast{
+    display:flex;align-items:center;justify-content:center;min-height:44px;border:0;background:var(--inset);
+    font:750 14px/1.2 var(--fd);color:var(--accent);padding:6px 14px;border-radius:24px;cursor:pointer
+  }
+  & #areaButton{white-space:nowrap}
+  & #areaButton[aria-pressed=true]{background:#13436a;color:#fff}
+  & #townButton{overflow-wrap:anywhere;text-align:left}
+  & #townButton:after,& #townForecast:after{content:"›";font-size:22px;line-height:1;margin-left:8px}
+  & #townForecast{width:100%;border-radius:12px;background:#13436a;color:white;font-size:16px;padding:16px}
+  & :is(#areaFit,#metroFit){align-self:flex-start;margin:0 18px 8px;font-size:13px}
+  & :is(#areaFit,#metroFit)[hidden],& #areaBrief[hidden],& #areaAlerts[hidden]{display:none}
+  &:not(.area-mode) :is(#townButton,#townForecast),
+  &:not(.area-mode) #jumpNav :is(#areaMessageLink,#areaStationLink){display:none}
+  & .lsx-border{stroke:#065785;filter:drop-shadow(0 0 1px white)}
+}
+.desk[data-theme=dark] .lsx-border{stroke:#9edfff;filter:drop-shadow(0 0 2px #051828)}
+.desk.area-mode{
+  & #stickyLocation,& #stickyKind,& #nowCheck,& #snapBar,& #viewButton:not([hidden]),& #viewNotice,
+  & #main .now-stack,& #main #alertsCard>:not(#areaAlerts),
+  & #main .redesign-grid>:not(#alertsCard,#activeBar,.top-band,#townForecast),
+  & #jumpNav.menu-ready>:not([href="#alertsCard"],[href="#radarCard"],#areaMessageLink,#areaStationLink){display:none}
+  & #main .redesign-grid #alertsCard{background:var(--inset);display:block;margin-bottom:-22px;padding:0 var(--gutter)}
+  & #areaAlerts{color:var(--text);font:600 14px/1.4 var(--fd);padding:9px 0}
+  & #areaAlerts p{margin:2px 0 6px}
+  & #areaAlerts .area-status{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:2px 12px}
+  & #areaAlerts .area-status span{font-size:12px;color:var(--muted)}
+  & #areaAlerts .area-status strong:before{display:inline-block;content:"";background:currentColor;width:8px;height:8px;border-radius:50%;margin-right:8px}
+  & #areaAlerts[data-state=ready] .area-status strong{color:var(--good)}
+  & #areaAlerts:is([data-state=unknown],[data-state=advisory]) .area-status strong{color:var(--warn)}
+  & #areaAlerts[data-state=warning] .area-status strong{color:var(--danger)}
+  & #areaAlerts summary{cursor:pointer;min-height:44px;padding:10px 0}
+  & #areaAlerts .area-event{background:var(--panel);border-radius:8px;border-left:5px solid var(--warn);margin-top:6px;padding:0 12px}
+  & #areaAlerts .area-event[data-level="1"]{border-left-color:var(--danger)}
+  & #areaAlerts .area-event summary{list-style:none;display:flex;align-items:center;gap:8px;line-height:1.3}
+  & #areaAlerts .area-event summary::-webkit-details-marker{display:none}
+  & #areaAlerts .area-event summary:after{content:"+";font:700 18px var(--fd)}
+  & #areaAlerts .area-event[open] summary:after{content:"−"}
+  & #areaAlerts .area-event summary>span{flex:1;overflow-wrap:anywhere}
+  & #areaAlerts .area-event summary>span span{display:block;font-size:14px;font-weight:650}
+  & #areaAlerts .area-event summary .area-hit{display:table;padding:3px 8px;margin-bottom:4px;background:var(--navy);color:white;border-radius:6px}
+  & #areaAlerts .area-event summary .area-office{color:var(--muted);font-size:13px}
+  & #areaAlerts .area-event strong{font-size:17px;font-weight:800}
+  & #areaAlerts .area-event b{max-width:35%;font-size:14px;text-align:right}
+  & #areaAlerts .area-event[open]{padding-bottom:12px}
+  & #areaAlerts .area-event p{white-space:pre-line;overflow-wrap:anywhere;line-height:1.5}
+  & #main .top-band{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);margin-top:0}
+  & #main .top-band #radarCard{grid-column:2;grid-row:1}
+  & #areaBrief{display:flex;flex-direction:column;grid-column:1;grid-row:1;background:var(--panel);color:var(--text)}
+  & .area-lead,& #areaDiscussion{background:var(--navy);padding:22px var(--gutter);color:white}
+  & #areaDiscussion{padding-top:0;scroll-margin-top:76px}
+  & .area-lead{padding-bottom:0}
+  & #areaTeaser{display:none}
+  & #areaTitle{font:800 clamp(26px,2.7vw,42px)/1.12 var(--fd);letter-spacing:-.045em;color:white;margin:0 0 18px}
+  & .area-credit{display:flex;flex-wrap:wrap;gap:3px 12px;align-items:center;justify-content:space-between;font-size:14px;color:var(--amber)}
+  & #areaIssued{font-size:12px;color:var(--ice)}
+  & #areaMessages{font:600 17px/1.45 var(--fd)}
+  & #areaMessages p{margin:6px 0 0}
+  & #areaMessages a{cursor:pointer;font:700 14px var(--fd);color:var(--ice)}
+  & #areaMessages ul{padding-left:18px;margin:4px 0}
+  & #areaMessages li{margin:8px 0}
+  & #areaMessages .area-missing{font-size:14px}
+  & .area-samples{flex:1;padding:18px var(--gutter);background:var(--panel);color:var(--text)}
+  & .area-samples table{width:100%;border-collapse:collapse;text-align:left;table-layout:fixed;font-size:14px}
+  & .area-samples caption{text-align:left;font:800 22px var(--fd);letter-spacing:-.035em;margin:0 0 12px}
+  & .area-samples th,& .area-samples td{padding:7px 6px 7px 0;line-height:1.3;vertical-align:middle;overflow-wrap:anywhere}
+  & .area-samples tr>:first-child{width:29%}
+  & .area-samples tr>:nth-child(2){width:34%}
+  & .area-samples tr>:last-child{padding-right:0}
+  & .area-samples thead th{font-size:13px;color:var(--muted);vertical-align:bottom;padding-top:0}
+  & #areaTarget{display:inline-block;color:var(--accent)}
+  & .area-samples tbody tr{border-top:1px solid var(--border)}
+  & .area-samples small{display:block;font-size:11px;font-weight:550;margin-top:2px;color:var(--muted)}
+  & .area-samples td b{font:800 17px var(--fd);margin-right:2px}
+  & .area-samples tr td:last-child b{color:var(--accent)}
+  & #areaDataNote{margin:9px 0 0;font-size:12px;color:var(--muted)}
+  & body:not(.radar-full) #areaRadarStamp{display:flex;align-items:center;justify-content:space-between;gap:4px}
+  & :is(#areaFit,#metroFit):not([hidden]){flex:none;min-height:40px}
+  & #main .top-band #radarCard #areaRadarStamp #radarTime{padding-right:4px;min-width:0;line-height:1.4}
+}
+@media(max-width:900px){
+  .desk.area-mode{
+    & #main .redesign-grid #alertsCard{margin-bottom:-16px}
+    & #main .top-band{grid-template-columns:minmax(0,1fr)}
+    & #areaBrief{display:contents}
+    & .area-lead{grid-area:1/1;padding-block:16px}
+    & #areaDiscussion{grid-area:4/1;padding-block:16px}
+    & .area-samples{grid-area:6/1;border-top:1px solid var(--border)}
+    & #areaTeaser:not([hidden]){display:flex;align-items:center;gap:8px;min-height:44px;color:white;text-decoration:none;font:600 14px/1.4 var(--fd)}
+    & #areaTeaser strong,& #areaTeaser b{flex:none;color:var(--amber)}
+    & #areaTeaser span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+    & #areaTeaser b{font-size:18px}
+    & #areaMessages{font-size:15px}
+    & .area-credit{font-size:13px}
+    & #areaIssued{font-size:11px}
+    & #areaAlerts .area-event{padding-inline:9px}
+    & #areaAlerts .area-event summary{gap:5px;padding:8px 0}
+    & #areaAlerts .area-event strong{font-size:15px}
+    & #areaAlerts .area-event b{font-size:13px;max-width:30%}
+    & #areaAlerts .area-event summary>span span{font-size:13px}
+    & #areaAlerts .area-status{font-size:13px}
+    & #areaAlerts .area-status span{font-size:11px}
+    & :is(#areaFit,#metroFit):not([hidden]){margin-right:12px}
+    & .area-samples table{font-size:13px}
+    & #areaButton,& #townButton,& #viewButton:not([hidden]){font-size:13px;padding-inline:10px}
+  }
+  .desk:not(.area-mode) #stickyKind{display:none}
+}
+@media(max-width:375px){
+  .desk.area-mode #areaRange>div{display:grid;grid-template-columns:1fr;gap:0}
+  .desk.area-mode #areaRange>div+div{margin-top:6px}
+}
+.desk.area-mode{
+  & .area-summary{display:none}
+  & #main .top-band #radarCard .maplock{justify-content:flex-end;padding-right:9px}
+  & #main .top-band #radarCard .maplock-pill{font-size:12px;padding:7px 10px}
+  & #areaSamples{scroll-margin-top:76px}
+  & body.radar-full :is(#areaFit,#metroFit){display:none}
+}
+@media(max-width:900px){
+  .desk.area-mode{
+    & .area-summary{display:block;grid-area:3/1;padding:0 var(--gutter) 10px;background:var(--navy);color:white}
+    & #sampleLink,& #areaRange>div{display:flex;justify-content:space-between;gap:2px 8px;flex-wrap:wrap;align-items:baseline}
+    & #sampleLink{color:var(--ice);font:650 12px var(--fd);text-decoration:none;border-top:1px solid #3c5670;padding-top:10px;margin:8px 0 4px}
+    & #sampleLink span:last-child{text-decoration:underline;text-underline-offset:3px}
+    & #areaRange{display:block;font:600 14px/1.55 var(--fd)}
+    & #areaRange strong{font-size:13px;color:var(--ice)}
+    & #areaRange b{font-size:16px}
+    & #areaRange small{display:block;color:var(--ice);font-size:12px}
+    & #areaRange>div>span>span{white-space:nowrap}
+    & #areaRange>div>span{display:flex;flex-wrap:wrap;gap:0 10px}
+    & #areaRange>div small{flex-basis:100%}
+    & #main .top-band #radarCard .maplock-pill{font-size:11px}
+    & #main .top-band #radarCard #radarTime{font-size:13px}
+  }
+}
+.desk.area-mode[data-theme=dark] #areaAlerts[data-state=warning] .area-status strong{color:#ff9990}
+.desk.area-mode #areaAlerts .area-event summary b{min-width:88px}
+.desk.area-mode #radarCard:has(.map-unavailable) :is(#areaFit,#metroFit){display:none}
+.desk:not(.area-mode) #areaPlot{display:none}
+.desk #areaPlotStatus{margin:0;padding:4px 18px;color:var(--muted);font:650 13px var(--fd)}
+.desk #radar .stn-divicon{pointer-events:none}
+/* Regional overview and station reference forecast */
+.desk :is(#statusDot,#sourcesDot){display:none}
+.desk #sourcesList #lastUpdate{display:block;grid-column:1/-1;padding-block:8px}
+.desk #radar.station-labels .leaflet-label-pane{visibility:hidden}
+.desk #radar.station-labels .stn2-id{background:#0b223b;color:white;text-shadow:none;padding:2px 4px;border-radius:4px;white-space:nowrap;letter-spacing:0}
+.desk.area-mode{
+  & #areaTitle{font-size:21px;margin-bottom:4px}
+  & #areaNow{font:800 clamp(18px,2vw,26px)/1.3 var(--fd);color:white}
+  & #areaGust{color:var(--amber);font-weight:700}
+  & #townForecast{display:grid;grid-template-columns:1fr auto;text-align:left;gap:2px 8px;padding:10px 14px;margin-block:12px;font-size:15px;background:#194568}
+  & #townForecast span{color:var(--ice);font-weight:600}
+  & #townForecast:after{grid-area:1/2/3/3}
+  & #areaWeek{grid-area:5/1;padding:18px var(--gutter);border-bottom:1px solid var(--border);background:var(--panel)}
+  & #areaWeek h3{font:800 18px var(--fd);margin:0 0 12px}
+  & .area-strip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin-bottom:8px}
+  & .area-strip>div{display:grid;place-items:center;gap:4px;font-size:14px}
+  & .area-strip span{white-space:nowrap}
+  & .area-strip>div+div{border-left:1px solid var(--border)}
+  & #areaDays small{font-size:12px;color:var(--muted)}
+  & .area-strip small{font-weight:750;color:var(--accent)}
+  & :is(#areaFit,#metroFit){font-size:12px;padding-inline:9px}
+}
+@media(max-width:900px){
+  .desk.area-mode{
+    & #areaTitle{font-size:14px;color:var(--ice);letter-spacing:0}
+    & #areaNow{font-size:18px}
+    & #areaTeaser:not([hidden]){font-size:14px;line-height:1.35}
+    & #areaTeaser span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;white-space:normal;overflow-wrap:anywhere}
+    & #areaTeaser strong{max-width:78px}
+    & #townForecast{margin:6px 0 0;display:flex;flex-wrap:wrap;justify-content:space-between;padding:8px 10px;font-size:13px}
+    & #townForecast:after{margin:0}
+    & #main .top-band #radarCard{grid-area:2/1}
+    & .area-lead{padding-block:9px}
+    & .area-strip>div{font-size:clamp(11px,3.4vw,15px)}
+    & body:not(.radar-full) #main .top-band #radarCard:not(:has([data-retry-maps])) #rsRadar .imgwrap{
+      min-height:clamp(172px,calc(100svh - 633px - env(safe-area-inset-bottom) - env(safe-area-inset-top)),350px)
+    }
+  }
+}
+
+/* Local planning and metro controls. */
+.desk #deskTiming{margin:0 0 10px;padding:8px 12px;border-left:3px solid var(--accent);background:var(--inset);color:var(--text);font:700 14px/1.45 var(--fd)}
+.desk.area-mode .area-head{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.desk.area-mode #areaTitle{margin:0}
+.desk.area-mode #areaSwitch{background:transparent;color:var(--ice);border:0;text-decoration:underline;text-underline-offset:3px;cursor:pointer;font:700 14px var(--fd);min-height:44px;padding:0 4px}
+.desk.area-mode #areaSites th small{display:block;font:500 12px/1.35 var(--fd);color:var(--muted);margin-top:4px}
+.desk.area-mode #areaAlerts summary:has(.area-action){flex-wrap:wrap}
+.desk.area-mode #areaAlerts .area-event summary>.area-action{flex:0 0 100%;order:2;border-top:1px solid var(--border);padding-top:8px;white-space:pre-line;font:650 15px/1.45 var(--fd)}
+.desk #main #activeBar.desk-ended{background:var(--inset);border-color:var(--border);color:var(--text)}
+.desk #main #activeBar.desk-ended :is(a,button){color:var(--accent)}
+@media(max-width:900px){
+  .desk:is(.area-mode[data-area-radar=quiet],:not(.area-mode)[data-town-radar=quiet]):not(.lsx-active) body:not(.radar-full) #main .top-band #radarCard:not(:has([data-retry-maps])) #rsRadar .imgwrap{min-height:clamp(var(--quiet-map-min,155px),43vw,238px)}
+  .desk:is(.area-mode[data-area-radar=wet],:not(.area-mode)[data-town-radar=wet]) body:not(.radar-full) #main .top-band #radarCard:not(:has([data-retry-maps])) #rsRadar .imgwrap{min-height:clamp(268px,76vw,440px)}
+  .desk:is(.lsx-active,.area-mode[data-area-radar=warning],:not(.area-mode)[data-town-radar=warning]) body:not(.radar-full) #main .top-band #radarCard:not(:has([data-retry-maps])) #rsRadar .imgwrap{min-height:clamp(305px,48svh,540px)}
+  .desk.area-mode .area-head{margin-block:-6px}
+}
+.desk #deskChanges{margin:0 0 12px;font:650 14px/1.55 var(--fd)}
+.desk #deskChanges strong{color:var(--accent);display:block}
+.desk #deskChanges span{white-space:pre-line}
+.desk #radar .desk-compact .stn2{margin-top:-9px}
+.desk #radar .desk-compact .stn2-v{padding:3px 5px;font-size:12px}
+.desk #radar .desk-compact .stn2-id{display:none}
+.desk #radar .label-above .stn2{transform:translateY(-26px)}
+.desk #radar .label-below .stn2{transform:translateY(26px)}
+.desk #radar :is(.label-above,.label-below)::before{
+  content:"";position:absolute;left:-1px;width:2px;height:17px;background:#13436a;box-shadow:0 0 1px white
+}
+.desk #radar .label-above::before{bottom:0}
+@media(max-width:375px){
+  .desk.area-mode #townForecast{display:grid;grid-template-columns:1fr auto}
+  .desk.area-mode #townForecast:after{grid-area:1/2/3/3}
+  .desk.area-mode #main .top-band #radarCard #areaRadarStamp #radarTime{font-size:12px;padding-left:10px}
+}
+.desk #deskChoose{display:none}
+@media(max-width:800px){
+  .desk.area-mode .sticky-context{gap:5px}
+  .desk.area-mode #deskChoose{display:grid;place-items:center;margin-left:auto;flex:none;cursor:pointer;width:44px;height:44px;border:0;border-radius:50%;color:var(--accent);background:var(--inset)}
+  .desk.area-mode #deskChoose svg{width:20px;height:20px}
+}
+.desk #radar .desk-compact .stn2-v{pointer-events:auto;cursor:help}
+@media(max-width:519px){
+  .desk.area-mode #main .top-band #radarCard:has(.desk-compact) .maplock{justify-content:flex-end;padding-right:6px}
+  .desk.area-mode #main .top-band #radarCard:has(.desk-compact) .maplock-pill{padding:5px 8px}
+}
+
+.desk:not(.area-mode) #echoNote,.desk #echoNote[hidden]{display:none}
+.desk #echoNote{
+  position:absolute;z-index:1201;top:7px;left:52px;right:52px;width:fit-content;
+  max-width:calc(100% - 104px);margin:0 auto;padding:5px 9px;border-radius:8px;
+  background:rgba(10,30,49,.91);color:white;pointer-events:none;text-align:center;font:650 12px/1.3 var(--fd)
+}
+.desk .maplock-wrap.unlocked #echoNote{right:92px;max-width:calc(100% - 144px)}
+@media(max-width:480px){
+  .desk.area-mode{--quiet-map-min:200px}
+  .desk #echoNote,.desk .maplock-wrap.unlocked #echoNote{right:6px;max-width:calc(100% - 58px)}
+  .desk.area-mode .maplock-wrap:has(#echoNote:not([hidden])) .maplock-toggle{top:auto;bottom:26px}
+}
+.desk.area-mode :is(#areaFit,#metroFit)[aria-pressed=true]{background:#13436a;color:white}
+.desk.area-mode #metroFit{margin-right:0}
+.desk.area-mode #areaRadarStamp:has(#metroFit:not([hidden])){flex-wrap:wrap}
+@media(max-width:600px){
+  .desk.area-mode body:not(.radar-full) #areaRadarStamp:has(#metroFit:not([hidden])){justify-content:flex-start;gap:0 8px}
+  .desk.area-mode #areaRadarStamp:has(#metroFit:not([hidden])) #radarTime{flex-basis:100%}
+  .desk.area-mode #metroFit{margin-left:var(--gutter)}
+}

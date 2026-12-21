@@ -223,12 +223,16 @@ var heroNow={temp:null};
 function renderHeroToday(){
   var el=document.getElementById("ccToday");
   if(!el) return;
-  var r=rangeRow((smart.days&&smart.days[0])||null,(smart.days&&smart.days[1])||null,heroNow.temp);
+  var first=smart.days&&smart.days[0], second=smart.days&&smart.days[1];
+  var peak=globalThis.WeatherDesk?.observedHigh(current.station,heroNow.temp,heroNow.observation?.raw?.properties?.timestamp);
+  var later=globalThis.WeatherDesk&&first?.day&&forecastCalendarKey(first.day)===weatherParts().key&&
+    (weatherParts().hour>=15||peak!=null&&peak>=first.day.temperature);
+  var r=rangeRow(later?{night:first.night}:first,second,heroNow.temp);
   var out="";
   if(r){
     var lo=r.lo, hi=r.hi, nextDay=r.nextDay;
     // Before sunrise a night-only opening period can be followed by *today's* high.
-    var first=smart.days[0], day=nextDay?smart.days[1].day:first.day;
+    var day=nextDay?second.day:first.day;
     var early=nextDay&&forecastCalendarKey(day)===weatherParts().key;
     var scale=observationScale(r,heroNow.temp);
     function pct(n){return (n*100).toFixed(1)+"%";}
@@ -238,10 +242,10 @@ function renderHeroToday(){
       +'<span class="cr-end">'+(early?'Overnight':'Tonight')+' low <strong '+tvAttr(lo,"cr-lo")+'>'+lo+'°</strong></span>'
       +'<span class="cc-track" aria-hidden="true"><i style="left:'+pct(scale.left)+';right:'+pct(scale.right)
         +';background:'+tGrad(lo,hi)+'"></i>'+mark+'</span>'
-      +'<span class="cr-end"><strong '+tvAttr(hi,"cr-hi")+'>'+hi+'°</strong> high '+(nextDay&&!early?'tomorrow':'today')+'</span>'
+      +'<span class="cr-end"><strong '+tvAttr(hi,"cr-hi")+'>'+hi+'°</strong> '+(nextDay&&!early?'high tomorrow':'high today')+'</span>'
       +(r.drop!=null?'<span class="cr-drop">'+r.drop+'° colder</span>':'')
       +'</div>';
-    if(scale.delta) out+='<div class="cr-delta">Station reading is '+Math.abs(scale.delta)+'° '
+    if(scale.delta&&!later) out+='<div class="cr-delta">Station reading is '+Math.abs(scale.delta)+'° '
       +(scale.delta>0?'above':'below')+' the forecast range.</div>';
   }
   // Sun line: lead with whichever event is still ahead — that's the one worth planning around.

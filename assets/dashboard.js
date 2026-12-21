@@ -17,10 +17,15 @@ function feedUpdate(key,status,issued){
     c.successAt=Date.now();
     var t=typeof issued==="number"?issued:Date.parse(issued||"");
     c.issuedAt=isFinite(t)&&t>0&&t<=Date.now()+10*60000?t:0;
+    // Replayed periods can extend into the future long after issuance.
+    if(key==="hourly"&&globalThis.WeatherDesk) c.sourceMaxAge=WeatherContracts.policy.localForecastAge;
   }
   freshnessCheck();
 }
 function freshnessCheck(){
+  globalThis.AreaDesk?.tick();
+  // The hourly response may arrive after the grid fails, or age out independently.
+  if(forecastGrid?.status==="unavailable") renderPrecipEvents();
   if(typeof renderForecastRecords==="function") renderForecastRecords();
   var now=Date.now(), total=0, counts={deferred:0,ready:0,partial:0,unavailable:0,stale:0,saved:0,loading:0};
   Object.keys(FEEDS).forEach(function(k){
@@ -109,7 +114,7 @@ function wxName(text,day){
   if(day===undefined)day=true;
   var t=(text||"").toLowerCase();
   if(t.indexOf("tornado")>=0)return "tornado";
-  if(t.indexOf("thunder")>=0)return day?"thunderstorms-day":"thunderstorms-night";
+  if(/thunder|\bt-?storm/.test(t))return day?"thunderstorms-day":"thunderstorms-night";
   if(t.indexOf("sleet")>=0||t.indexOf("ice")>=0||t.indexOf("freezing")>=0)return "sleet";
   if(t.indexOf("snow")>=0||t.indexOf("flurr")>=0||t.indexOf("wintry")>=0)return "snow";
   if(t.indexOf("hail")>=0)return "hail";
@@ -150,7 +155,7 @@ function wxiFail(img){  // CDN down → fall back to the local sprite, at the si
 
 function wxGroup(desc,day){
   var t=(desc||"").toLowerCase();
-  if(t.indexOf("thunder")>=0||t.indexOf("tornado")>=0)return "storm";
+  if(/thunder|\bt-?storm/.test(t)||t.indexOf("tornado")>=0)return "storm";
   if(t.indexOf("snow")>=0||t.indexOf("sleet")>=0||t.indexOf("hail")>=0||t.indexOf("flurr")>=0||t.indexOf("wintry")>=0||t.indexOf("freezing")>=0)return "snow";
   if(t.indexOf("rain")>=0||t.indexOf("drizzle")>=0||t.indexOf("shower")>=0)return "rain";
   if(t.indexOf("fog")>=0||t.indexOf("haze")>=0||t.indexOf("smoke")>=0||t.indexOf("mist")>=0)return "fog";
@@ -211,7 +216,10 @@ function renderPrecipEvents(){
   var el=document.getElementById("precipEvents"); if(!el) return;
   if(forecastGrid.status==="loading"){ el.innerHTML='<div class="loading">Loading precipitation amounts\u2026</div>'; return; }
   if(!forecastGrid.properties){
-    el.innerHTML='<div class="precip-note">Precipitation amounts unavailable. Precipitation chances remain in the hourly forecast.</div>'; return;
+    var ready=feedState(feedChecks.hourly,Date.now(),FEEDS.hourly.age)==="ready";
+    var note="Precipitation amounts unavailable."+(ready?" Precipitation chances remain in the hourly forecast.":"");
+    if(el.textContent!==note) el.innerHTML='<div class="precip-note">'+note+'</div>';
+    return;
   }
   var p=forecastGrid.properties, summary=precipEventSummary(p,Date.now(),72), html='';
   summary.events.forEach(function(e){
@@ -554,7 +562,7 @@ function wxFallback(text,day){
   if(day===undefined)day=true;
   var t=(text||"").toLowerCase();
   if(t.indexOf("tornado")>=0)return "tornado";
-  if(t.indexOf("thunder")>=0)return "storm";
+  if(/thunder|\bt-?storm/.test(t))return "storm";
   if(t.indexOf("snow")>=0||t.indexOf("flurr")>=0||t.indexOf("wintry")>=0||t.indexOf("sleet")>=0||t.indexOf("ice")>=0)return "snow";
   if(t.indexOf("freezing")>=0)return "snow";
   if(t.indexOf("rain")>=0||t.indexOf("shower")>=0||t.indexOf("drizzle")>=0)return "rain";
@@ -1409,7 +1417,7 @@ function hazIcon(t){
   if(t.indexOf("drought")>=0) return "drought";
   if(t.indexOf("wind")>=0) return "wind";
   if(t.indexOf("wave")>=0) return "flood";
-  if(t.indexOf("thunder")>=0||t.indexOf("severe")>=0) return "storm";
+  if(/thunder|\bt-?storm/.test(t)||t.indexOf("severe")>=0) return "storm";
   return "alert";
 }
 // CPC/WPC hazards return raw product codes like "Prcp_D3_7_Clip" — translate to plain English.
@@ -1787,7 +1795,7 @@ function glanceStamp(now){
 function paintDayAhead(H,now){
   var line=document.getElementById("dayAhead"), label=document.getElementById("dayAheadText");
   var ready=["hourly","alerts"].every(function(k){return feedState(feedChecks[k],now,FEEDS[k].age)==="ready";});
-  var text=ready&&!callLocalAlert&&!activeState.active?dayAheadText(H,now):"";
+  var text=ready&&!callLocalAlert&&!activeState.active?(globalThis.WeatherDesk?WeatherDesk.briefing(H,now):dayAheadText(H,now)):"";
   if(label.textContent!==text) label.textContent=text;
   line.hidden=!text;
 }
@@ -1898,6 +1906,7 @@ function renderGlance(H,hourlyReady,candidates,opts){
     }
   }
   renderGlance._leadHtml=leadHtml; paintNowTakeaway();
+  if(typeof WeatherDesk!=="undefined"&&WeatherDesk) WeatherDesk.sync();
   paintAlertsChip(statusEl,feedState(feedChecks.alerts,now,FEEDS.alerts.age)!=="ready");
   box.classList.toggle("glance-open",!!renderGlance._open);
   if(renderGlance._slot!==box||renderGlance._html!==html){
@@ -1933,11 +1942,13 @@ function fmtSpan(ms){   // bare duration, no framing
 }
 function fmtLeft(ms){ return ms<=0?null:(fmtSpan(ms)+(ms<60000?"":" left")); }
 function tickCountdowns(){
+  globalThis.AreaDesk?.renderAlerts();
   var now=Date.now();
   if(alertsRetained) renderRetainedAlerts();
   else if(lastAlertData&&lastAlertData.features.some(function(f){return alertEvidenceEnd(f.properties)<=now;})){
     lastAlertData={features:liveAlertFeatures(lastAlertData.features,now)};
-    if(feedState(feedChecks.alerts,now,FEEDS.alerts.age)!=="ready"){
+    if(globalThis.AreaDesk?.uncertain()) retainAlerts();
+    else if(feedState(feedChecks.alerts,now,FEEDS.alerts.age)!=="ready"){
       alertsRetained=true;retainedAlertKey="";renderRetainedAlerts();
     }else renderAlertsData(lastAlertData);
   }else if(lastAlertData&&renderAlertsData.nextOnset<=now){
@@ -2016,6 +2027,7 @@ function refreshAll(){
      in its disabled "Refreshing…" state. allSettled can isolate failures only after it receives
      them, so each invocation has to cross that boundary deliberately. */
   var tasks=keys.map(runFeed);
+  globalThis.AreaDesk?.refresh(true);
   tasks.push(ensureMaps());
   refreshInFlight=Promise.allSettled(tasks).then(function(){
     freshnessCheck();
@@ -2136,7 +2148,7 @@ document.getElementById("alerts").addEventListener("click",function(e){
     var rc=e.target.closest(".alert");
     e.stopPropagation();
     if(rc) showAlertOnRadar(rc.getAttribute("data-evs")||rc.getAttribute("data-aid"),
-                            rc.getAttribute("data-scope"));
+                            rc.getAttribute("data-scope"),rc.getAttribute("data-bulletin"));
     return;
   }
   if(e.target.closest(".a2-more")){        // "+N more" reveals counties in place, doesn't open details
@@ -2164,6 +2176,7 @@ var SCHED=Object.keys(FEEDS).filter(function(k){return FEEDS[k].load&&FEEDS[k].e
 var schedTimer=null, clockTimer=null;
 var scheduleDate=weatherParts().key;
 function runDue(){
+  globalThis.AreaDesk?.refresh(false);
   var now=Date.now(), today=weatherParts(now).key;
   if(today!==scheduleDate){
     scheduleDate=today;
