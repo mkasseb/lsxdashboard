@@ -231,9 +231,15 @@ function loadCurrent(){
     document.body.setAttribute("data-wx", wxGroup(desc,day));
     heroNow.temp=temp;   // where "now" sits inside today's range, once the 7-day has landed
     heroNow.observation={raw:o,t:temp,fl:feels,dew:dew,mph:windMph,clear:clearFrostSky(desc)};
+    // A null NWS gust with a measured wind means no gust was reported.
+    // Missing fields, invalid measurements and a missing wind are data gaps.
+    var noGust=windMph!=null&&p.windGust?.value===null;
+    var windText=windMph==null?"Unavailable":windMph===0?"Calm":(windDir?windDir+" ":"")+windMph+" mph";
+    var gustText=gust!=null&&gust>0?"Gusts "+gust+" mph":noGust||gust===0?"No gusts reported":"Gusts unavailable";
     el.innerHTML='<div class="cc-main"><div class="cc-icon">'+wxImg(desc,day,64)+'</div><div>'
       +'<div class="cc-temp">'+(temp!=null?temp+"°":"—")+'</div><div class="cc-desc">'+esc(desc)+'</div>'
       +(feels!=null&&temp!=null?'<div class="cc-feels'+(feels-temp>=3?" is-hot":(temp-feels>=3?" is-cold":""))+'">Feels like '+feels+'°</div>':'')
+      +(globalThis.WeatherDesk?'<div class="desk-wind">Wind '+windText+' <span>'+gustText+'</span></div>':'')
       +'</div><div class="cc-take" id="ccTake"></div></div>'
       +'<div class="cc-today" id="ccToday"></div>'
       +'<div class="cc-grid">'
@@ -244,7 +250,7 @@ function loadCurrent(){
       // "None" rather than a dash: see ccNone above — an absent gust is a reading, not a gap.
       +'<div class="cc-item"><div class="k">Gusts</div><div class="v">'
         +(gust!=null?gust+'<span class="cc-unit"> mph</span>'
-                    :ccNone("None","No gust reported — a station files one only when the peak run "
+                    :globalThis.WeatherDesk&&!noGust?ccGap("gusts"):ccNone("None","No gust reported — a station files one only when the peak run "
                                   +"exceeds the steady wind by enough to be worth noting"))+'</div></div>'
       +'<div class="cc-item"><div class="k">Pressure</div><div class="v">'+(press!=null?press+'"':ccGap("pressure"))+'</div></div>'
       +'<div class="cc-item"><div class="k">Visibility</div><div class="v">'+(vis!=null?vis+'<span class="cc-unit"> mi</span>':ccGap("visibility"))+'</div></div>'

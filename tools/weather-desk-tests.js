@@ -302,7 +302,65 @@ async function checkRadarTransitions(start){
   }finally{await s.context.close();}
 }
 
+async function checkTownSummary(start){
+  const afdText=`AFDLSX
+National Weather Service St Louis MO
+.KEY MESSAGES...
+- Storms may produce damaging wind gusts overnight across parts of southeast Missouri.
+- Tornadoes are possible Wednesday afternoon in Illinois.
+- Much colder weather will follow on Thursday.
+&&
+.SHORT TERM...
+Synthetic weather discussion.
+&&`;
+  const c=config('regional highlights',{search:'?desk=1',now,afdText,maps:true});
+  const session=await start(c,390),p=session.page;
+  try{
+    await p.waitForSelector('#areaTeaser');
+    assert.match(await p.innerText('#areaTeaser'),/3 messages[\s\S]*Tornadoes/);
+    await p.click('#townButton');
+    await p.waitForSelector('.desk-wind');
+    await p.waitForSelector('#deskRail button');
+    await p.evaluate(()=>document.fonts.ready);
+    assert.match(await p.innerText('#townTeaser'),/Regional · NWS St. Louis[\s\S]*3 messages[\s\S]*Tornadoes/);
+    assert.match(await p.textContent('.desk-wind'),/Wind SW 10 mph No gusts reported/);
+    for(const [width,height] of [[320,568],[390,844],[1366,768]]){
+      await p.setViewportSize({width,height});
+      await p.evaluate(()=>scrollTo({top:0,behavior:'instant'}));
+      const layout=await p.evaluate(()=>{
+        const rect=id=>document.querySelector(id).getBoundingClientRect();
+        return {bottom:innerWidth<=600?rect('#jumpNav').top:innerHeight,titleBottom:rect('#deskHoursTitle').bottom,
+          wind:rect('.desk-wind').bottom,top:rect('#townTeaser').top,overflow:document.documentElement.scrollWidth-innerWidth};
+      });
+      assert(layout.overflow<=1&&layout.top>=0&&layout.wind<=layout.bottom&&
+        (width>600||layout.titleBottom<=layout.bottom),width+' '+JSON.stringify(layout));
+    }
+    await p.click('#townTeaser');
+    assert.equal(new URL(p.url()).hash,'#callCard');
+    assert.equal(await p.locator('#callRow li').count(),3);
+    session.change({...c,alerts:[alert('Tornado Warning',now)],observedWind:{windGust:{value:48.28}}});
+    await p.evaluate(()=>Promise.all([loadAlerts(),loadCurrent()]));
+    assert.match(await p.textContent('.desk-wind'),/Gusts 30 mph/);
+    assert.match(await p.innerText('#alertsCard'),/Tornado Warning/i);
+    assert(await p.evaluate(()=>document.querySelector('#alertsCard').getBoundingClientRect().bottom<=
+      document.querySelector('#townTeaser').getBoundingClientRect().top));
+    await p.evaluate(()=>{feedChecks.afd.successAt=Date.now()-FEEDS.afd.age-1;freshnessCheck();});
+    assert.match(await p.innerText('#townTeaser'),/stale/);
+    assert.doesNotMatch(await p.innerText('#townTeaser'),/Tornadoes|3 messages/);
+    session.change({...c,afdDown:true,observedWind:{windSpeed:{value:null}}});
+    await p.evaluate(()=>Promise.all([loadAFD(),loadCurrent()]));
+    assert.match(await p.innerText('#townTeaser'),/unavailable/);
+    assert.match(await p.textContent('.desk-wind'),/Wind Unavailable Gusts unavailable/);
+    session.change({...c,observedWind:{windSpeed:{value:0},windGust:null}});
+    await p.evaluate(()=>loadCurrent());
+    assert.match(await p.textContent('.desk-wind'),/Wind Calm Gusts unavailable/);
+    assert.deepEqual(session.errors,[]);
+    console.log('PASS regional highlights, town wind, missing reports and warning priority');
+  }finally{await session.context.close();}
+}
+
 async function checkDesk(start=open){
+  await checkTownSummary(start);
   await checkPartialAlerts(start);
   await checkOverlap(start);
   await checkTonight(start);
