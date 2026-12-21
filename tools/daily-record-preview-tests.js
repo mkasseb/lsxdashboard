@@ -49,7 +49,7 @@ async function main(){
     }
    });
    try{
-    assert((await p.goto(origin+'/?records-verification='+sha,{waitUntil:'domcontentloaded',timeout:60000})).ok());
+    assert((await p.goto(origin+'/?desk=0&records-verification='+sha,{waitUntil:'domcontentloaded',timeout:60000})).ok());
     await p.waitForFunction(()=>typeof refreshInFlight!=='undefined'&&refreshInFlight===null&&feedChecks.daily.status!=='loading',null,{timeout:90000});
     await p.locator('#forecastCard').scrollIntoViewIfNeeded();await p.evaluate(()=>requestContext('context'));
     await p.waitForFunction(()=>feedRequested('context')&&['ready','partial','unavailable'].includes(feedChecks.context.status),null,{timeout:125000});await Promise.all(pending);

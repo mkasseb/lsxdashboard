@@ -125,7 +125,7 @@ async function main() {
         assert.match(await p.locator('#hourlyDetail').innerText(),/feels.*\bPrecip 0%.*Wind.*Gusts/s);
         assert.equal(await p.locator('#precipEvents .precip-note').count(),0,'A verified dry forecast needs one sentence');
       }
-    });
+    }, {search:'?desk=0'});
     await run('hourly wind and thunder fit all ranges and include unsampled hours', async p => {
       await p.evaluate(()=>{
         const data=smart.hourlyAll.map((h,i)=>({...h,
@@ -524,7 +524,7 @@ async function main() {
         return result;
       });
       for(const c of contrasts)assert(c.ratio>=4.5,JSON.stringify(c));
-    });
+    }, {search:'?desk=0'});
   } finally {
     await browser.close();
   }

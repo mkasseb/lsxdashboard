@@ -1,8 +1,8 @@
-/* Opt-in weather desk. Keep the original feed loaders, saved layout, warnings,
+/* Weather desk, the default layout. ?desk=0 opens the classic one. Keep the original feed loaders, saved layout, warnings,
    radar and forecast controls as the only owners of their respective data. */
 var WeatherDesk=(function(){
   "use strict";
-  if(new URLSearchParams(location.search).get("desk")!=="1") return null;
+  if(new URLSearchParams(location.search).get("desk")==="0") return null;
   const get=id=>document.getElementById(id), root=document.documentElement;
   const template=get("deskTemplate").content;
   const take=id=>template.querySelector("#"+id);

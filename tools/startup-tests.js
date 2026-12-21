@@ -19,7 +19,7 @@ const {html,assets}=require('./source'),engine=process.env.WEATHER_BROWSER||'chr
    if(u.pathname==='/assets/dashboard.js'){main(route);return;}
    const asset=assets[u.pathname];return route.fulfill({status:asset?200:404,contentType:asset?.type||'text/plain',body:asset?.content||''});
   });
-  await page.goto('https://startup.invalid/',{waitUntil:'commit'});
+  await page.goto('https://startup.invalid/?desk=0',{waitUntil:'commit'});
   const held=await waiting; // Every preceding ordered script has executed.
   assert.equal(await page.evaluate(()=>typeof ic),'undefined');
   await page.locator('#radarProduct').selectOption('velocity');await page.locator('#rsFull').click();

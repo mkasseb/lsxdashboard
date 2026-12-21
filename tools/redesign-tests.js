@@ -3,7 +3,8 @@
 // Layout/interaction contract in addition to the full weather suite. No live weather dependency.
 const assert=require('node:assert/strict'),fs=require('fs'),path=require('path');
 const playwright=require('playwright');
-const {open,config,setBrowser}=require('./weather-stress-tests');
+const {open,config,setBrowser,setLayout}=require('./weather-stress-tests');
+setLayout('classic'); // This suite measures the classic layout (?desk=0).
 const cards=['alertsCard','currentCard','callCard','h24Card','radarCard','forecastCard','riversCard','aqiCard','afdCard','riskCard','hazardsCard','obsCard','droughtCard','climateCard','cpcCard'];
 const engine=process.env.WEATHER_BROWSER||'chromium';
 const out=process.env.REDESIGN_ARTIFACTS;

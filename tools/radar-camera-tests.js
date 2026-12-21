@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 'use strict';
 const assert=require('node:assert/strict'),fs=require('fs'),path=require('path'),playwright=require('playwright');
-const {open,config,setBrowser}=require('./weather-stress-tests');
+const {open,config,setBrowser,setLayout}=require('./weather-stress-tests');
+setLayout('classic'); // This suite measures the classic layout (?desk=0).
 const engine=process.env.WEATHER_BROWSER||'chromium',out=process.env.REDESIGN_ARTIFACTS;
 async function settled(p){
  // ResizeObserver and the native layout engine may run after Playwright's clock RAF.

@@ -208,7 +208,7 @@ function setLocation(loc,opts,town){
   clearLocationUI();
   updateLocNow();
   if(opts.url!==false) updateLocationURL(loc.precision==="representative"?locationURL(loc):withoutLocationParams().href);
-  if(opts.save) globalThis.AreaDesk?.locationSelected(opts.restore);
+  if(opts.save) globalThis.AreaDesk?.locationSelected(opts.restore,opts.linked);
   var keys=feedTasks(true);stampSched(keys);
   var jobs=keys.map(runFeed);
   loadRadar();      // discovers a missing station itself, and retries on later cycles
@@ -744,7 +744,9 @@ function openSharedLocation(){
   var shared=sharedLocation(params);
   var hasLocation=pointLink||params.has("lat")||params.has("lon");
   if(hasLocation&&(!shared||shared.precision!=="representative")) updateLocationURL(withoutLocationParams().href);
-  if(shared){chooseVerifiedLocation(shared,{save:true,restore:true});return true;}
+  // The address bar also carries this browser's own town. Only a different one is a link to open.
+  var own=shared&&readLoc(), linked=!!shared&&(!own||locationKey(own)!==locationKey(shared));
+  if(shared){chooseVerifiedLocation(shared,{save:true,restore:true,linked:linked});return true;}
   if(hasLocation) locationFeedback("The shared location link is invalid. Showing your saved or default location.");
   return false;
 }

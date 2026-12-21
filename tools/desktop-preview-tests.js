@@ -39,7 +39,7 @@ async function main(){
  page.on('pageerror',e=>audit.runtimeErrors.push(e.message));
  page.on('requestfailed',r=>audit.networkFailures.push({url:r.url().split('?')[0],error:r.failure()?.errorText}));
  try{
-  const response=await page.goto(origin+'/?desktop-preview='+sha,{waitUntil:'domcontentloaded',timeout:60000});assert(response.ok());
+  const response=await page.goto(origin+'/?desk=0&desktop-preview='+sha,{waitUntil:'domcontentloaded',timeout:60000});assert(response.ok());
   await page.waitForFunction(()=>typeof refreshInFlight!=='undefined'&&refreshInFlight===null&&smart.days.length===7&&feedChecks.daily.status==='ready'&&feedChecks.hourly.status==='ready',null,{timeout:90000});
   await settled(page);
   await page.locator('#forecastCard').scrollIntoViewIfNeeded();await page.evaluate(()=>requestContext('context'));

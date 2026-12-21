@@ -2,7 +2,8 @@
 'use strict';
 // Actual served UI with recorded NWS text and clearly controlled outage/race scenarios.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),playwright=require('playwright');
-const {open,config,openLocationPanel,setBrowser}=require('./weather-stress-tests');
+const {open,config,openLocationPanel,setBrowser,setLayout}=require('./weather-stress-tests');
+setLayout('classic'); // This suite measures the classic layout (?desk=0).
 const recording=require('./fixtures/weather/nws-afd-recorded.json'),now=Date.parse(recording.verifiedAt),H=3600000;
 const engine=process.env.WEATHER_BROWSER||'chromium',out=process.env.NWS_ARTIFACTS,results=[];
 const prod=recording.products[0],endpoint='**/products/11111111-1111-1111-1111-111111111111';

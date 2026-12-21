@@ -2,7 +2,8 @@
 'use strict';
 // Native loaded/disclosure/feed/resize states, with explicitly labelled fixture screenshots.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),playwright=require('playwright');
-const {open,config,setBrowser}=require('./weather-stress-tests');
+const {open,config,setBrowser,setLayout}=require('./weather-stress-tests');
+setLayout('classic'); // This suite measures the classic layout (?desk=0).
 const {layoutGeometry,assertLayout}=require('./layout-contract');
 const engine=process.env.WEATHER_BROWSER||'chromium',out=process.env.REDESIGN_ARTIFACTS;
 async function stable(p){

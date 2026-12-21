@@ -35,7 +35,7 @@ async function main(){
    const context=await browser.newContext({viewport:{width,height:1000},timezoneId:width===390?'America/Chicago':'Asia/Tokyo'});
    try{
     const page=await context.newPage();
-    const response=await page.goto(origin+'/?verify='+Date.now(),{waitUntil:'domcontentloaded',timeout:45000});
+    const response=await page.goto(origin+'/?desk=0&verify='+Date.now(),{waitUntil:'domcontentloaded',timeout:45000});
     assert(response.ok());
     await page.waitForFunction(()=>typeof NbmRange!=='undefined'&&typeof current!=='undefined',null,{timeout:60000});
     assert.equal(await page.locator('#nbmRangeCard').count(),0);

@@ -4,8 +4,79 @@ const assert=require('node:assert/strict');
 const {open,config,setBrowser,alert,openLocationPanel}=require('./weather-stress-tests');
 const now=Date.parse(require('./fixtures/weather/lsx-recorded.json').recordedAt);
 
+async function checkDefault(start){
+  const saved={name:'St. Charles, MO',lat:38.78,lon:-90.48,precision:'representative'};
+  const link='?lat=38.65000&lon=-90.55000&place=Chesterfield%2C+MO&kind=city';
+  const page=async(extra,test)=>{
+    const s=await start(config('default page',{search:'',now,...extra}),390);
+    try{await test(s.page);assert.deepEqual(s.errors,[]);}finally{await s.context.close();}
+  };
+  const isArea=p=>p.evaluate(()=>document.documentElement.classList.contains('area-mode'));
+  await Promise.all([
+    page({},async p=>{
+      assert(await p.isVisible('#areaBrief'));
+      assert.equal(await p.evaluate(()=>getComputedStyle(document.body).opacity),'1');
+    }),
+    page({search:'?desk=0'},async p=>{
+      assert.equal(await p.evaluate(()=>document.documentElement.classList.contains('desk')),false);
+      assert.equal(await p.evaluate(()=>getComputedStyle(document.body).opacity),'1');
+      assert(await p.isVisible('#currentCard'));
+    }),
+    // One missing file must not take warnings down with it.
+    page({missingAsset:'/assets/area-outlook.js',alerts:[alert('Tornado Warning',now)]},async p=>{
+      assert.match(await p.innerText('#areaAlerts'),/Tornado Warning/);
+      assert.match(await p.innerText('#areaNext'),/outlook unavailable/);
+      assert(await p.isHidden('#areaAhead'));
+    }),
+    // A link to another town opens it, even for someone who last used the area view.
+    page({search:link,storage:{lsxDeskScope:'area',lsxLoc:saved}},async p=>{
+      assert.equal(await isArea(p),false);
+      assert.match(await p.innerText('#stickyLocation'),/Chesterfield/);
+      assert.equal(await p.evaluate(()=>localStorage.getItem('lsxDeskScope')),'area');
+    }),
+    // The address of this browser's own town is not a link to open.
+    page({search:link,storage:{lsxDeskScope:'area',lsxLoc:{...saved,name:'Chesterfield, MO',lat:38.65,lon:-90.55}}},
+      async p=>assert.equal(await isArea(p),true)),
+  ]);
+  console.log('PASS default layout, classic link, missing outlook file and shared towns');
+}
+
+async function checkRegionStations(start){
+  const points={KSTL:'38.75,-90.37',KSUS:'38.66,-90.65',KSET:'38.93,-90.43',KCPS:'38.57,-90.16',KALN:'38.89,-90.05',KBLV:'38.54,-89.84',
+    KUIN:'39.94,-91.19',KPPQ:'39.63,-90.78',KCOU:'38.82,-92.22',KJEF:'38.59,-92.16',KFAM:'37.76,-90.43',KSAR:'38.14,-89.70',KSLO:'38.64,-88.96',K3LF:'39.16,-89.67'};
+  const deskSites=Object.entries(points).map(([station,point],i)=>({station,point,grid:(25+i)+',25',temp:50+i,
+    condition:'Clear',next:75,outlook:'Mostly Clear',pop:5,staleObservation:station==='KFAM'}));
+  await Promise.all([390,1366].map(async width=>{
+    const s=await start(config('stations across the region',{search:'',recorded:false,now,deskSites,maps:true}),width),p=s.page;
+    try{
+      await p.waitForFunction(()=>document.documentElement.dataset.areaRadar==='quiet');
+      const names=()=>p.locator('#radar .stn-divicon').evaluateAll(a=>a.map(e=>e.title));
+      await p.waitForFunction(()=>document.querySelector('#radar [title="Quincy"]'));
+      const shown=await names();
+      for(const name of ['Quincy','Columbia','Salem, IL','St. Louis',...(width>900?['Litchfield','Sparta','Pittsfield']:[])]) assert(shown.includes(name),width+' shows '+name+': '+shown);
+      assert.equal(await p.locator('#radar .stn-divicon:is(.label-above,.label-below)').evaluateAll(a=>a.filter(e=>
+        e.title!=='St. Louis').length),0,'only St. Louis may shift');
+      if(width>900) assert(await p.evaluate(()=>{
+        document.querySelector('#areaReadings').open=true;
+        const bottom=q=>document.querySelector(q).getBoundingClientRect().bottom;
+        return bottom('#radarCard')-bottom('#areaPlotStatus')<330;
+      }),'an open station table leaves no large gap under the radar');
+      assert(!shown.includes('Farmington'),'an old reading stays off the map');
+      assert.equal(await p.locator('#areaSites tr').count(),6,'the metro table is unchanged');
+      assert(await p.locator('#radar .stn-divicon .stn2-v').evaluateAll(a=>{
+        const r=a.map(e=>e.getBoundingClientRect());
+        return r.every((x,i)=>r.every((y,j)=>i===j||x.right<=y.left||y.right<=x.left||x.bottom<=y.top||y.bottom<=x.top));
+      }),width+' labels do not overlap');
+      await p.click('#metroFit');
+      assert(!(await names()).includes('Quincy'));
+      assert.deepEqual(s.errors,[]);
+    }finally{await s.context.close();}
+  }));
+  console.log('PASS whole-area map covers the region');
+}
+
 async function checkPlanning(start){
-  const c=config('local planning',{search:'?desk=1',recorded:false,now,temp:64,condition:'Sunny',pop:5,maps:true});
+  const c=config('local planning',{search:'',recorded:false,now,temp:64,condition:'Sunny',pop:5,maps:true});
   const s=await start(c,390),p=s.page;
   try{
     await p.waitForSelector('#areaSwitch');
@@ -36,7 +107,7 @@ async function checkRadarAndTime(start){
     ['KCPS','38.57,-90.16'],['KALN','38.89,-90.05'],['KBLV','38.54,-89.84']]
     .map(([station,point],i)=>({station,point,grid:(25+i)+',25',temp:61+i,
       condition:['KSET','KALN','KBLV'].includes(station)?'':'Clear',next:75,outlook:'Mostly Clear',pop:5}));
-  const c=config('metro radar and clocks',{search:'?desk=1',recorded:false,now,deskSites:sites,maps:true,touch:true});
+  const c=config('metro radar and clocks',{search:'',recorded:false,now,deskSites:sites,maps:true,touch:true});
   const s=await start(c,390),p=s.page;
   try{
     await p.waitForFunction(()=>rvMap&&document.documentElement.dataset.areaRadar==='quiet');
@@ -47,11 +118,8 @@ async function checkRadarAndTime(start){
     assert(await p.evaluate(()=>LsxBoundary.ring.every(([x,y])=>rvMap.getBounds().contains([y,x]))));
     await p.waitForSelector('#radar .desk-compact .stn2-v');
     assert.match(await p.innerText('#radar'),/61°[\s\S]*66°/,'temperature extremes remain visible at whole-area zoom');
-    assert(await p.evaluate(()=>{
-      const note=document.getElementById('echoNote').getBoundingClientRect();
-      const map=document.getElementById('radar').getBoundingClientRect();
-      return note.top>=map.top&&note.bottom<map.top+map.height/2&&note.left>=map.left&&note.right<=map.right;
-    }));
+    assert(await p.evaluate(()=>document.getElementById('echoNote').getBoundingClientRect().top>=
+      document.getElementById('radar').getBoundingClientRect().bottom),'the clutter note stays off the map');
     const compact=await p.locator('#radar').evaluate(el=>el.clientHeight);
     await p.click('#metroFit');
     assert.equal(await pressed('metroFit'),'true');
@@ -70,7 +138,7 @@ async function checkRadarAndTime(start){
     await refresh(offline);
     assert.match(await p.innerText('#areaDataNote'),/5 of 6 stations reporting/);
     assert.equal(await mode(),'quiet');
-    assert.match(await p.innerText('#echoNote'),/Showers can occur between airports/);
+    assert.match(await p.innerText('#echoNote'),/ground clutter/);
     assert(await p.isVisible('#echoNote'));
     assert.equal(await p.locator('#radar [title="Cahokia"]').count(),0);
     await refresh(offline.map(x=>x.station==='KCPS'?{...x,staleForecast:true}:x));
@@ -161,7 +229,7 @@ async function checkRadarAndTime(start){
 
 async function checkPartialAlerts(start){
   const local=alert('Tornado Warning',now), away=alert('Severe Thunderstorm Warning',now,true);
-  const c=config('partial alert recovery',{search:'?desk=1',now,alerts:[local],maps:true});
+  const c=config('partial alert recovery',{search:'',now,alerts:[local],maps:true});
   const s=await start(c),p=s.page;
   try{
     await p.click('#townButton');
@@ -218,7 +286,7 @@ async function checkOverlap(start){
     Object.assign(f.properties,{id:f.id,instruction,ends:new Date(now+(20+i*25)*60000).toISOString()});
     return f;
   });
-  const c=config('overlapping warnings',{search:'?desk=1',now,alerts:warnings});
+  const c=config('overlapping warnings',{search:'',now,alerts:warnings});
   const s=await start(c),p=s.page;
   try{
     await p.click('#townButton');
@@ -240,7 +308,7 @@ async function checkOverlap(start){
 
 async function checkTonight(start){
   const early=Date.parse('2026-09-30T02:00:00-05:00');
-  const s=await start(config('overnight low',{search:'?desk=1',now:early,timezone:'Asia/Tokyo'})),p=s.page;
+  const s=await start(config('overnight low',{search:'',now:early,timezone:'Asia/Tokyo'})),p=s.page;
   try{
     const periods=await p.evaluate(()=>nwsLocalForecast.daily.properties.periods.slice(0,3));
     const times=['09-30T02','09-30T06','09-30T18','10-01T06'].map(t=>'2026-'+t+':00:00-05:00');
@@ -258,7 +326,7 @@ async function checkTonight(start){
 }
 
 async function checkRadarTransitions(start){
-  const c=config('weather changes',{search:'?desk=1',now,pop:5});
+  const c=config('weather changes',{search:'',now,pop:5});
   const s=await start(c),p=s.page;
   try{
     await p.click('#townButton');
@@ -313,7 +381,7 @@ National Weather Service St Louis MO
 .SHORT TERM...
 Synthetic weather discussion.
 &&`;
-  const c=config('regional highlights',{search:'?desk=1',now,afdText,maps:true});
+  const c=config('regional highlights',{search:'',now,afdText,maps:true});
   const session=await start(c,390),p=session.page;
   try{
     await p.waitForSelector('#areaTeaser');
@@ -372,11 +440,13 @@ async function checkDesk(start=open){
   await checkTonight(start);
   await checkRadarTransitions(start);
   await checkRadarAndTime(start);
+  await checkDefault(start);
+  await checkRegionStations(start);
   await checkPlanning(start);
   await require("./area-desk-tests").checkArea(start);
   for(const width of [320,390,768,1366]){
     // The trimmed recording only includes periods. Supply a known issue time for layout checks.
-    const c=config('weather desk',{search:'?desk=1',recorded:true,hourlyIssued:new Date(now).toISOString(),now,deskSites:require("./area-desk-tests").deskSites.map(x=>({...x,pop:5,outlook:"Sunny"})),aqi:32,uv:4,maps:true,touch:width<600});
+    const c=config('weather desk',{search:'',recorded:true,hourlyIssued:new Date(now).toISOString(),now,deskSites:require("./area-desk-tests").deskSites.map(x=>({...x,pop:5,outlook:"Sunny"})),aqi:32,uv:4,maps:true,touch:width<600});
     const session=await start(c,width), p=session.page;
     const fits=async()=>assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'horizontal overflow at '+width);
     try{

@@ -14,7 +14,7 @@ const metro=['38.66,-90.65','38.93,-90.43','38.57,-90.16','38.89,-90.05','38.54,
 const sites=[...deskSites,...metro].map(s=>({...s,temp:57,next:62,pop:5,condition:'Clear',outlook:'Sunny',ahead:{}}));
 
 module.exports=async function checkOutlook(start){
-  const c=config('area guidance',{search:'?desk=1',now,areaSpc,deskSites:sites,timezone:'Asia/Tokyo'});
+  const c=config('area guidance',{search:'',now,areaSpc,deskSites:sites,timezone:'Asia/Tokyo'});
   const s=await start(c,390),p=s.page;
   const done=()=>p.waitForFunction(()=>!document.querySelector('#areaNext').textContent.includes('Checking')&&
     !document.querySelector('#areaDataNote').textContent.startsWith('Checking'));

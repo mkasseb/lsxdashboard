@@ -28,7 +28,7 @@ function disjoint(){
 }
 async function checkWarningPriority(start){
   const local=alert('Severe Thunderstorm Warning',now);
-  const c=config('regional warning priority',{search:'?desk=1',recorded:true,now,deskSites,
+  const c=config('regional warning priority',{search:'',recorded:true,now,deskSites,
     alerts:[disjoint()[0],local]});
   const s=await start(c,390), p=s.page;
   const rows=p.locator('#areaAlerts .area-event');
@@ -117,7 +117,7 @@ async function checkWarningPriority(start){
 }
 async function checkWarmAfternoon(start){
   const stations=deskSites.map((s,i)=>({...s,temp:63,next:61,pop:2,condition:'Clear',outlook:'Sunny',night:{temp:45,pop:2,condition:"Clear"},gust:i?20:32}));
-  const c=config('observation above high',{search:'?desk=1',now,temp:63,dayHigh:61,deskSites:stations});
+  const c=config('observation above high',{search:'',now,temp:63,dayHigh:61,deskSites:stations});
   const s=await start(c,390), p=s.page;
   try{
     await p.click('#areaSwitch');
@@ -159,7 +159,7 @@ async function checkWarmAfternoon(start){
 async function checkArea(start){
   await checkWarmAfternoon(start);
   await checkWarningPriority(start);
-  const c=config('disjoint warnings',{search:'?desk=1',now,touch:true,recorded:true,deskSites,maps:true,mapTilesDown:true,alerts:disjoint()});
+  const c=config('disjoint warnings',{search:'',now,touch:true,recorded:true,deskSites,maps:true,mapTilesDown:true,alerts:disjoint()});
   const s=await start(c,390), p=s.page;
   try{
     await p.setViewportSize({width:390,height:844});

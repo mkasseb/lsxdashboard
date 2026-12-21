@@ -4,7 +4,8 @@
    ignores the collapse, and freeze severity reaching the DOM as amber vs red. Uses the stress
    suite's intercepted weather, so no live service is involved. */
 const assert=require('node:assert/strict'),playwright=require('playwright');
-const {open,config,alert,setBrowser}=require('./weather-stress-tests');
+const {open,config,alert,setBrowser,setLayout}=require('./weather-stress-tests');
+setLayout('classic'); // This suite measures the classic layout (?desk=0).
 const engine=process.env.WEATHER_BROWSER||'chromium';
 async function card(p, showLead=true){
   await p.locator('#glance .glance-list li').first().waitFor({state:"attached"});
