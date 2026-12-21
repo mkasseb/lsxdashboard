@@ -485,7 +485,7 @@ var AreaDesk=WeatherDesk&&(function(){
       const validNight=night&&Date.parse(night.startTime)===Date.parse(day.endTime)?night:null;
       const chances=[precipChance(day.probabilityOfPrecipitation),precipChance(validNight?.probabilityOfPrecipitation)];
       const pop=chances.includes(null)?null:Math.max(...chances);
-      const icon=validNight&&chances[1]>chances[0]?validNight:day;
+      const icon=validNight&&pop!=null&&chances[1]>=30&&chances[1]>chances[0]?validNight:day;
       const name=weatherTime(day.startTime,{weekday:"short"});
       return '<div><strong>'+name+'</strong>'+wxImg(icon.shortForecast,icon.isDaytime,34,true)+
         '<span><b>'+day.temperature+'°</b> / '+(validNight?validNight.temperature+'°':"—")+'</span>'+
@@ -535,7 +535,7 @@ var AreaDesk=WeatherDesk&&(function(){
     const described=observations.filter(x=>x.condition);
     const clearReports=described.length>=3&&described.every(x=>
       /^(fair|clear|mostly clear|sunny|mostly sunny|partly cloudy|cloudy|mostly cloudy|overcast)$/i.test(x.condition));
-    const wetPattern=/rain|snow|drizzle|thunder|sleet|shower|freezing/i;
+    const wetPattern=/rain|snow|drizzle|thunder|\bt-?storm|sleet|shower|freezing/i;
     // A table row may already show tonight while the afternoon is still wet.
     const wetPeriod=p=>precipChance(p?.probabilityOfPrecipitation)>=30||wetPattern.test(p?.shortForecast||"");
     const wetWeather=observations.some(x=>wetPattern.test(x.condition))||
@@ -561,7 +561,7 @@ var AreaDesk=WeatherDesk&&(function(){
     }
     const temps=observations.map(x=>x.temp), conditions=[...new Set(observations.map(x=>x.condition).filter(Boolean))];
     const span=values=>Math.min(...values)===Math.max(...values)?Math.min(...values):Math.min(...values)+"–"+Math.max(...values);
-    const wet=conditions.find(c=>/rain|snow|drizzle|thunder|sleet|freezing|fog/i.test(c));
+    const wet=conditions.find(c=>/rain|snow|drizzle|thunder|\bt-?storm|sleet|freezing|fog/i.test(c));
     const sky=conditions.length>2?(wet?wet+" in places":"Mixed skies"):conditions.join(" / ");
     const times=observations.map(x=>x.time);
     const asOf=times.length?observationTime(Math.max(...times),now):"";

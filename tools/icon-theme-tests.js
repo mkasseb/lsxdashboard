@@ -40,6 +40,10 @@ const lum=rgb=>rgb.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4)
     assert(readable>=8,`${names[i]} ${theme}: ${readable} readable pixels; darkest RGB ${JSON.stringify([...png.data].filter((_,i)=>i%4!==3).reduce((n,v)=>Math.min(n,v),255))}`);if(names[i]==='clear-day')assert(golden>=8,`${theme}: sun must retain bright golden fill, found ${golden} golden pixels`);samples.push({name:names[i],readablePixels:readable,goldenPixels:golden});
    }
    // Unknown conditions retain their existing mapped artwork and accessible fallback label.
+   for(const text of ['Chance Thunderstorms','Chance T-storms','Light Rain then Chance T-storms','Tstorms']){
+     assert.deepEqual(await p.evaluate(t=>[wxName(t,false),wxName(t,true),wxFallback(t,false),wxGroup(t,false)],text),
+       ['thunderstorms-night','thunderstorms-day','storm','storm'],text);
+   }
    const unknown=await p.evaluate(()=>{const x=document.createElement('div');x.innerHTML=wxImg('Unknown conditions',false,32,true);wxiFail(x.firstChild);return {name:wxName('Unknown conditions',false),label:x.firstChild.getAttribute('aria-label')};});
    assert.equal(unknown.name,'partly-cloudy-night');assert.equal(unknown.label,'Unknown conditions');
    assert.deepEqual(s.errors,[]);

@@ -114,7 +114,7 @@ function wxName(text,day){
   if(day===undefined)day=true;
   var t=(text||"").toLowerCase();
   if(t.indexOf("tornado")>=0)return "tornado";
-  if(t.indexOf("thunder")>=0)return day?"thunderstorms-day":"thunderstorms-night";
+  if(/thunder|\bt-?storm/.test(t))return day?"thunderstorms-day":"thunderstorms-night";
   if(t.indexOf("sleet")>=0||t.indexOf("ice")>=0||t.indexOf("freezing")>=0)return "sleet";
   if(t.indexOf("snow")>=0||t.indexOf("flurr")>=0||t.indexOf("wintry")>=0)return "snow";
   if(t.indexOf("hail")>=0)return "hail";
@@ -155,7 +155,7 @@ function wxiFail(img){  // CDN down → fall back to the local sprite, at the si
 
 function wxGroup(desc,day){
   var t=(desc||"").toLowerCase();
-  if(t.indexOf("thunder")>=0||t.indexOf("tornado")>=0)return "storm";
+  if(/thunder|\bt-?storm/.test(t)||t.indexOf("tornado")>=0)return "storm";
   if(t.indexOf("snow")>=0||t.indexOf("sleet")>=0||t.indexOf("hail")>=0||t.indexOf("flurr")>=0||t.indexOf("wintry")>=0||t.indexOf("freezing")>=0)return "snow";
   if(t.indexOf("rain")>=0||t.indexOf("drizzle")>=0||t.indexOf("shower")>=0)return "rain";
   if(t.indexOf("fog")>=0||t.indexOf("haze")>=0||t.indexOf("smoke")>=0||t.indexOf("mist")>=0)return "fog";
@@ -562,7 +562,7 @@ function wxFallback(text,day){
   if(day===undefined)day=true;
   var t=(text||"").toLowerCase();
   if(t.indexOf("tornado")>=0)return "tornado";
-  if(t.indexOf("thunder")>=0)return "storm";
+  if(/thunder|\bt-?storm/.test(t))return "storm";
   if(t.indexOf("snow")>=0||t.indexOf("flurr")>=0||t.indexOf("wintry")>=0||t.indexOf("sleet")>=0||t.indexOf("ice")>=0)return "snow";
   if(t.indexOf("freezing")>=0)return "snow";
   if(t.indexOf("rain")>=0||t.indexOf("shower")>=0||t.indexOf("drizzle")>=0)return "rain";
@@ -1417,7 +1417,7 @@ function hazIcon(t){
   if(t.indexOf("drought")>=0) return "drought";
   if(t.indexOf("wind")>=0) return "wind";
   if(t.indexOf("wave")>=0) return "flood";
-  if(t.indexOf("thunder")>=0||t.indexOf("severe")>=0) return "storm";
+  if(/thunder|\bt-?storm/.test(t)||t.indexOf("severe")>=0) return "storm";
   return "alert";
 }
 // CPC/WPC hazards return raw product codes like "Prcp_D3_7_Clip" — translate to plain English.

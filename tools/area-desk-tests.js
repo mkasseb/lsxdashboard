@@ -127,6 +127,13 @@ async function checkWarmAfternoon(start){
     assert.equal(await p.locator('#areaSites tr').filter({hasText:"45° Tonight's low"}).count(),5);
     assert.doesNotMatch(await p.innerText('#areaSites'),/61°|10%/);
     assert.equal(await p.locator('#areaDays .area-strip > div').count(),5);
+    assert.equal(await p.locator('#areaDays img').first().getAttribute('alt'),'Sunny');
+    for(const [pop,icon] of [[8,'Sunny'],[29,'Sunny'],[30,'Chance T-storms']]){
+      s.change({...c,deskSites:stations.map(x=>({...x,night:{temp:45,pop,condition:pop<30?'Mostly Clear':'Chance T-storms'}}))});
+      await p.evaluate(()=>AreaDesk.refresh(true));
+      await p.waitForFunction(()=>!document.querySelector('#areaDataNote').textContent.startsWith('Checking'));
+      assert.equal(await p.locator('#areaDays img').first().getAttribute('alt'),icon);
+    }
     assert.match(await p.innerText('#townForecast'),/63°/);
     s.change({...c,deskSites:stations.map(x=>({...x,temp:59}))});
     await p.evaluate(()=>AreaDesk.refresh(true));
