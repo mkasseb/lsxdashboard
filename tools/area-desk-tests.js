@@ -156,7 +156,95 @@ async function checkWarmAfternoon(start){
     console.log('PASS regional and town highs, five-day outlook, gusts and low precipitation chances');
   }finally{await s.context.close();}
 }
+// NWS reissues a warning under a new alert ID with each update.
+function update(f,version,minutes,vtec){
+  const next=structuredClone(f), code='/O.'+(version>1?'CON':'NEW')+'.KLSX.SV.W.'+vtec+'.000000T0000Z-261001T0000Z/';
+  next.id=f.id+'.v'+version;
+  Object.assign(next.properties,{id:next.id,parameters:{VTEC:[code]},ends:new Date(now+minutes*60000).toISOString()});
+  return next;
+}
+async function checkWarningUpdates(start){
+  const [west,east,outside]=disjoint();
+  const morgan=bulletin('Morgan','MOC141',-93.0,38.4,60);
+  const c=config('warning updates',{search:'',now,recorded:true,deskSites,maps:true,alerts:[update(west,1,30,'0101'),update(east,1,60,'0102')]});
+  for(const width of [1366,390]){
+    const s=await start(c,width), p=s.page;
+    const rows=p.locator('#areaAlerts .area-event'), news=()=>p.textContent('#areaAlertNews');
+    const load=async alerts=>{s.change({...c,alerts});await p.evaluate(()=>loadAlerts());};
+    const view=()=>p.evaluate(()=>[rvMap.getZoom(),rvMap.getCenter().lat.toFixed(1),rvMap.getCenter().lng.toFixed(1)].join());
+    const explore=()=>p.evaluate(()=>rvMap.setView([39.9,-91.3],10,{animate:false}));
+    try{
+      await p.waitForFunction(()=>rvMap&&document.querySelectorAll('#areaAlerts .area-event').length===2);
+      assert.match(await news(),/Severe Thunderstorm Warning, Boone, MO/);
+      await rows.first().locator('summary').click();
+      await explore();
+      // The update keeps the open details and the reader's view. Its new end time is announced.
+      await load([update(west,2,45,'0101'),update(east,1,60,'0102')]);
+      const boone=rows.filter({hasText:'Boone, MO'}), marion=rows.filter({hasText:'Marion, IL'});
+      assert(await boone.evaluate(d=>d.open),'an updated warning stays open');
+      assert(await marion.evaluate(d=>!d.open));
+      assert.equal(await view(),'10,39.9,-91.3');
+      assert.match(await news(),/^Updated: Severe Thunderstorm Warning, Boone, MO\. Until (?:Wed )?8:49\sAM/);
+      // An identical check changes only the time.
+      const changes=await p.evaluate(async()=>{
+        let n=0;
+        const watch=new MutationObserver(list=>{n+=list.length;}), rowsBefore=[...document.querySelectorAll('#areaAlerts .area-event')];
+        watch.observe(document.getElementById('areaAlertNews'),{childList:true,subtree:true,characterData:true});
+        await loadAlerts();await Promise.resolve();
+        return {n,same:rowsBefore.every(el=>el.isConnected),live:document.querySelector('#areaAlerts').closest('[aria-live]')!==null};
+      });
+      assert.deepEqual(changes,{n:0,same:true,live:false},'an unchanged list is neither rebuilt nor announced');
+      await p.clock.setSystemTime(new Date(now+60000));
+      s.change({...c,now:now+60000,alerts:[update(west,2,45,'0101'),update(east,1,60,'0102')]});
+      await p.evaluate(()=>loadAlerts());
+      assert.match(await p.innerText('#areaAlerts .area-status'),/Checked 8:05\sAM/);
+      // References identify an update too, and one ended warning leaves the view alone.
+      const third=update(west,3,50,'0999');
+      third.properties.parameters={};
+      third.properties.references=[{'@id':'https://api.weather.gov/alerts/'+west.id+'.v2',identifier:west.id+'.v2'}];
+      await load([third]);
+      assert(await rows.first().evaluate(d=>d.open));
+      assert.equal(await view(),'10,39.9,-91.3');
+      assert.match(await news(),/Ended: Severe Thunderstorm Warning, Marion, IL/);
+      // A partial list cannot show the old and new versions together.
+      const fourth=update(third,4,55,'0101');
+      fourth.properties.references=[{identifier:third.id}];
+      s.change({...c,alerts:[fourth,{type:'Feature',properties:{}}]});
+      await p.evaluate(()=>loadAlerts().catch(()=>{}));
+      assert.equal(await rows.count(),1);
+      // A different warning for the same county is new.
+      await load([third,update(west,5,60,'0103')]);
+      assert.equal(await rows.count(),2);
+      assert.notEqual(await view(),'10,39.9,-91.3','a new warning reframes the map');
+      // The map outlines a warning beyond the border. The list and storm mode ignore it.
+      await load([morgan,outside]);
+      assert.equal(await rows.count(),0);
+      assert.match(await p.innerText('#areaAlerts'),/No active NWS alerts/);
+      assert.equal(await p.evaluate(()=>warnLayer.getLayers().length),2);
+      assert(await p.evaluate(()=>!activeState.active));
+      s.change({...c,alertsDown:true});
+      await p.evaluate(()=>loadAlerts());
+      assert.equal(await p.evaluate(()=>warnLayer?.getLayers().length),2,'an outage keeps unexpired outlines');
+      await p.clock.setSystemTime(new Date(now+101*60000));
+      await p.evaluate(()=>tickCountdowns());
+      assert(await p.evaluate(()=>!warnLayer),'expired outlines are removed');
+      // Page content can resize the map without recentering it.
+      await explore();
+      await p.evaluate(async()=>{
+        const el=document.getElementById('radar');
+        el.style.height=el.clientHeight+180+'px';el.style.maxHeight='none';
+        await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(done,50))));
+      });
+      assert.equal(await view(),'10,39.9,-91.3','a resize preserves a manual view');
+      await p.click('#metroFit').catch(()=>p.click('#areaFit'));
+      assert.notEqual(await view(),'10,39.9,-91.3');
+      assert.deepEqual(s.errors,[]);
+    }finally{await s.context.close();}
+  }
+  console.log('PASS warning updates, nearby outlines, announcements and manual radar views');
+}
 async function checkArea(start){
+  await checkWarningUpdates(start);
   await checkWarmAfternoon(start);
   await checkWarningPriority(start);
   const c=config('disjoint warnings',{search:'',now,touch:true,recorded:true,deskSites,maps:true,mapTilesDown:true,alerts:disjoint()});

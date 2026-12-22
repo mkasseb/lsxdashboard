@@ -382,7 +382,7 @@
 .desk[data-theme=dark] .lsx-border{stroke:#9edfff;filter:drop-shadow(0 0 2px #051828)}
 .desk.area-mode{
   & #stickyLocation,& #stickyKind,& #nowCheck,& #snapBar,& #viewButton:not([hidden]),& #viewNotice,
-  & #main .now-stack,& #main #alertsCard>:not(#areaAlerts),
+  & #main .now-stack,& #main #alertsCard>:not(#areaAlerts,#areaAlertNews),
   & #main .redesign-grid>:not(#alertsCard,#activeBar,.top-band,#townForecast),
   & #jumpNav.menu-ready>:not([href="#alertsCard"],[href="#radarCard"],#areaMessageLink,#areaStationLink){display:none}
   & #main .redesign-grid #alertsCard{background:var(--inset);display:block;margin-bottom:-22px;padding:0 var(--gutter)}

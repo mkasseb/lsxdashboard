@@ -8,7 +8,8 @@ var AreaDesk=WeatherDesk&&(function(){
   const area=take("areaButton"), town=take("townButton"), fit=take("areaFit");
   const alerts=take("areaAlerts"), clock=t=>weatherTime(t,{hour:"numeric",minute:"2-digit"});
   const hour=3600000, ring=LsxBoundary.ring, zones=LsxBoundary.zones;
-  get("alertsCard").prepend(alerts);
+  const alertNews=take("areaAlertNews");
+  get("alertsCard").prepend(alerts,alertNews);
   band.prepend(brief);
   // Both tables span the band, so an open station list cannot leave a gap beside the radar.
   band.append(get("areaAhead"),get("areaSamples"));
@@ -39,7 +40,7 @@ var AreaDesk=WeatherDesk&&(function(){
   get("jumpMore").before(take("areaMessageLink"),take("areaStationLink"));
 
   // Keep one map and playback state. Deliberate pans are respected until
-  // a fit request, scope change, new priority alert or change in viewport dimensions.
+  // a fit request, scope change or new priority alert.
   let boundary, resize, stationLayer, lastStations, nextExpiry=0;
   // The optional plot shares the station feed and marker design with the
   // town dashboard. Keep the radar polygons clickable under the readings.
@@ -101,12 +102,14 @@ var AreaDesk=WeatherDesk&&(function(){
     if(plotStatus.textContent!==text) plotStatus.textContent=text;
   }
   // The camera can show the entire forecast area without changing the station list.
-  let whole=false, alertExtent="", fitted=null, quietView=false;
+  let whole=false, priority=new Set(), alertView=false, fitted=null, quietView=false;
+  const atPreset=()=>rvMap.getZoom()===fitted.zoom&&
+    rvMap.project(rvMap.getCenter()).distanceTo(rvMap.project(fitted.center))<2;
+  const explored=()=>!!(rvMap&&regional()&&fitted&&!atPreset());
   function syncFrameButtons(){
     if(!regional()||!fitted) return;
     // A manual pan or zoom leaves both presets available for recentering.
-    const matches=rvMap.getZoom()===fitted.zoom&&
-      rvMap.project(rvMap.getCenter()).distanceTo(rvMap.project(fitted.center))<2;
+    const matches=atPreset();
     metroFit.setAttribute("aria-pressed",String(matches&&!whole));
     fit.setAttribute("aria-pressed",String(matches&&whole));
   }
@@ -132,6 +135,11 @@ var AreaDesk=WeatherDesk&&(function(){
     fitted={center:rvMap.getCenter(),zoom:rvMap.getZoom()};
     syncFrameButtons();
   }
+  // The map also changes size when the text beside it does, so a resize alone cannot recenter it.
+  function resized(){
+    if(explored()) rvMap.invalidateSize({animate:false});
+    else fitArea();
+  }
   function attachMap(){
     if(boundary) boundary.remove();
     stationLayer=L.layerGroup().addTo(rvMap);
@@ -140,7 +148,7 @@ var AreaDesk=WeatherDesk&&(function(){
       interactive:false,style:{color:"#065785",weight:2,fill:false,className:"lsx-border"}
     });
     if(resize) resize.disconnect();
-    resize=new ResizeObserver(fitArea);
+    resize=new ResizeObserver(resized);
     resize.observe(get("radar"));
     mapScope();
   }
@@ -171,7 +179,7 @@ var AreaDesk=WeatherDesk&&(function(){
     alerts.hidden=!isArea;
     fit.hidden=!isArea||!boundary;
     metroFit.hidden=fit.hidden||!metro;
-    if(isArea&&alertExtent) whole=true;
+    if(isArea&&priority.size) whole=true;
     WeatherDesk.radarTitle();
     WeatherDesk.compare();
     mapScope();
@@ -292,8 +300,35 @@ var AreaDesk=WeatherDesk&&(function(){
     if(/^(Tornado|Severe Thunderstorm) Watch$/i.test(p.event)) return 2;
     return /Warning$/i.test(p.event)?3:4;
   }
+  /* NWS gives every update to a warning a new alert ID. Each update inherits the key of the version
+     it replaces, so the same warning keeps its open details and does not move the map again.
+     Separate bulletins for one event cover different counties, so the largest overlap decides. */
+  let tracked=[];
+  const versionKey=p=>[p.id,p.event,p.areaDesc,alertEventEnd(p),codes(p).join(",")].join("|");
   function bulletinKey(p){
-    return [p.id,p.event,p.areaDesc,alertEventEnd(p),codes(p).join(",")].join("|");
+    const version=versionKey(p);
+    return tracked.find(t=>t.version===version)?.key||version;
+  }
+  function identity(f){
+    const p=f.properties;
+    return {f,version:versionKey(p),id:p.id,event:p.event,codes:codes(p),key:null,
+      replaces:[].concat(p.references||[]).map(r=>r?.identifier||String(r?.["@id"]||"").split("/").pop()).filter(Boolean),
+      vtec:[].concat(p.parameters?.VTEC||[]).map(v=>/^\/[A-Z]\.(?:NEW|CON|EXT|EXA|EXB|COR|ROU)\.([A-Z]{4}\.[A-Z]{2}\.[A-Z]\.\d{4})\./.exec(v)?.[1]).filter(Boolean)};
+  }
+  function identify(features){
+    const next=features.map(identity), free=new Set(tracked), pairs=[];
+    for(const n of next){
+      const old=[...free].find(t=>t.version===n.version);
+      if(old){n.key=old.key;free.delete(old);}
+    }
+    for(const n of next) if(!n.key) for(const old of free){
+      if(n.event!==old.event||!(n.replaces.includes(old.id)||n.vtec.some(v=>old.vtec.includes(v)))) continue;
+      const shared=n.codes.filter(c=>old.codes.includes(c)).length;
+      if(shared||!n.codes.length||!old.codes.length) pairs.push({n,old,shared});
+    }
+    for(const {n,old} of pairs.sort((a,b)=>b.shared-a.shared)) if(!n.key&&free.delete(old)) n.key=old.key;
+    for(const n of next) n.key||=n.version;
+    return next;
   }
   function focusAlert(event,key){
     const row=[...alerts.querySelectorAll(".area-event")].find(d=>key?d.dataset.bulletin===key:d.querySelector("strong").textContent===event);
@@ -304,10 +339,29 @@ var AreaDesk=WeatherDesk&&(function(){
     row.scrollIntoView({block:"center"});
   }
   const onset=p=>Date.parse(p.onset||p.effective);
-  function alertRow({f,hit,level},now){
-    const p=f.properties, start=onset(p), end=alertEventEnd(p);
-    const timing=(start>now?"Starts "+alertEndText(start)+" CT · ":"")+
+  function alertTiming(p,now){
+    const start=onset(p), end=alertEventEnd(p);
+    return (start>now?"Starts "+alertEndText(start)+" CT · ":"")+
       (end===Infinity?"Until further notice":(Date.parse(p.ends)?"Until ":"Bulletin expires ")+alertEndText(end)+" CT");
+  }
+  // Screen readers hear what changed. The list itself is not a live region, so a routine check
+  // that finds the same alerts stays silent.
+  let heard=new Map(), heardStatus="";
+  function announce(status,list,uncertain,now){
+    const next=new Map(list.map(({f:{properties:p}})=>[bulletinKey(p),{name:p.event+", "+places(p),timing:alertTiming(p,now)}]));
+    const news=status===heardStatus?[]:[status];
+    for(const [key,x] of next){
+      const before=heard.get(key);
+      if(before?.name!==x.name||before.timing!==x.timing) news.push((before?"Updated: ":"")+x.name+". "+x.timing);
+    }
+    if(!uncertain) for(const [key,x] of heard) if(!next.has(key)) news.push("Ended: "+x.name);
+    heard=next;
+    heardStatus=status;
+    // The town view has its own alert summary.
+    if(news.length) alertNews.textContent=regional()?news.join(". "):"";
+  }
+  function alertRow({f,hit,level},now){
+    const p=f.properties, start=onset(p), timing=alertTiming(p,now);
     const office=issuer(p);
     const tag=hit?'<span class="area-hit">Includes '+esc(current.name.replace(/ \(home\)$/,""))+'</span>':"";
     const credit=office?'<span class="area-office">Issued by '+esc(office)+'</span>':"";
@@ -318,7 +372,7 @@ var AreaDesk=WeatherDesk&&(function(){
       '</strong><span>'+esc(places(p))+'</span>'+credit+'</span><b>'+esc(timing).replace(/(\d+:\d+) (AM|PM) CT/g,"$1&nbsp;$2&nbsp;CT")+'</b>'+action+'</summary>'+text+
       '<a href="https://www.weather.gov/lsx/" target="_blank" rel="noopener">NWS St. Louis ↗</a></details>';
   }
-  let regionalAlerts=[], checked=0, incomplete=false, failed=false, lastMarkup="", warning=false;
+  let regionalAlerts=[], nearbyAlerts=[], checked=0, incomplete=false, failed=false, lastMarkup="", warning=false;
   let received=new Set();
   function overdue(now){
     return failed||!checked||now<checked||now-checked>FEEDS.alerts.age;
@@ -330,7 +384,7 @@ var AreaDesk=WeatherDesk&&(function(){
     if(!data){failed=true;renderAlerts();return;}
     const now=Date.now();
     let unknown=!!data.pagination?.next;
-    const next=[];
+    const next=[], nearby=[];
     for(const f of data.features){
       const p=f?.properties;
       if(!p||typeof p.event!=="string"||!p.event.trim()){unknown=true;continue;}
@@ -344,22 +398,33 @@ var AreaDesk=WeatherDesk&&(function(){
         continue;
       }
       const match=coverage(f);
-      if(match===false) continue;
+      if(match===false){
+        // Not listed, but the radar still outlines a verified warning beyond the border.
+        if(end&&f.geometry) nearby.push(f);
+        continue;
+      }
       if(!end||match==null){unknown=true;continue;}
       next.push(f);
     }
     // Only the actual response can verify a new warning or renew a storm hold.
     received=new Set(next);
+    const identities=identify([...next,...nearby]);
     if(unknown){
-      // An incomplete list cannot cancel previously verified active warnings.
-      const ids=new Set(next.map(f=>f.properties.id||bulletinKey(f.properties)));
-      for(const f of regionalAlerts) if(alertEvidenceEnd(f.properties)>now&&!ids.has(f.properties.id||bulletinKey(f.properties))) next.push(f);
+      // An incomplete list cannot cancel previously verified active warnings. It can update them.
+      const ids=new Set(identities.map(t=>t.id)), keys=new Set(identities.map(t=>t.key));
+      for(const t of tracked){
+        if(alertEvidenceEnd(t.f.properties)<=now||t.id&&ids.has(t.id)||keys.has(t.key)) continue;
+        identities.push(t);
+        (nearbyAlerts.includes(t.f)?nearby:next).push(t.f);
+      }
     }
+    tracked=identities;
     regionalAlerts=next;
+    nearbyAlerts=nearby;
     checked=now;incomplete=unknown;failed=false;
     renderAlerts();
     // Town cards, storm mode and radar must use the same validated, merged list.
-    return {features:regionalAlerts,updated:data.updated};
+    return {features:regionalAlerts,nearby:nearbyAlerts,updated:data.updated};
   }
   function renderAlerts(){
     const now=Date.now(), live=regionalAlerts.filter(f=>alertEvidenceEnd(f.properties)>now);
@@ -383,21 +448,31 @@ var AreaDesk=WeatherDesk&&(function(){
     const prominent=ordered.filter(row=>row.level<4), other=ordered.filter(row=>row.level===4);
     const rows=list=>list.map(row=>alertRow(row,now)).join("");
     const future=checked&&!uncertain&&!live.length&&ahead.context(now);
-    const markup='<div class="area-status" tabindex="-1"><strong>'+status+'</strong><span>'+stamp+'</span></div>'+
+    const markup='<div class="area-status" tabindex="-1"><strong>'+status+'</strong><span></span></div>'+
       (future?'<a class="area-future" href="#areaAhead">'+esc(future)+' ↓</a>':"")+
       (uncertain?'<p>New warnings or cancellations may be missing. <a href="https://www.weather.gov/lsx/">Check NWS St. Louis ↗</a></p>':"")+
       rows(prominent)+(other.length>2?'<details id="areaOtherAlerts"><summary>'+other.length+' other alerts</summary>'+rows(other)+'</details>':rows(other));
     const urgent=prominent.filter(({f,level})=>level===1&&!(onset(f.properties)>now));
     // A new warning or watch reframes even if the prior view had the same height.
     // Unchanged refreshes must not undo deliberate map exploration.
-    const extent=ordered.filter(row=>row.level<=2).map(row=>bulletinKey(row.f.properties)).sort().join("\n");
-    if(extent!==alertExtent){
-      alertExtent=extent;
-      frame(!metro||!!extent);
+    const before=priority;
+    priority=new Set(ordered.filter(row=>row.level<=2).map(row=>bulletinKey(row.f.properties)));
+    if([...priority].some(key=>!before.has(key))){
+      alertView=true;
+      frame(true);
+    }else if(alertView&&!priority.size&&!uncertain){
+      // Only a verified all-clear returns the camera, and never away from a manual view.
+      alertView=false;
+      if(!explored()) frame(!metro);
     }
     warning=urgent.some(row=>row.hit);
     syncWarningLink();
-    if(markup===lastMarkup)return;
+    if(checked||stale) announce(status,ordered,uncertain,now);
+    const showStamp=()=>{
+      const el=alerts.querySelector(".area-status span");
+      if(el.textContent!==stamp) el.textContent=stamp;
+    };
+    if(markup===lastMarkup) return showStamp();
     lastMarkup=markup;
     alerts.dataset.state=uncertain?"unknown":urgent.length?"warning":!checked?"pending":live.length?"advisory":"ready";
     // The warning label changes at onset, but the bulletin itself is the same.
@@ -409,6 +484,7 @@ var AreaDesk=WeatherDesk&&(function(){
     const activeLink=hadFocus&&active.matches("a")&&active.getAttribute("href");
     const key=activeRow&&rowKey(activeRow);
     alerts.innerHTML=markup;
+    showStamp();
     let focusTarget;
     for(const row of alerts.querySelectorAll("details")){
       if(opened.has(rowKey(row))) row.open=true;
@@ -481,7 +557,7 @@ var AreaDesk=WeatherDesk&&(function(){
     get("areaCaption").textContent=metro?"St. Louis metro airports":"Across the region";
     get("sampleLink").firstElementChild.textContent=metro?"Around the metro":"Around the region";
     quietView=false;
-    whole=!metro||!!alertExtent;
+    whole=!metro||priority.size>0;
     root.dataset.radarScope=whole?"area":"metro";
   }
   try{metro=localStorage.getItem("lsxDeskMap")!=="wide";}catch{}
@@ -585,18 +661,20 @@ var AreaDesk=WeatherDesk&&(function(){
     // Wait for the first observation requests to settle. An offline station
     // supplies no sky evidence and must still have fresh, dry forecasts.
     const missingCovered=samples.every(x=>(x.obs&&x.s.condition)||x.dryPeriods);
-    const quiet=!overdue(now)&&!incomplete&&clearReports&&sites.every(s=>s.checkedObservation)&&
-      samples.every(x=>x.dryPeriods)&&!wetWeather&&!alertExtent;
-    root.dataset.areaRadar=alertExtent?"warning":wetWeather?"wet":quiet?"quiet":"normal";
+    const alertsKnown=!overdue(now)&&!incomplete;
+    const quiet=alertsKnown&&clearReports&&sites.every(s=>s.checkedObservation)&&
+      samples.every(x=>x.dryPeriods)&&!wetWeather&&!priority.size;
+    root.dataset.areaRadar=priority.size?"warning":wetWeather?"wet":quiet?"quiet":"normal";
     // Widen once on entry to quiet weather. Keep manual framing on routine
-    // refreshes. A new warning or watch owns the camera independently.
-    if(quietView!==quiet){
+    // refreshes. A new warning or watch owns the camera independently. A missed alert
+    // check says nothing about the weather, so it cannot move the map.
+    if(alertsKnown&&quietView!==quiet){
       quietView=quiet;
-      if(metro&&!alertExtent) frame(quiet);
+      if(metro&&!priority.size&&!explored()) frame(quiet);
     }
     WeatherDesk.syncEchoNote();
     plotted.sort((a,b)=>a.tempF-b.tempF);
-    const markers=clearReports&&missingCovered&&!alertExtent&&!wetWeather?[plotted[0],plotted.at(-1),...plotted.slice(1,-1)]:[];
+    const markers=clearReports&&missingCovered&&!priority.size&&!wetWeather?[plotted[0],plotted.at(-1),...plotted.slice(1,-1)]:[];
     if(JSON.stringify(markers)!==JSON.stringify(autoStations)){
       autoStations=markers;
       if(plot.value==="auto") drawStations();

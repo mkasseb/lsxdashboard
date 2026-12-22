@@ -277,6 +277,18 @@ check('saved HTML cannot restore stale current readings, risk or briefing',
   check('expired SPC product is rejected', SUBJECT.spcOutlookPeriod(attrs,1,now+86400000),null);
   check('future-issued SPC product is rejected', SUBJECT.spcOutlookPeriod({...attrs,issue:'202609292200'},1,now),null);
   check('future Day 2 period is usable', !!SUBJECT.spcOutlookPeriod({valid:'202609301200',expire:'202610011200',issue:'202609291700'},2,now),true);
+  // SPC's overnight sequence: Day 1 near 06 UTC, Day 2 near 07 UTC, Day 3 near 08:30 UTC, all in effect from 12 UTC.
+  const night=Date.parse('2026-12-23T08:45:00Z'), cycle=(day,issue,shift=0)=>{
+    const t=h=>new Date(Date.UTC(2026,11,22+day+shift,h)).toISOString().replace(/[-:TZ]/g,'').slice(0,12);
+    return {valid:t(12),expire:t(36),issue};
+  };
+  for(const [day,issue] of [[1,'202612230545'],[2,'202612230655'],[3,'202612230825']]){
+    check('new Day '+day+' outlook is usable before it takes effect', !!SUBJECT.spcOutlookPeriod(cycle(day,issue),day,night),true);
+    check('and stays usable after 12 UTC', !!SUBJECT.spcOutlookPeriod(cycle(day,issue),day,Date.parse('2026-12-23T12:01:00Z')),true);
+    check('a period two days ahead of Day '+day+' is rejected', SUBJECT.spcOutlookPeriod(cycle(day,issue,1),day,night),null);
+  }
+  check('last evening\'s Day 1 stays usable until 12 UTC', !!SUBJECT.spcOutlookPeriod({valid:'202612230100',expire:'202612231200',issue:'202612230050'},1,Date.parse('2026-12-23T05:00:00Z')),true);
+  check('an old Day 2 cannot pass as the new Day 1', SUBJECT.spcOutlookPeriod(cycle(1,'202612221730'),1,night),null);
   check('invalid calendar date cannot roll forward', SUBJECT.spcUtcTime('202602301200'),null);
   const hit = dn => ({attributes:{...attrs,dn}});
   check('overlapping threat contours use highest probability', SUBJECT.spcThreatProbability({features:[hit(2),hit(5)]},period),5);

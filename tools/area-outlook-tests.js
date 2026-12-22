@@ -84,6 +84,25 @@ module.exports=async function checkOutlook(start){
     await update({areaSpc});
     assert.equal(drops,2);
     assert.match(await hero.innerText(),/Wednesday · parts of south-central Illinois/);
+    // SPC publishes the coming day overnight, before it takes effect at 6 AM CST.
+    const night=Date.parse('2026-12-23T08:45:00Z'), early=list=>list.map(x=>({...x,early:true}));
+    const overnight=await start(config('overnight severe outlook',{search:'',now:night,deskSites:sites,
+      areaSpc:{1:early([outside,slight]),2:[outside,slight],3:[outside]}}),390);
+    try{
+      const q=overnight.page, list=q.locator('#areaRiskDays li');
+      await q.waitForFunction(()=>/Severe storms possible Wednesday/.test(document.querySelector('#areaNext').textContent)&&
+        !document.querySelector('#areaNext').textContent.includes('Checking'));
+      assert.match(await list.first().innerText(),/Day 1 · Wednesday[\s\S]*Slight 2\/5/);
+      assert.match(await q.innerText('#areaAlerts'),/Severe storms possible Wednesday/);
+      assert.match(await list.nth(1).innerText(),/Unavailable/,'the old Day 2 repeats Wednesday');
+      assert.match(await list.nth(2).innerText(),/Thursday/);
+      overnight.change({...config('overnight severe outlook',{search:'',now:night,deskSites:sites,
+        areaSpc:{1:early([outside,slight]),2:early([outside,marginal]),3:early([outside])}})});
+      await q.evaluate(()=>AreaDesk.refresh(true));
+      await q.waitForFunction(()=>/Friday/.test(document.querySelector('#areaRiskDays').textContent));
+      assert.match(await q.innerText('#areaRiskDays'),/Wednesday[\s\S]*Slight[\s\S]*Thursday[\s\S]*Marginal[\s\S]*Friday/);
+      assert.deepEqual(overnight.errors,[]);
+    }finally{await overnight.context.close();}
     // Wind chill is undefined in calm air. Bitter cold must not read as above 20°.
     await update({areaSpc:none,deskSites:sites.map(x=>({...x,ahead:{calmCold:true}}))});
     assert.doesNotMatch(await timing.innerText(),/Above 20°/);

@@ -316,6 +316,7 @@ function alertUpdateNotice(){
   el.hidden=!alertsRetained;
   var partial=alertsRetained&&lastAlertData?.incomplete;
   var retained=liveAlertFeatures(lastAlertData&&lastAlertData.features,Date.now()).length>0;
+  var outlined=retained||liveAlertFeatures(lastAlertData&&lastAlertData.nearby,Date.now()).some(isMappedAlert);
   el.textContent=partial?"Alert list incomplete. Previously verified alerts may still be shown. Check weather.gov/lsx for new warnings or cancellations.":
     alertsRetained?"Alert updates unavailable. "+(retained?"Showing unexpired alerts last verified "
     +(feedChecks.alerts.successAt?weatherTime(feedChecks.alerts.successAt,{weekday:"short",hour:"numeric",minute:"2-digit"})+" CT":"earlier")+". ":"No unexpired previously verified alerts remain. ")
@@ -326,29 +327,30 @@ function alertUpdateNotice(){
   if(mapNote){
     mapNote.hidden=el.hidden;
     mapNote.textContent=partial?"Alert list incomplete · warning outlines may be outdated.":
-      alertsRetained?(retained?"Warning outlines last verified "
+      alertsRetained?(outlined?"Warning outlines last verified "
       +(feedChecks.alerts.successAt?weatherTime(feedChecks.alerts.successAt,{hour:"numeric",minute:"2-digit"})+" CT":"earlier")
       :"No verified warning outlines")+" · alert updates unavailable.":"";
   }
 }
-function renderAlertsUnavailable(){
+function renderAlertsUnavailable(nearby){
   callLocalAlert=null; callAlertGroups=[];
   var card=document.getElementById("alertsCard"); card.classList.remove("calm");
   paintAlerts(document.getElementById("alerts"),'<div class="empty">Couldn\'t load alerts. <a href="https://www.weather.gov/lsx/" target="_blank" rel="noopener">Check weather.gov/lsx ↗</a></div>');
-  loadWarnPolygons([]); watchFeats=[]; watchKey=""; drawWatchPolygons();
+  loadWarnPolygons(nearby||[]); watchFeats=[]; watchKey=""; drawWatchPolygons();
   renderTheCall();
 }
 function renderRetainedAlerts(){
   var feats=liveAlertFeatures(lastAlertData&&lastAlertData.features,Date.now());
-  var key=JSON.stringify(feats.map(function(f){return f.id||f.properties.id||f.properties.event;}));
+  var nearby=liveAlertFeatures(lastAlertData&&lastAlertData.nearby,Date.now());
+  var key=JSON.stringify([feats,nearby].map(function(list){return list.map(function(f){return f.id||f.properties.id||f.properties.event;});}));
   alertUpdateNotice();
   var onsetDue=feats.length&&renderAlertsData.nextOnset<=Date.now();
   if(key===retainedAlertKey&&!onsetDue) return;
   retainedAlertKey=key;
   watchFeats=watchFeats.filter(function(f){var p=f.properties||{};return Date.parse(p.ends||p.expiration||"")>Date.now();});
   drawWatchPolygons();
-  if(feats.length) renderAlertsData({features:feats});
-  else renderAlertsUnavailable();
+  if(feats.length) renderAlertsData({features:feats,nearby:nearby});
+  else renderAlertsUnavailable(nearby);
 }
 function loadAlerts(){
   var fresh=locGuard(), seq=++alertRequestSeq;
@@ -366,7 +368,7 @@ function loadAlerts(){
     if(!fresh()||seq!==alertRequestSeq) return;
     var data=res[0];
     if(!data||!Array.isArray(data.features)||!data.features.every(function(f){return f&&f.properties&&typeof f.properties.event==="string";})) throw new Error("Invalid alerts");
-    lastAlertData={features:liveAlertFeatures(data.features,Date.now())};
+    lastAlertData={features:liveAlertFeatures(data.features,Date.now()),nearby:liveAlertFeatures(data.nearby,Date.now())};
     if(desk&&desk.uncertain()){
       lastAlertData.incomplete=true;
       retainAlerts();
@@ -390,7 +392,8 @@ function renderAlertsData(data){
   var el=document.getElementById("alerts"), card=document.getElementById("alertsCard");
   var desk=globalThis.AreaDesk;
   var mapFeatures=desk?data.features.filter(function(f){return desk.coverage(f)===true;}):data.features||[];
-  loadWarnPolygons(mapFeatures);
+  // The list covers the St. Louis area, but the map also shows warnings about to reach it.
+  loadWarnPolygons(mapFeatures.concat(desk&&data.nearby||[]));
   if(!alertsRetained) loadWatchPolygons(mapFeatures);
     function isLSX(f){
       var p=f.properties||{};
@@ -425,7 +428,7 @@ function renderAlertsData(data){
     var scope=document.getElementById("alertsScope");
     if(scope) scope.textContent=localMode?place:"LSX";
     if(typeof tickCountdowns==="function") setTimeout(tickCountdowns,0);   // fill the new countdowns immediately
-    if(feats.length===0&&(alertsRetained||desk&&desk.uncertain())){ renderAlertsUnavailable(); return; }
+    if(feats.length===0&&(alertsRetained||desk&&desk.uncertain())){ renderAlertsUnavailable(data.nearby); return; }
     if(feats.length===0){
       /* The scope half earns its place: "no active alerts" without it invites the reader's next
          question, which is "no alerts WHERE — my street, or the region?". This page treats that
@@ -1796,7 +1799,11 @@ function fetchSpcThreats(signal){
           }).catch(function(){return null;});
         })).then(function(values){return {period:period,values:values};});
       }).catch(function(){return null;});
-  }));
+  })).then(function(days){
+    // Overnight the new Day 1 can cover the same day as a Day 2 that SPC has not replaced yet.
+    if(days[0]&&days[1]&&days[1].period.end<=days[0].period.end) days[1]=null;
+    return days;
+  });
 }
 
 function acisPost(call,params){
