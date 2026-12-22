@@ -336,7 +336,9 @@ function renderAlertsUnavailable(nearby){
   callLocalAlert=null; callAlertGroups=[];
   var card=document.getElementById("alertsCard"); card.classList.remove("calm");
   paintAlerts(document.getElementById("alerts"),'<div class="empty">Couldn\'t load alerts. <a href="https://www.weather.gov/lsx/" target="_blank" rel="noopener">Check weather.gov/lsx ↗</a></div>');
-  loadWarnPolygons(nearby||[]); watchFeats=[]; watchKey=""; drawWatchPolygons();
+  loadWarnPolygons(nearby||[]);
+  watchFeats=watchFeats.filter(function(f){return (nearby||[]).some(function(n){return n.properties.event===(f.properties||{}).prod_type;});});
+  watchKey=""; drawWatchPolygons();
   renderTheCall();
 }
 function renderRetainedAlerts(){
@@ -392,9 +394,10 @@ function renderAlertsData(data){
   var el=document.getElementById("alerts"), card=document.getElementById("alertsCard");
   var desk=globalThis.AreaDesk;
   var mapFeatures=desk?data.features.filter(function(f){return desk.coverage(f)===true;}):data.features||[];
-  // The list covers the St. Louis area, but the map also shows warnings about to reach it.
-  loadWarnPolygons(mapFeatures.concat(desk&&data.nearby||[]));
-  if(!alertsRetained) loadWatchPolygons(mapFeatures);
+  // The list covers the St. Louis area, but the map also shows warnings and watches about to reach it.
+  var drawn=mapFeatures.concat(desk&&data.nearby||[]);
+  loadWarnPolygons(drawn);
+  if(!alertsRetained) loadWatchPolygons(drawn);
     function isLSX(f){
       var p=f.properties||{};
       var aw=(p.parameters&&p.parameters.AWIPSidentifier&&p.parameters.AWIPSidentifier[0])||"";

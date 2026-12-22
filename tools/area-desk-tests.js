@@ -243,7 +243,66 @@ async function checkWarningUpdates(start){
   }
   console.log('PASS warning updates, nearby outlines, announcements and manual radar views');
 }
+async function checkNearbyWatch(start){
+  // Watches have no shape in the alert feed. The NWS map service supplies their counties.
+  const watch=(event,area,zone)=>{
+    const f=bulletin(area,zone,0,0,90);
+    f.id='urn:'+event+zone;f.geometry=null;
+    Object.assign(f.properties,{id:f.id,event});
+    return f;
+  };
+  const county=(prod_type,x,y,minutes=90)=>({type:'Feature',properties:{prod_type,ends:new Date(now+minutes*60000).toISOString()},
+    geometry:{type:'Polygon',coordinates:[[[x,y],[x+.4,y],[x+.4,y+.4],[x,y+.4],[x,y]]]}});
+  const west=watch('Tornado Watch','Morgan','MOC141'), inside=watch('Severe Thunderstorm Watch','Boone','MOC019');
+  const c=config('nearby watch',{search:'',now,recorded:true,deskSites,maps:true});
+  for(const width of [1366,320]){
+    const s=await start(c,width), p=s.page;
+    let counties=[county('Tornado Watch',-93.1,38.2),county('Severe Thunderstorm Watch',-92.4,38.8)];
+    await s.context.route(u=>/watch_warn_adv/.test(u.pathname)&&/phenom IN/.test(decodeURIComponent(u.search.replace(/\+/g,' '))),
+      route=>route.fulfill({json:{type:'FeatureCollection',features:counties}}));
+    const load=async alerts=>{s.change({...c,alerts});await p.evaluate(()=>loadAlerts());};
+    const drawn=()=>p.evaluate(()=>watchLayer?watchLayer.getLayers().map(l=>l.feature.properties.prod_type):[]);
+    const tip=i=>p.evaluate(i=>watchLayer.getLayers()[i].getTooltip().getContent(),i);
+    const preset=()=>p.evaluate(()=>['metroFit','areaFit'].map(id=>document.getElementById(id).getAttribute('aria-pressed')).join()), key=p.locator('#rsWarnKey');
+    try{
+      await p.waitForFunction(()=>rvMap);
+      assert.equal(await preset(),'true,false');
+      await load([west]);
+      await p.waitForFunction(()=>watchLayer);
+      assert.deepEqual(await drawn(),['Tornado Watch'],'only watch types in the alert feed are drawn');
+      assert.match(await tip(0),/outside the St. Louis forecast area/);
+      assert.match(await key.innerText(),/Tornado Watch · outside area/);
+      assert.match(await p.innerText('#areaAlerts'),/No active NWS alerts/);
+      assert(await p.evaluate(()=>!activeState.active));
+      assert.equal(await preset(),'true,false','a watch elsewhere does not move the map');
+      assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+      // A failed check keeps the verified watch until it ends.
+      s.change({...c,alertsDown:true});
+      await p.evaluate(()=>loadAlerts());
+      assert.deepEqual(await drawn(),['Tornado Watch']);
+      // A watch inside the area is listed and keeps its link to the bulletin.
+      await load([west,inside]);
+      await p.waitForFunction(()=>watchLayer?.getLayers().length===2);
+      assert.match(await tip(1),/tap for details/);
+      assert.match(await tip(0),/outside/);
+      assert.equal(await p.locator('#areaAlerts .area-event').count(),1);
+      await load([]);
+      assert.deepEqual(await drawn(),[],'a cancelled watch is cleared');
+      assert.equal(await key.innerText(),'');
+      await load([west]);
+      await p.waitForFunction(()=>watchLayer);
+      s.change({...c,alertsDown:true});
+      await p.evaluate(()=>loadAlerts());
+      await p.clock.setSystemTime(new Date(now+91*60000));
+      await p.evaluate(()=>tickCountdowns());
+      assert.deepEqual(await drawn(),[],'an ended watch is cleared without a new check');
+      assert.deepEqual(s.errors,[]);
+    }finally{await s.context.close();}
+  }
+  console.log('PASS storm watches beyond the forecast area');
+}
 async function checkArea(start){
+  await checkNearbyWatch(start);
   await checkWarningUpdates(start);
   await checkWarmAfternoon(start);
   await checkWarningPriority(start);

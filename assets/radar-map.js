@@ -778,7 +778,9 @@ function drawWatchPolygons(){
       pane:"overlayPane",
       onEachFeature:function(f,layer){
         var ev=(f.properties&&f.properties.prod_type)||"Watch";
-        layer.bindTooltip(esc(ev)+" — tap for details",{className:"stn-tip",direction:"top",sticky:true});
+        var listed=globalThis.AreaDesk?.listed(ev)!==false;
+        layer.bindTooltip(esc(ev)+(listed?" — tap for details":" — outside the St. Louis forecast area"),{className:"stn-tip",direction:"top",sticky:true});
+        if(!listed) return;
         layer.on("click",function(e){
           if(e.originalEvent) e.originalEvent.stopPropagation();
           /* No scope: the county under the tap doesn't say which of the event's two possible
@@ -840,7 +842,9 @@ function syncWarnKey(){
     chips.push({ev:ev,c:watchStyle(ev).fillColor});
   });
   el.innerHTML=chips.map(function(k){
-    return '<span class="rw-chip"><i style="background:'+k.c+'"></i>'+esc(k.ev)+'</span>';
+    // The desk can say "no alerts" beside this key, so mark a hazard that is only beyond the border.
+    var outside=globalThis.AreaDesk?.listed(k.ev)===false;
+    return '<span class="rw-chip"><i style="background:'+k.c+'"></i>'+esc(k.ev)+(outside?" · outside area":"")+'</span>';
   }).join("");
 }
 

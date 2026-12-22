@@ -2387,6 +2387,9 @@ async function main() {
       await page.evaluate(()=>saveSnapshot());
       await page.reload();await page.waitForFunction(()=>!!document.querySelector('#climateCard .context-toggle'));
       assert.equal(await page.locator('#compactView').count(),0);
+      // A calm outlook card folds when its live check lands. Let that settle before looking for the way in.
+      await page.waitForFunction(()=>['drought','cpc'].every(feed=>document.getElementById('ol-'+feed).dataset.state!=='loading'&&
+        !['loading','saved'].includes(feedState(feedChecks[feed],Date.now(),FEEDS[feed].age))));
       for(const id of ['afdCard','obsCard','climateCard','droughtCard','cpcCard']){
         // The discussion starts folded by design; its saved content is one tap away.
         if(id==='afdCard'){assert.equal(await page.locator('#afdCard .context-toggle').getAttribute('aria-expanded'),'false');await page.locator('#afdCard .context-toggle').click();}
