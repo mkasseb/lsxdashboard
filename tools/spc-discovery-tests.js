@@ -29,15 +29,15 @@ function declaration(name){
 }
 const subject=[
   require('./source').assets['/assets/weather-contracts.js'].content,
-  ...['SPC_URL','ERO_URL','FIRE_URL','WSSI_URL','MCD_URL','WWA_URL','RISK_LAYERS','SPC_THREAT_LAYERS','RISK_READY','SPC_DISCOVERY_DELAYS','_spcDiscovery','_spcDisposed','_riskLayersP','_spcLoad','locSeq','locAbort'].map(declaration),
-  ...['requestWeather','requestJSON','getJSON','isAbort','locGuard','locSignal','spcDiscoveryAbort','spcDiscoveryRetryable','readSpcLayers','waitSpcDiscovery','discoverSpcLayers','pauseSpcDiscovery','resumeSpcDiscovery','disposeSpcDiscovery','restoreSpcDiscovery','resolveRiskLayers','loadSpc','pointQuery','spcQuery','eroQuery','fireQuery','fireDay3Query','wssiQuery','fetchSpcThreats','spcUtcTime','spcOutlookPeriod','spcThreatProductCurrent','spcThreatProbability','spcRisk','eroRisk','fireRisk','riskPill'].map(lift)
+  ...['SPC_URL','ERO_URL','FIRE_URL','WSSI_URL','MCD_URL','WWA_URL','RISK_LAYERS','SPC_THREAT_LAYERS','RISK_READY','SPC_DISCOVERY_DELAYS','_spcDiscovery','_spcDisposed','_riskLayersP','_spcLoad','locSeq','locAbort','MAP_SLOTS'].map(declaration),
+  ...['mapRequestWaits','requestWeather','sendWeather','requestJSON','getJSON','isAbort','locGuard','locSignal','spcDiscoveryAbort','spcDiscoveryRetryable','readSpcLayers','waitSpcDiscovery','discoverSpcLayers','pauseSpcDiscovery','resumeSpcDiscovery','disposeSpcDiscovery','restoreSpcDiscovery','resolveRiskLayers','loadSpc','pointQuery','spcQuery','eroQuery','fireQuery','fireDay3Query','wssiQuery','fetchSpcThreats','spcUtcTime','spcOutlookPeriod','spcThreatProductCurrent','spcThreatProbability','spcRisk','eroRisk','fireRisk','riskPill'].map(lift)
 ].join('\n');
 function deferred(){let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return {promise,resolve,reject};}
 async function flush(){for(let i=0;i<60;i++)await Promise.resolve();}
 function harness(metadataReply=()=>response(spc),queryReply=null,otherReply=null){
   let now=base,next=0,metadataCalls=0;
   const timers=new Map(),requests=[],paints=[],updates=[],restores=[],elements={};
-  const context={AbortController,Promise,Error,Number,Array,Object,isFinite,Date:class extends Date {static now(){return now;}},
+  const context={AbortController,DOMException,Promise,Error,Number,Array,Object,isFinite,Date:class extends Date {static now(){return now;}},
     setTimeout(fn,delay){const id=++next;timers.set(id,{fn,at:now+delay});return id;},
     clearTimeout(id){timers.delete(id);},
     current:{name:'Lake St. Louis, MO',lat:38.8,lon:-90.79},smart:{},callRisk:null,
@@ -212,6 +212,27 @@ async function test(name,run){await run();passed++;console.log('ok    '+name);}
     assert.deepEqual(Array.from(h.context.RISK_LAYERS.fireCat),[101,104]);
     assert.deepEqual(Array.from(h.context.RISK_LAYERS.wssi),[101,102]);
     assert.equal(h.context.RISK_LAYERS.mcd,100);assert.equal(h.context.RISK_LAYERS.wwa,100);
+  });
+  await test('background map requests share six slots while severe outlooks and warnings go straight through',async()=>{
+    const h=harness(),sent=[],{context}=h;
+    context.fetch=(url,options)=>{const d=deferred();sent.push({url,d,signal:options.signal});return d.promise;};
+    const drought='https://mapservices.weather.noaa.gov/vector/rest/services/outlooks/cpc_drought_outlk/MapServer/';
+    const jobs=Array.from({length:8},(_,i)=>context.getJSON(drought+i));
+    const cancel=new AbortController(),cancelled=context.getJSON(drought+'cancelled',null,cancel.signal);
+    const last=context.getJSON(drought+'last');
+    assert.equal(sent.length,6);assert.equal(h.timers.size,6,'a queued request has not started its timeout');
+    context.getJSON(context.SPC_URL+'?f=json').catch(()=>{});context.getJSON(context.MCD_URL+'0').catch(()=>{});
+    context.getJSON(context.WWA_URL+'1').catch(()=>{});context.getJSON('https://api.weather.gov/alerts').catch(()=>{});
+    assert.equal(sent.length,10);
+    cancel.abort();await assert.rejects(cancelled,{name:'AbortError'});
+    // Failures free a slot too.
+    sent[0].d.reject(new Error('dropped'));await assert.rejects(jobs[0]);
+    sent[1].d.resolve(response({},503));await assert.rejects(jobs[1]);await flush();
+    assert.equal(sent.length,12);
+    for(let i=2;i<6;i++)sent[i].d.resolve(response({}));await flush();
+    assert.equal(sent.length,13);assert.equal(sent[12].url,drought+'last','the cancelled request was never sent');
+    for(const i of [10,11,12])sent[i].d.resolve(response({}));
+    await Promise.all([...jobs.slice(2),last]);await flush();assert.equal(context.mapBusy,0);
   });
   console.log('\n'+passed+' SPC discovery regression scenarios passed');
 })().catch(err=>{console.error(err);process.exitCode=1;});
