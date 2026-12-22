@@ -116,5 +116,4 @@ the authentic October 11 06Z NBM publication from main `e9463d9` and its retriev
 `nbm-daily-records-20261011-recorded.json.gz` (uncompressed SHA-256
 `cbc9a23f8294d1b01115ff46df69846e35d5e405a8c6c6849f685847f0fc7e20`). Source values and metadata
 are unchanged; this uses the existing published file without another extraction. Future model
-publications cannot alter this replay. Hosted preview verification uses
-normal TLS and compares served assets with the exact PR commit before checking live records.
+publications cannot alter this replay.
