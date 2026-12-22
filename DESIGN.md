@@ -1126,6 +1126,9 @@ only with a finite, non-negative value and a reference time inside its age limit
 daily windows). A missing, NoData, undated or stale window is a gap with its reason, never 0.00″. The
 alternatives were weaker. MRMS QPE is radar-only and has no 7-day window. IEM's IEMRE daily series is
 calendar days, not rolling windows, and its hourly series is partly filled from IFS forecasts.
+The service sometimes stalls past the 20-second timeout, then answers in about a second. Because the
+feed is hourly, a network or server failure is retried in the background after 5 and 30 seconds
+(`RAINFALL_RETRY_DELAYS`). A readable answer with no usable window waits for the next hourly check.
 
 **WPC winter guidance.** `precip/wpc_prob_winter_precip` gives WPC's chance of at least 4, 8 or 12
 inches of snow and at least 0.25 inch of ice for days 1–3. It is a deferred feed (`deferredFeeds.winter`),

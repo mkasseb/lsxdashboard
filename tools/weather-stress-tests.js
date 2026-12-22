@@ -125,6 +125,7 @@ async function open(c, width=390) {
   if(c.geo)await page.addInitScript(geo=>Object.defineProperty(navigator,'geolocation',{value:{getCurrentPosition:success=>queueMicrotask(()=>success({coords:{latitude:geo.lat,longitude:geo.lon,accuracy:25}}))}}),c.geo);
   if(c.snapshot)await page.addInitScript(snapshot=>localStorage.setItem('lsxSnap_v25',snapshot),c.snapshot);
   const errors=[],requests=[],delayedMapScripts=[],heldPoints=[],heldSpcProducts=[],heldCpc=[],heldStory=[],heldRain=[],heldWinter=[];
+  let rainRequests=0;
   const heldSpc=[];
   let spcMetadataRequests=0,spcReleased=false;
   page.on('pageerror',e=>errors.push(e.message));
@@ -323,7 +324,8 @@ async function open(c, width=390) {
         return reply(features(probability?[{...product,dn:k===0?2:5},{...product,dn:probability}]:[]));
       }
       if(u.pathname.includes('/obs/rfc_qpe/MapServer/identify')){
-        if(c.rainDown)return reply({error:{code:500}},503);
+        rainRequests++;
+        if(c.rainDown||rainRequests<=(c.rainFailures||0))return reply({error:{code:500}},503);
         if(c.rainHold){heldRain.push({route,body:rainBody(c)});return;}
         return reply(rainBody(c));
       }
@@ -1192,6 +1194,32 @@ async function main() {
         await page.waitForFunction(()=>feedChecks.rainfall.status==='unavailable');
         await expectText(page,'#rain',/unavailable/);assert.doesNotMatch(await page.locator('#rain').innerText(),/0\.\d\d″/);
       });
+    const rainCalls=requests=>requests.filter(r=>r.includes('rfc_qpe')).length;
+    await run('observed rainfall recovers from failed requests without waiting for the hourly refresh',config('rain retry',{rainFailures:2}),async({page,requests})=>{
+      await page.waitForFunction(()=>feedChecks.rainfall.status==='unavailable');
+      await page.clock.runFor(6000);await page.waitForTimeout(300);
+      await page.clock.runFor(31000);
+      await page.waitForFunction(()=>feedChecks.rainfall.status==='ready');
+      await expectText(page,'#rain',/0\.12″/);assert.equal(rainCalls(requests),3);
+    });
+    await run('observed rainfall stops after two retries',config('rain retry limit',{rainDown:true}),async({page,requests})=>{
+      await page.waitForFunction(()=>feedChecks.rainfall.status==='unavailable');
+      for(let i=0;i<4;i++){await page.clock.runFor(35000);await page.waitForTimeout(300);}
+      assert.equal(rainCalls(requests),3);await expectText(page,'#rain',/unavailable/);
+    });
+    await run('observed rainfall does not retry a readable but stale analysis',config('rain retry stale',{rainStale:true}),async({page,requests})=>{
+      await page.waitForFunction(()=>feedChecks.rainfall.status==='unavailable');
+      for(let i=0;i<2;i++){await page.clock.runFor(35000);await page.waitForTimeout(300);}
+      assert.equal(rainCalls(requests),1);
+    });
+    await run('changing location drops the pending rainfall retry',config('rain retry moved',{rainFailures:1}),async({page,requests})=>{
+      await page.waitForFunction(()=>feedChecks.rainfall.status==='unavailable');
+      await page.evaluate(()=>setLocation({name:'Wentzville, MO',lat:38.81,lon:-90.86,precision:'representative'},{save:true}));
+      await page.waitForFunction(()=>feedChecks.rainfall.status==='ready');
+      for(let i=0;i<2;i++){await page.clock.runFor(35000);await page.waitForTimeout(300);}
+      const calls=requests.filter(r=>r.includes('rfc_qpe'));
+      assert.equal(calls.length,2);assert(calls[1].includes('-90.86'));
+    });
     await run('a rainfall response for the previous location never paints',config('rain late',{rainHold:true,skipWait:true}),async session=>{
       const {page,requests}=session;
       await page.waitForFunction(()=>typeof feedChecks!=='undefined'&&feedChecks.rainfall&&feedChecks.rainfall.status==='loading');
