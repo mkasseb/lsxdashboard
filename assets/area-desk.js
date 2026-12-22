@@ -399,8 +399,9 @@ var AreaDesk=WeatherDesk&&(function(){
       }
       const match=coverage(f);
       if(match===false){
-        // Not listed, but the radar still outlines a verified warning beyond the border.
-        if(end&&f.geometry) nearby.push(f);
+        // Not listed, but the radar still outlines a verified warning or storm watch beyond the
+        // border. A watch arrives without a shape: the map service supplies its counties.
+        if(end&&(f.geometry||isWatchEvent(p.event))) nearby.push(f);
         continue;
       }
       if(!end||match==null){unknown=true;continue;}
@@ -746,5 +747,6 @@ var AreaDesk=WeatherDesk&&(function(){
     if(regional()&&plot.value&&(lastStations!==stnObs||Date.now()>nextExpiry)) drawStations();
   }
   scope(initialScope(),false);
-  return {locationSelected,regional,confirmed,uncertain:()=>failed||incomplete,bulletinKey,focusAlert,warning:()=>warning,fitArea,attachMap,coverage,receiveAlerts,refresh,tick,renderAlerts};
+  const listed=event=>regionalAlerts.some(f=>f.properties.event===event);
+  return {locationSelected,regional,confirmed,listed,uncertain:()=>failed||incomplete,bulletinKey,focusAlert,warning:()=>warning,fitArea,attachMap,coverage,receiveAlerts,refresh,tick,renderAlerts};
 })();
