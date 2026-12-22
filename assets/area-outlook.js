@@ -203,7 +203,10 @@ function createAreaOutlook(sites,coverage,renderAlerts){
         columns.map(([key,label])=>'<td role="cell" data-label="'+label+'">'+(row.cells[key]||[{value:loading?"Checking…":"Unavailable",time:""}])
           .map(c=>"<span><b>"+esc(c.value)+"</b>"+(c.time?" <small>"+esc(c.time)+"</small>":"")+"</span>").join("")+"</td>").join("")+"</tr>";
     });
-    const lead=candidates.sort((a,b)=>b.score-a.score||b.magnitude-a.magnitude||a.t-b.t)[0];
+    // A cold or windy headline would hide a severe risk that has not arrived. Until SPC answers,
+    // the NWS message leads. If neither is available after loading, local changes may lead.
+    const hold=!peak&&risks.includes(null)&&(loading||message);
+    const lead=hold?null:candidates.sort((a,b)=>b.score-a.score||b.magnitude-a.magnitude||a.t-b.t)[0];
     const status=[];
     if(risks.includes(null)) status.push("SPC outlook");
     if(missing.length) status.push("local forecasts");

@@ -347,7 +347,8 @@
   .stack{display:flex;flex-direction:column;gap:16px;min-width:0}
   /* Measured masonry repacks immediately: animating top/left can move a disclosure target
      between touch-down and the synthesized click when another card finishes loading. */
-  .masonry{position:relative}
+  /* Until cards are repacked after a resize, their old columns must not widen the page. */
+  .masonry{position:relative;overflow-x:clip}
   .masonry>.card{position:absolute;top:0;left:0;margin:0;transition:none}
   .masonry.mready{/* height set inline by JS */}
   /* Fallback before JS runs / if JS disabled: simple vertical flow so nothing overlaps */

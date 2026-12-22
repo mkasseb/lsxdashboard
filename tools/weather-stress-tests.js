@@ -125,7 +125,8 @@ async function open(c, width=390) {
   if(c.geo)await page.addInitScript(geo=>Object.defineProperty(navigator,'geolocation',{value:{getCurrentPosition:success=>queueMicrotask(()=>success({coords:{latitude:geo.lat,longitude:geo.lon,accuracy:25}}))}}),c.geo);
   if(c.snapshot)await page.addInitScript(snapshot=>localStorage.setItem('lsxSnap_v25',snapshot),c.snapshot);
   const errors=[],requests=[],delayedMapScripts=[],heldPoints=[],heldSpcProducts=[],heldCpc=[],heldStory=[],heldRain=[],heldWinter=[];
-  let spcMetadataRequests=0;
+  const heldSpc=[];
+  let spcMetadataRequests=0,spcReleased=false;
   page.on('pageerror',e=>errors.push(e.message));
   let active=c;
   await context.route('**/*',async route=>{
@@ -294,6 +295,7 @@ async function open(c, width=390) {
         return reply(features(c.cpcAbove?[{cat:'Above Normal',prob:50}]:[]));
       }
       if(u.pathname.includes('/SPC_wx_outlks/MapServer')) {
+        if(c.holdSpc&&!spcReleased) await new Promise(resolve=>heldSpc.push(resolve));
         if(!u.pathname.includes('/query')) {
           spcMetadataRequests++;
           if(c.spcMetadataDenied)return reply({error:{code:403}},403);
@@ -369,6 +371,7 @@ async function open(c, width=390) {
     releaseWinter:()=>{heldWinter.splice(0).forEach(h=>h.route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(h.body)}));},
     releaseCpc:()=>Promise.all(heldCpc.map(p=>p.route.fulfill({status:200,json:p.body}).catch(()=>{}))),
     spcMetadataRequests:()=>spcMetadataRequests,
+    releaseSpc:()=>{spcReleased=true;heldSpc.splice(0).forEach(resolve=>resolve());},
     releaseSpcProducts:()=>Promise.all(heldSpcProducts.map(p=>p.route.fulfill({status:200,json:p.body}).catch(()=>{}))),
     releaseMapScripts:()=>Promise.all(delayedMapScripts.map(({route,asset})=>route.fulfill({contentType:asset[2],body:fs.readFileSync(require.resolve(asset[1]))}).catch(()=>{}))),
     releasePoints:id=>Promise.all(heldPoints.filter(p=>p.id===id&&!p.released).map(p=>{p.released=true;return p.route.fulfill({status:p.status,json:p.body}).catch(()=>{});}))};

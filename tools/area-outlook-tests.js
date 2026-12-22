@@ -63,6 +63,21 @@ module.exports=async function checkOutlook(start){
     assert.match(await days.nth(2).innerText(),/Slight 2\/5[\s\S]*Marginal 1\/5 · Parts of [\s\S]*Metro East/);
     await update({areaSpc:{...none,2:[{dn:3,coordinates:box(-94,36,7,6)}]}});
     assert.match(await hero.innerText(),/Tuesday · most of the St. Louis forecast area/);
+    // A cold front must not lead while the severe outlook is still on its way, or after it fails.
+    const cold=sites.map(x=>({...x,ahead:{front:true}}));
+    const slow=await start(config('slow severe outlook',{search:'',now,deskSites:cold,areaSpc,skipWait:true,holdSpc:true,
+      afdText:'AFDLSX\nNational Weather Service St Louis MO\n.KEY MESSAGES...\n\n- Tornadoes are possible Wednesday afternoon.\n\n&&\n.SHORT TERM...\nSynthetic discussion.'}),390);
+    try{
+      const q=slow.page;
+      await q.waitForFunction(()=>/→/.test(document.querySelector('#areaTiming').textContent)&&
+        /Tornadoes/.test(document.querySelector('#areaTeaser').textContent));
+      assert.doesNotMatch(await q.innerText('#areaNext'),/→|layers/);
+      assert(await q.isVisible('#areaTeaser'));
+      slow.releaseSpc();
+      await q.waitForFunction(()=>/Severe storms possible Wednesday/.test(document.querySelector('#areaNext').textContent));
+      assert(await q.isHidden('#areaTeaser'));
+      assert.deepEqual(slow.errors,[]);
+    }finally{await slow.context.close();}
     // One dropped request must not hide the day with the highest risk.
     let drops=0;
     await s.context.route(u=>/\/17\/query/.test(u.pathname),route=>drops++?route.fallback():route.abort());

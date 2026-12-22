@@ -67,7 +67,34 @@ var _pointsCache={};
 
 Object.keys(FEEDS).forEach(function(k){ FEEDS[k].failure=FEEDS[k].failure||"unavailable"; if(FEEDS[k].tracked!==false) feedChecks[k]={status:"loading",successAt:0,issuedAt:0,saved:false}; });
 
+/* The page sends NOAA's map server dozens of requests at startup, and some are dropped when they
+   all arrive at once. Background guidance shares a few slots. Warnings, SPC outlooks and storm
+   discussions never wait. A queued request starts its timeout only when it is sent. */
+var MAP_SLOTS=6, mapBusy=0, mapWaiting=[];
+function mapRequestWaits(url){
+  return /^https:\/\/mapservices\.weather\.noaa\.gov\/(vector|raster)\//.test(url)&&!/\/outlooks\/spc_/i.test(url);
+}
 function requestWeather(url,options,signal,asText){
+  if(!mapRequestWaits(url)||signal&&signal.aborted) return sendWeather(url,options,signal,asText);
+  return new Promise(function(resolve,reject){
+    function start(){
+      mapBusy++;
+      if(signal) signal.removeEventListener("abort",drop);
+      sendWeather(url,options,signal,asText).finally(function(){
+        mapBusy--;
+        var next=mapWaiting.shift();if(next) next();
+      }).then(resolve,reject);
+    }
+    function drop(){
+      mapWaiting.splice(mapWaiting.indexOf(start),1);
+      reject(new DOMException("Request cancelled","AbortError"));
+    }
+    if(mapBusy<MAP_SLOTS) return start();
+    mapWaiting.push(start);
+    if(signal) signal.addEventListener("abort",drop,{once:true});
+  });
+}
+function sendWeather(url,options,signal,asText){
   var ctl=new AbortController(), timedOut=false;
   function abort(){ ctl.abort(); }
   if(signal){ if(signal.aborted) abort(); else signal.addEventListener("abort",abort,{once:true}); }

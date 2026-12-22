@@ -188,6 +188,11 @@ async function main(){
    assert(await p.locator('#riversCard').evaluate(e=>e.parentElement.id==='attentionCards'));assert(await p.locator('#riskCard').evaluate(e=>e.parentElement.classList.contains('masonry')));
    assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   }
+  // A card still in its old desktop column just after a resize must not widen a phone page.
+  await p.setViewportSize({width:390,height:900});
+  await p.waitForFunction(()=>document.querySelector('#obsCard').getBoundingClientRect().right<=innerWidth);
+  assert.equal(await p.evaluate(()=>{const c=document.querySelector('#obsCard'),old=c.style.left;c.style.left='1000px';
+   const wide=document.documentElement.scrollWidth-innerWidth;c.style.left=old;return Math.max(0,wide);}),0,'An unpacked card does not widen the page');
   assert.deepEqual(responsive.errors,[]);report.push({state:'Responsive card identity, focus and disclosure preservation',status:'passed'});console.log('PASS '+engine+' responsive planning');
  }finally{await responsive.context.close();}
  }finally{await browser.close();}
