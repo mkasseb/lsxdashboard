@@ -1101,8 +1101,14 @@ function loadStory(){
   });
 }
 
-/* Observed rainfall at the selected point: RFC QPE, one identify for all three windows. */
-function loadRainfall(){
+/* Observed rainfall at the selected point: RFC QPE, one identify for all three windows.
+   The service sometimes stalls past the request timeout and answers in about a second moments
+   later, and this feed is hourly, so a network or server failure gets two background retries. The
+   card says unavailable meanwhile, and Refresh does not wait for them. A readable answer with no
+   usable window is not retried. A newer request or another location drops the pending retry. */
+var RAINFALL_RETRY_DELAYS=[5000,30000];
+function loadRainfall(attempt){
+  attempt=attempt||0;
   var fresh=locGuard("rainfall");
   var lon=current.lon, lat=current.lat;
   var url=RFC_QPE_URL+"identify?geometry="+lon+","+lat+"&geometryType=esriGeometryPoint&sr=4326&layers=all:25,37,53"
@@ -1111,7 +1117,7 @@ function loadRainfall(){
     if(!fresh()) return;
     if(!d||d.error||!Array.isArray(d.results)) throw new Error("Invalid rainfall response");
     var r=rainfallFromIdentify(d.results,Date.now());
-    if(!r||!r.known) throw new Error("No usable rainfall window");
+    if(!r||!r.known){ var err=new Error("No usable rainfall window"); err.unusable=true; throw err; }
     feedUpdate("rainfall",r.known===RAIN_WINDOWS.length?"ready":"partial",r.windows[0].through||r.windows[1].through);
     if(!fresh()) return;
     renderRainfall(r);
@@ -1120,6 +1126,8 @@ function loadRainfall(){
     feedUpdate("rainfall","unavailable");
     if(!fresh()) return;
     renderRainfall(null);
+    if(attempt<RAINFALL_RETRY_DELAYS.length&&!e.unusable&&spcDiscoveryRetryable(e))
+      setTimeout(function(){ if(fresh()) loadRainfall(attempt+1); },RAINFALL_RETRY_DELAYS[attempt]);
   });
 }
 
