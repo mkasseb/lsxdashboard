@@ -1,4 +1,4 @@
-/* Weather desk preview. The production layout has no .desk class. */
+/* Weather desk, the default layout. The classic layout (?desk=0) has no .desk class. */
 @font-face{font-family:Manrope;src:url("/assets/fonts/manrope-latin.woff2") format("woff2");font-weight:200 800;font-display:swap;unicode-range:U+0000-00FF,U+0100-017F,U+2000-206F}
 :root.desk{
   --fd:Manrope,system-ui,sans-serif;--maxw:1540px;--gutter:clamp(16px,3.6vw,60px);
