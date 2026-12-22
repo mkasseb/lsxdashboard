@@ -306,8 +306,8 @@ async function open(c, width=390) {
         if(u.searchParams.get('f')==='geojson'&&c.areaSpc){
           const d=[1,9,17].indexOf(id)+1, shapes=c.areaSpc[d];
           if(!shapes)return reply({},503);
-          return reply({type:'FeatureCollection',features:shapes.map(({dn,coordinates,stale})=>({
-            type:'Feature',properties:{dn,...attrs(c.now-(stale?24*H:0),d)},
+          return reply({type:'FeatureCollection',features:shapes.map(({dn,coordinates,stale,early})=>({
+            type:'Feature',properties:{dn,...attrs(c.now+(early?24*H:stale?-24*H:0),d,early?-24*H:0)},
             geometry:{type:'Polygon',coordinates}
           }))});
         }
