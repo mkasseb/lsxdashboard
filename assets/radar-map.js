@@ -650,7 +650,10 @@ function loadWarnPolygons(feats){
       pane:"overlayPane",
       onEachFeature:function(f,layer){
         var ev=(f.properties&&f.properties.event)||"";
-        layer.bindTooltip(esc(ev)+" — tap for details",{className:"stn-tip",direction:"top",sticky:true});
+        // The desk's list stops at the forecast area, so a warning beyond it has no card to open.
+        var listed=globalThis.AreaDesk?.coverage(f)!==false;
+        layer.bindTooltip(esc(ev)+(listed?" — tap for details":" — outside the St. Louis forecast area"),{className:"stn-tip",direction:"top",sticky:true});
+        if(!listed) return;
         // Which of the event's two possible cards this is — through the same pair of functions the
         // card writes its data-scope with, so the two ends of the link cannot answer differently.
         // This end used to hard-code "here"/"away" and so guessed confidently in the flat mode,

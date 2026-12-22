@@ -62,7 +62,7 @@
 <link rel="preload" href="/assets/fonts/ibm-plex-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/ibm-plex-mono-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/dashboard.css?v=8aef6a757d112cf3">
-<link rel="stylesheet" href="/assets/weather-desk.css?v=d1128be99e1028c8">
+<link rel="stylesheet" href="/assets/weather-desk.css?v=58d6ea36e5bbd382">
 </head>
 <body>
 <!-- First focusable thing on the page, and deliberately ahead of the sprite so it stays that way.
@@ -669,15 +669,15 @@
 <script type="application/json" data-map-src="https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js"
   integrity="sha384-tXYNKOHx4T02jMP7YYCtBxPIv1B5gaA5mcVPBzqMp6d7VzWzxJgI2aWF/nJLrQdS" crossorigin="anonymous"></script>
 <script src="/assets/weather-contracts.js?v=a347b2177fb1f0ed"></script>
-<script src="/assets/weather-core.js?v=6d40f03d3c1775dc"></script>
-<script src="/assets/weather-feeds.js?v=3fc23466fe33fe08"></script>
+<script src="/assets/weather-core.js?v=77ba803ad31bc650"></script>
+<script src="/assets/weather-feeds.js?v=041f03dc58599e24"></script>
 <script src="/assets/forecast-view.js?v=0440d8ca635a225b"></script>
 <script src="/assets/dashboard-context.js?v=4002ac75f3179b10"></script>
 <script src="/assets/dashboard-view.js?v=f9134a8078e52697"></script>
 <script src="/assets/model-data.js?v=aa9f38687b71f14d" data-worker-src="/assets/model-worker.js?v=3df9c3b9bd2c3bc4"></script>
 <script src="/assets/forecast-range.js?v=1f03ffd57cdb960b"></script>
 <script src="/assets/hourly-range.js?v=1b6f8ee2cab42123"></script>
-<script src="/assets/radar-map.js?v=8dc68cd9a6c78581"></script>
+<script src="/assets/radar-map.js?v=a5423d99731a54ef"></script>
 <script src="/assets/station-map.js?v=6afabbad9c330f70"></script>
 <script src="/assets/map-runtime.js?v=a95fbf38cd126425"></script>
 <script src="/assets/location-controls.js?v=ddeca30ef10eeb29"></script>
@@ -691,7 +691,8 @@
   <button type="button" id="deskChoose" aria-label="Choose my town" title="Choose my town"><svg class="ic" aria-hidden="true"><use href="#i-pin"/></svg></button>
   <a id="areaMessageLink" href="#areaDiscussion"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg>Messages</a>
   <a id="areaStationLink" href="#areaSamples"><svg class="ic" aria-hidden="true"><use href="#i-stats"/></svg>Stations</a>
-  <div id="areaAlerts" role="region" aria-label="LSX area alerts" aria-live="polite"></div>
+  <div id="areaAlerts" role="region" aria-label="LSX area alerts"></div>
+  <p id="areaAlertNews" class="sr" role="status"></p>
   <section id="areaBrief" aria-labelledby="areaTitle">
     <div class="area-lead">
       <div class="area-head">
@@ -819,9 +820,9 @@
 </template>
 <script src="/assets/weather-desk.js?v=ce506b3ce44f9686"></script>
 <script src="/assets/lsx-boundary.js?v=9633b808c828475b"></script>
-<script src="/assets/area-outlook.js?v=cfa695d8041ea19c"></script>
-<script src="/assets/area-desk.js?v=e8b1735776f01704"></script>
+<script src="/assets/area-outlook.js?v=bbf66402aaf9e40f"></script>
+<script src="/assets/area-desk.js?v=02ecff9b0a23b9c5"></script>
 <script>document.documentElement.classList.remove("desk-loading");</script>
-<script src="/assets/dashboard.js?v=960e877da62dea00"></script>
+<script src="/assets/dashboard.js?v=441e45d4382e3ac2"></script>
 </body>
 </html>

@@ -145,7 +145,8 @@ async function checkRadarAndTime(start){
     assert.equal(await mode(),'normal','a missing reading needs a current forecast');
     assert(await p.isHidden('#echoNote'));
     await refresh(offline);
-    assert.equal(await pressed('areaFit'),'true');
+    assert.equal(await pressed('areaFit'),'false','a quiet change preserves a manual pan');
+    await p.click('#areaFit');
     await refresh(sites.map(x=>x.station==='KSTL'?{...x,condition:'  '}:x));
     assert.equal(await mode(),'normal','two reports are insufficient');
     assert(await p.isHidden('#echoNote'));
@@ -167,6 +168,20 @@ async function checkRadarAndTime(start){
     await p.waitForSelector('#locSearch');
     await p.keyboard.press('Escape');
     assert(await p.evaluate(()=>AreaDesk.regional()&&!localStorage.getItem('lsxDeskScope')&&document.activeElement.id==='deskChoose'));
+    // A missed alert check says nothing about the weather, so the map stays put.
+    const camera=()=>p.evaluate(()=>[rvMap.getZoom(),rvMap.getCenter().lat.toFixed(1),rvMap.getCenter().lng.toFixed(1)].join());
+    for(const manual of [false,true]){
+      if(manual) await p.evaluate(()=>rvMap.setView([39.9,-91.3],10,{animate:false}));
+      for(const down of [true,false]){
+        s.change({...c,alertsDown:down});
+        await p.evaluate(()=>loadAlerts());
+        assert.equal(await mode(),down?'normal':'quiet');
+        await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+        assert.equal(await pressed('areaFit'),String(!manual),'a failed alert check does not change the radar view');
+        if(manual) assert.equal(await camera(),'10,39.9,-91.3');
+      }
+    }
+    await p.click('#areaFit');
     s.change({...c,alertsBrokenFeature:true});
     await p.evaluate(()=>loadAlerts());
     assert(await p.evaluate(()=>document.documentElement.dataset.areaRadar==='normal'&&

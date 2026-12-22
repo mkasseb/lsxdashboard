@@ -453,7 +453,12 @@ function spcOutlookPeriod(attrs,day,nowMs){
   var d=new Date(nowMs), base=Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate(),12);
   if(base>nowMs) base-=86400000;
   var expectedEnd=base+day*86400000;
-  if(start==null||end!==expectedEnd||issue==null||issue>nowMs+10*60000) return null;
+  if(start==null||end==null||issue==null||issue>nowMs+10*60000) return null;
+  // SPC publishes the next cycle from about 06 UTC, hours before it starts at 12 UTC. Accept it
+  // as soon as it is out, so the coming day's risk stays readable overnight.
+  var early=end===expectedEnd+86400000&&start===end-86400000&&issue>=base+43200000;
+  if(early) return {start:start,end:end,issue:issue,valid:attrs.valid,expire:attrs.expire};
+  if(end!==expectedEnd) return null;
   if(day===1&&(start<base||start>nowMs)) return null;
   if(day===2&&start!==base+86400000) return null;
   return {start:start,end:end,issue:issue,valid:attrs.valid,expire:attrs.expire};

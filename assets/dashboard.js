@@ -1946,12 +1946,13 @@ function tickCountdowns(){
   var now=Date.now();
   if(alertsRetained) renderRetainedAlerts();
   else if(lastAlertData&&lastAlertData.features.some(function(f){return alertEvidenceEnd(f.properties)<=now;})){
-    lastAlertData={features:liveAlertFeatures(lastAlertData.features,now)};
+    lastAlertData={features:liveAlertFeatures(lastAlertData.features,now),nearby:liveAlertFeatures(lastAlertData.nearby,now)};
     if(globalThis.AreaDesk?.uncertain()) retainAlerts();
     else if(feedState(feedChecks.alerts,now,FEEDS.alerts.age)!=="ready"){
       alertsRetained=true;retainedAlertKey="";renderRetainedAlerts();
     }else renderAlertsData(lastAlertData);
-  }else if(lastAlertData&&renderAlertsData.nextOnset<=now){
+  }else if(lastAlertData&&(renderAlertsData.nextOnset<=now||(lastAlertData.nearby||[]).some(function(f){return alertEvidenceEnd(f.properties)<=now;}))){
+    lastAlertData.nearby=liveAlertFeatures(lastAlertData.nearby,now);
     renderAlertsData(lastAlertData);
   }
   if(callLocalAlert&&callLocalAlert.ends>0&&callLocalAlert.ends<=now){

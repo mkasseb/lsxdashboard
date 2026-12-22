@@ -76,8 +76,13 @@ function createAreaOutlook(sites,coverage,renderAlerts){
     return {period,product:data.features[0].properties,level,areas,checked:now};
   }
   function currentRisks(now){
+    let covered=0;
     return outlooks.map(({day,value})=>{
       if(!value||now<value.checked||now-value.checked>=hour||!spcOutlookPeriod(value.product,day,now)) return null;
+      // SPC replaces its overnight outlooks one at a time. Until each new one is out, the old
+      // Day 2 or Day 3 repeats a day that a newer outlook already covers.
+      if(value.period.end<=covered) return null;
+      covered=value.period.end;
       return value;
     });
   }
@@ -242,7 +247,7 @@ function createAreaOutlook(sites,coverage,renderAlerts){
     await Promise.allSettled([risk,...sites.map(loadSite)]);
     loading=false;
     // Fill gaps within minutes. A complete outlook can wait the full half hour.
-    if(outlooks.some(o=>!o.value)||sites.some(s=>!s.hours||!s.gusts)) nextCheck=Date.now()+2*60000;
+    if(currentRisks(Date.now()).includes(null)||sites.some(s=>!s.hours||!s.gusts)) nextCheck=Date.now()+2*60000;
     lastRender="";
     paint();
     renderAlerts();
