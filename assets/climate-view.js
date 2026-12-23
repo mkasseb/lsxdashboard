@@ -1,6 +1,6 @@
 /* ============ CLIMATE vs NORMAL (RCC-ACIS, 1991-2020 normals, keyless) ============ */
 var ACIS="https://data.rcc-acis.org/";
-var climate={normHi:null, normLo:null, fcHi:null, fcLo:null, station:null, stationName:""};
+var climate={normHi:null, normLo:null, normals:{}, fcHi:null, fcLo:null, station:null, stationName:""};
 var _climStationCache={};
 function acisNum(v){ // ACIS returns "M" (missing), "T" (trace), or a numeric string
   if(v==null) return null;
@@ -39,22 +39,32 @@ function renderVsNormal(){
       +'</span><span class="cn-n">'+(dailyFailed?'forecast unavailable':todayNormal?'':failed("climate")?'normals unavailable':'normals loading…')+'</span></div>';
     return;
   }
-  var hiNormal=forecastNormalFor(climate.fcHiDate), loNormal=forecastNormalFor(climate.fcLoDate);
-  var normHi=hiNormal?hiNormal.hi:(climate.normDate===climate.fcHiDate?climate.normHi:null);
-  var normLo=loNormal?loNormal.lo:(climate.normDate===climate.fcLoDate?climate.normLo:null);
+  // Each forecast is compared with its own date: tonight's low usually belongs to tomorrow.
+  var normals=climate.normDate===weatherParts().key&&climate.normals||{};
+  function normalFor(date,side){
+    var n=forecastNormalFor(date);
+    if(!n||n[side]==null) n=date&&normals[date];
+    return n&&n[side]!=null?Math.round(n[side]):null;
+  }
+  var normHi=normalFor(climate.fcHiDate,"hi"), normLo=normalFor(climate.fcLoDate,"lo");
+  var check=typeof feedChecks!=="undefined"&&feedChecks.climate;
+  var missing=check&&(check.status==="loading"||check.saved)?"loading…":"unavailable for this date";
   var hi = climate.fcHi!=null ? '<b>'+climate.fcHi+'°</b>'+dep(climate.fcHi,normHi) : '—';
   var lo = climate.fcLo!=null ? '<b>'+climate.fcLo+'°</b>'+dep(climate.fcLo,normLo) : '—';
-  var nh = normHi!=null ? normHi+'°' : 'unavailable for this date';
-  var nl = normLo!=null ? normLo+'°' : 'unavailable for this date';
+  var nh = normHi!=null ? normHi+'°' : missing;
+  var nl = normLo!=null ? normLo+'°' : missing;
   var hiLbl = "Forecast high"+(climate.fcHiLabel||"");
   el.innerHTML='<div class="cn-trow"><span class="cn-k">'+hiLbl+'</span><span class="cn-v">'+hi+'</span><span class="cn-n">normal '+nh+'</span></div>'
     +'<div class="cn-trow"><span class="cn-k">Forecast low'+(climate.fcLoDate?' ('+weatherTime(calendarDate(climate.fcLoDate),{weekday:"short"})+')':'')+'</span><span class="cn-v">'+lo+'</span><span class="cn-n">normal '+nl+'</span></div>';
 }
 /* Gap tolerance depends on the statistic, because gaps hurt sums and means differently:
    a SUM of precipitation always loses rain on a missing day (biased low, so be strict), while a
-   MEAN temperature over 19 of 25 days is simply a smaller sample (unbiased, so be generous). */
+   MEAN temperature over 19 of 25 days is simply a smaller sample (unbiased, so be generous).
+   A sum gets two days however long the period: today, and yesterday until it posts. A share of the
+   year is not safe: with 9 days missing, Spirit read 4.10″ below normal while Lambert, 16 miles
+   away with none missing, read 4.09″ above. */
 function climGapMax(periodDays,isSum){
-  return isSum ? Math.max(2,Math.floor(0.05*periodDays)) : Math.max(3,Math.floor(0.25*periodDays));
+  return isSum ? 2 : Math.max(3,Math.floor(0.25*periodDays));
 }
 
 /* Each departure arrives as [value, missingDays] thanks to add:"mcnt" — return the value with a

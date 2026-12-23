@@ -26,7 +26,7 @@ The timing table gives the peak precipitation chance, the first hour with storms
 
 **Metro and wider region.** The initial metro view covers six airports in Missouri and Illinois. Wider region restores the five-station forecast-area view. Both show all regional warnings and the same NWS highlights. Whole area widens the radar without changing the metro station table. New tornado or severe thunderstorm watches and tornado, severe thunderstorm or flash flood warnings automatically fit the forecast area. Metro returns to the closer view. Compact radar requires at least three dry sky reports, current alert coverage and precipitation chances below 10% for both the current and displayed periods. Light echoes can have non-weather causes. The display preserves all radar returns. The whole-area map adds airports across the region, such as Quincy, Columbia, Farmington, Salem, IL and Litchfield. These never change the metro table or headline. Overlapping labels are left out, so phones show fewer. Unlock the map and tap compact temperature markers for place names. Under Layers, choose temperature, wind or gusts. Readings stay current during playback. On phones, the map grows for wet weather or warnings and shrinks in quieter conditions.
 
-**Stations** compares airport observations with the NWS forecast at each airport. After reaching the daytime high or from 3 PM Central, forecasts look ahead to tonight’s low. The town view pairs it with tomorrow’s high. The five-day strip uses St. Louis Lambert, using the night icon only when the overnight chance reaches 30% and exceeds the daytime chance. Similar metro readings collapse into an expandable airport table. The headline and town card include the observation time when the newest reading is more than 30 minutes old. Station coverage counts appear with the comparison and table. Missing reports stay marked.
+**Stations** compares airport observations with the NWS forecast at each airport. After reaching the daytime high or from 3 PM Central, forecasts look ahead to tonight’s low. The town view pairs it with tomorrow’s high. The five-day strip uses St. Louis Lambert, using the night icon only when the overnight chance reaches 30% and exceeds the daytime chance. Similar metro readings collapse into an expandable airport table. The headline and town card show the age of the newest reading when it is more than 30 minutes old. Station coverage counts appear with the comparison and table. Missing reports stay marked.
 
 The boundary and zone membership come from the [NOAA NWS reference layers](https://mapservices.weather.noaa.gov/static/rest/services/nws_reference_maps/nws_reference_map/MapServer). Run `python3 tools/lsx-boundary.py` to refresh the checked-in geometry and codes after a boundary update, then run `python3 tools/version_assets.py --write` and review the diff.
 
@@ -162,14 +162,15 @@ final startup step so controls cannot call dependencies that are still downloadi
 compact phone hourly planning, source disclosures with visible outage/expiry states, and radar
 loading on viewport approach, direct navigation, station demand or explicit controls. Radar libraries,
 styles and tiles wait until demand; browsers without IntersectionObserver load maps immediately.
-Healthy check/source timestamps sit in the footer's **Sources & freshness** panel; warnings stay on their own card.
+Healthy check/source timestamps sit in the footer's **Sources & freshness** panel; warnings stay on their own card and are repeated at the top of that panel, which lists every counted feed plus radar.
 The Now card identifies its observation station by name, while the hourly card identifies the
 selected town's NWS point forecast. Model settings follow the chart; model failures remain visible.
 It also covers
 unknown daily rain chances, legacy snapshot invalidation, elapsed forecast periods, UV outages and snapshot provenance,
 independent air-quality/UV rendering, invalid station timestamps, and retryable source metadata.
 Climate recovery checks keep the station label, departures and daily normals together, including
-when an older fallback response is still pending.
+when an older fallback response is still pending. `tools/observation-backup-tests.js` replays the Dec 23,
+2026 stall in NWS station reports against the METAR backup.
 It also checks the mobile fullscreen control's accessible name and AQI/UV contrast in both themes.
 It uses the same browser setup and controlled upstream responses as the stress suite, and runs
 in all three CI browser engines. `DASHBOARD_CASE_FILTER` selects matching case names locally.
@@ -248,7 +249,7 @@ All feeds are keyless. The sources have different attribution and reuse terms; s
 | `data.rcc-acis.org` | 1991–2020 normals, daily records, rankings, dry streaks |
 | Open-Meteo | Modeled air quality from Copernicus Atmosphere Monitoring Service (CAMS), labelled "modeled" on the page with AirNow linked for measured values; UV index; and the location geocoder using GeoNames data |
 | `gibs.earthdata.nasa.gov` (WMTS) | GOES-19 ABI GeoColor satellite tiles, in the map's own projection |
-| `mesonet.agron.iastate.edu` (Iowa Environmental Mesonet) | Local Storm Reports for the St. Louis office, requested only while the storm layout is on |
+| `mesonet.agron.iastate.edu` (Iowa Environmental Mesonet) | Local Storm Reports for the St. Louis office, requested only while the storm layout is on; airport METARs for the forecast area, requested only when the newest report from the NWS API is over 15 minutes old or missing. Each card shows the newer report and credits the relay |
 
 Road conditions link to [MoDOT's Traveler Map](https://traveler.modot.org/map/) and [Getting Around Illinois](https://www.gettingaroundillinois.com/) (links only, nothing is fetched).
 

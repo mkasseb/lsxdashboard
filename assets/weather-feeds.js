@@ -29,7 +29,7 @@ var current = DEFAULT_LOC;
    validating their own payloads. Source timestamps and successful-check times stay separate. */
 var FEEDS={
   alerts:{label:"Alerts",card:"alertsCard",load:"loadAlerts",every:60000,age:2*60000,local:true,reset:{alerts:"Checking alerts…"}},
-  current:{label:"Observation",card:"currentCard",load:"loadCurrent",every:10*60000,age:20*60000,local:true,reset:{current:"Loading conditions…",ccCtx:""}},
+  current:{label:"Observation",card:"currentCard",load:"loadCurrent",every:5*60000,age:20*60000,local:true,reset:{current:"Loading conditions…",ccCtx:""}},
   daily:{label:"Daily forecast",card:"forecastCard",load:"loadForecast",every:30*60000,age:60*60000,local:true,reset:{daily:"Loading forecast…"},snapshot:[{id:"daily",ttl:6*3600000}]},
   hourly:{label:"Hourly forecast",card:"h24Card",owner:"daily",age:60*60000,local:true,reset:{hourly24:"Loading hourly…",h24loc:"",glance:"Reading the forecast…"},snapshot:[{id:"hourly24",ttl:3*3600000},{id:"h24loc",ttl:3*3600000}]},
   grid:{label:"Amounts / gusts",card:"h24Card",load:"loadForecastGrid",every:30*60000,age:60*60000,local:true,reset:{precipEvents:"Loading precipitation amounts…"}},
@@ -98,8 +98,8 @@ function sendWeather(url,options,signal,asText){
   var ctl=new AbortController(), timedOut=false;
   function abort(){ ctl.abort(); }
   if(signal){ if(signal.aborted) abort(); else signal.addEventListener("abort",abort,{once:true}); }
-  var timer=setTimeout(function(){ timedOut=true; ctl.abort(); },WeatherContracts.policy.requestTimeout);
-  return fetch(url,Object.assign({},options,{signal:ctl.signal})).then(function(r){
+  var timer=setTimeout(function(){ timedOut=true; ctl.abort(); },options&&options.timeoutMs||WeatherContracts.policy.requestTimeout);
+  return fetch(url,Object.assign({},options,{signal:ctl.signal,timeoutMs:undefined})).then(function(r){
     if(!r.ok){ var err=new Error("Weather service returned "+r.status); err.status=r.status; throw err; }
     return asText==='buffer'?r.arrayBuffer():asText?r.text():r.json();
   }).catch(function(e){
@@ -203,6 +203,44 @@ function loadForecast(){
   });
 }
 
+/* ---- Newest station report ----
+   api.weather.gov can fall behind on its own: on Dec 23 2026 both /observations/latest and the
+   observation list stopped at 11:15 for every St. Louis airport while the 11:51 METARs were already
+   out. Asking that API again cannot fix that, so when its newest report is older than
+   OBS_BACKUP_AFTER (or the request fails), the same airports' METARs are read from the Iowa
+   Environmental Mesonet and whichever report is newer wins. One regional request serves every card
+   and is shared for two minutes. It carries no location. */
+var OBS_BACKUP_AFTER=15*60000, OBS_BACKUP_WAIT=6000, OBS_BACKUP_SHARE=2*60000;
+var METAR_BACKUP_URL="https://mesonet.agron.iastate.edu/api/1/currents.json?networkclass=ASOS&wfo=LSX";
+var _metarBackup=null;
+function metarBackup(){
+  var now=Date.now();
+  if(!_metarBackup||now<_metarBackup.at||now-_metarBackup.at>OBS_BACKUP_SHARE)
+    _metarBackup={at:now,rows:getJSON(METAR_BACKUP_URL).then(function(d){return d&&Array.isArray(d.data)?d.data:[];},function(){return [];})};
+  return _metarBackup.rows;
+}
+function latestObservation(id,signal){
+  function time(o){ var t=Date.parse(o&&o.properties&&o.properties.timestamp); return isFinite(t)&&t<=Date.now()+10*60000?t:0; }
+  return getJSON(API+"/stations/"+id+"/observations/latest",HEADERS,signal).then(function(o){return {o:o};},function(e){
+    if(isAbort(e)) throw e;
+    return {error:e};
+  }).then(function(nws){
+    var has=!!WeatherContracts.observation(nws.o,Date.now(),null,true);
+    if(has&&Date.now()-time(nws.o)<=OBS_BACKUP_AFTER) return nws.o;
+    var slow=new Promise(function(resolve){setTimeout(function(){resolve([]);},OBS_BACKUP_WAIT);});
+    return Promise.race([metarBackup(),slow]).then(function(rows){
+      var best=null;
+      rows.forEach(function(row){
+        var o=metarObservation(row,id);
+        if(o&&time(o)>time(best)) best=o;
+      });
+      if(best&&WeatherContracts.observation(best,Date.now(),null,true)&&(!has||time(best)>time(nws.o))) return best;
+      if(nws.error) throw nws.error;
+      return nws.o;
+    });
+  });
+}
+
 function loadCurrent(){
   var fresh=locGuard("current");
   var el=document.getElementById("current"), stEl=document.getElementById("ccStation");
@@ -289,6 +327,7 @@ function loadCurrent(){
       +'<div class="stn cc-observation-source">Observed '+(globalThis.WeatherDesk?'<span id="deskObserved">'+timeAgo(p.timestamp)+'</span>':timeAgo(p.timestamp))+' at '
       +esc(stnName(current.station)||current.station)
       +(stnName(current.station)?' ('+esc(current.station)+')':'')
+      +(p.relay?' · METAR via '+esc(p.relay):'')
       +'<span id="ccRecSrc"></span>'
       +'</div>';
     renderHeroToday();    // today's range + sun times, once the 7-day has landed
@@ -1106,29 +1145,37 @@ function loadStory(){
    later, and this feed is hourly, so a network or server failure gets two background retries. The
    card says unavailable meanwhile, and Refresh does not wait for them. A readable answer with no
    usable window is not retried. A newer request or another location drops the pending retry. */
-var RAINFALL_RETRY_DELAYS=[5000,30000];
+/* On a storm day the service took 7 to 20 seconds to answer, whichever layers were asked for. It gets
+   a longer deadline than other feeds, and a page refresh stops waiting for it after RAINFALL_HOLD. */
+var RAINFALL_RETRY_DELAYS=[5000,30000], RAINFALL_TIMEOUT=45000, RAINFALL_HOLD=6000;
 function loadRainfall(attempt){
   attempt=attempt||0;
   var fresh=locGuard("rainfall");
   var lon=current.lon, lat=current.lat;
-  var url=RFC_QPE_URL+"identify?geometry="+lon+","+lat+"&geometryType=esriGeometryPoint&sr=4326&layers=all:25,37,53"
+  var url=RFC_QPE_URL+"identify?geometry="+lon+","+lat+"&geometryType=esriGeometryPoint&sr=4326&layers=all:25,29,37,53"
     +"&tolerance=0&mapExtent="+(lon-0.1)+","+(lat-0.1)+","+(lon+0.1)+","+(lat+0.1)+"&imageDisplay=100,100,96&returnGeometry=false&f=json";
-  return getJSON(url,null,locSignal()).then(function(d){
+  var job=requestJSON(url,{timeoutMs:RAINFALL_TIMEOUT},locSignal()).then(function(d){
     if(!fresh()) return;
     if(!d||d.error||!Array.isArray(d.results)) throw new Error("Invalid rainfall response");
     var r=rainfallFromIdentify(d.results,Date.now());
     if(!r||!r.known){ var err=new Error("No usable rainfall window"); err.unusable=true; throw err; }
     feedUpdate("rainfall",r.known===RAIN_WINDOWS.length?"ready":"partial",r.windows[0].through||r.windows[1].through);
     if(!fresh()) return;
+    loadRainfall._last={key:locationKey(current),at:Date.now(),value:r};
     renderRainfall(r);
   }).catch(function(e){
     if(isAbort(e)||!fresh()) return;
     feedUpdate("rainfall","unavailable");
     if(!fresh()) return;
-    renderRainfall(null);
-    if(attempt<RAINFALL_RETRY_DELAYS.length&&!e.unusable&&spcDiscoveryRetryable(e))
+    var retry=attempt<RAINFALL_RETRY_DELAYS.length&&!e.unusable&&spcDiscoveryRetryable(e);
+    // Amounts already read for this place carry their own end times; a failed re-check does not
+    // make them wrong. The card's status line still reports the failure.
+    var last=loadRainfall._last;
+    if(e.unusable||!last||last.key!==locationKey(current)||Date.now()-last.at>FEEDS.rainfall.age) renderRainfall(null,retry);
+    if(retry)
       setTimeout(function(){ if(fresh()) loadRainfall(attempt+1); },RAINFALL_RETRY_DELAYS[attempt]);
   });
+  return Promise.race([job,new Promise(function(resolve){setTimeout(resolve,RAINFALL_HOLD);})]);
 }
 
 /* WPC probabilistic snow and ice, days 1-3, wanted only in season or with a WSSI impact
@@ -1338,7 +1385,7 @@ function loadClimate(){
     if(sourceChanged){
       // A recovered lookup can select a different airport. Retire the fallback's facts
       // before giving the card its new label, including any older request still in flight.
-      climate.normHi=null; climate.normLo=null; climate.normDate=null;
+      climate.normHi=null; climate.normLo=null; climate.normDate=null; climate.normals={};
       feedUpdate("climate","loading");
       grid.innerHTML='<div class="loading">Loading departures…</div>';
       var oldSrc=document.getElementById("cnSrc"); if(oldSrc) oldSrc.innerHTML="";
@@ -1360,15 +1407,33 @@ function loadClimate(){
     ];
     if(showSnow) elems.push({name:"snow",duration:"std",season_start:"07-01",reduce:{reduce:"sum",add:"mcnt"},normal:"departure"});
     var today=weatherParts().key; // the station calendar date, even for a viewer elsewhere
+    var tomorrow=calendarDate(today); tomorrow.setUTCDate(tomorrow.getUTCDate()+1); tomorrow=tomorrow.toISOString().slice(0,10);
     var per=climPeriods();
     function ask(sid){
-      return acisPost("StnData",{sid:sid, sdate:today, edate:today, elems:elems, meta:["name"]}).then(function(r){
+      // Tomorrow's row supplies only its normals: tonight's forecast low belongs to tomorrow's date.
+      return acisPost("StnData",{sid:sid, sdate:today, edate:tomorrow, elems:elems, meta:["name"]}).then(function(r){
         if(r&&r.error) throw new Error("acis: "+r.error);          // ACIS reports errors as {"error":...} with HTTP 200
         if(!r||!r.data||!r.data.length) throw new Error("acis: no data");
-        return climCells(r.data[0],showSnow,per);
+        var cells=climCells(r.data[0],showSnow,per), next=r.data[1];
+        cells.normals={};
+        cells.normals[today]={hi:cells.normHi,lo:cells.normLo};
+        if(next&&next[0]===tomorrow){ var n=climCells(next,showSnow,per); cells.normals[tomorrow]={hi:n.normHi,lo:n.normLo}; }
+        return cells;
       });
     }
-    function paint(c,borrowedFrom){
+    /* The backup station's lookup or figures can fail on their own. One quick second try, because
+       giving up here swaps every figure on the card for another airport's. Null: no backup exists. */
+    function borrow(retry){
+      return Promise.resolve(retry?deepStation(current.lat,current.lon):deep).then(function(d){
+        if(d&&d.sid) return d.sid===st.sid?null:ask(d.sid).then(function(c){return {station:d,cells:c};});
+        if(deepStationFailed(current.lat,current.lon)) throw new Error("backup station lookup failed");
+        return null;
+      }).catch(function(e){
+        if(retry||isAbort(e)||!fresh()) throw e;
+        return new Promise(function(resolve){setTimeout(resolve,1500);}).then(function(){ if(!fresh()) throw e; return borrow(true); });
+      });
+    }
+    function paint(c,borrowedFrom,backupFailed){
       feedUpdate("climate",climAllOK(c,showSnow)?"ready":"partial");
       var cells=""
         +'<div class="cn-cell"><span class="cn-lbl">Temp \u00b7 month</span>'+fmtDep(c.t1.ok?c.t1.v:null,"\u00b0")+'</div>'
@@ -1384,7 +1449,8 @@ function loadClimate(){
           src.innerHTML="Month &amp; year figures from <b>"+esc(shortStn(borrowedFrom))+"</b> \u2014 "
             +esc(shortStn(st.name||st.sid))+" has too many missing days";
         }else if(!climAllOK(c,showSnow)){
-          src.innerHTML="Some figures unavailable \u2014 <b>"+esc(shortStn(st.name||st.sid))+"</b> has gaps in its record";
+          src.innerHTML="Some figures unavailable \u2014 <b>"+esc(shortStn(st.name||st.sid))+"</b> has gaps in its record"
+            +(backupFailed?", and the backup station could not be checked":"");
         }else src.innerHTML="";
       }
       renderVsNormal();
@@ -1395,20 +1461,21 @@ function loadClimate(){
     return ask(st.sid).then(function(local){
       if(!fresh()) return;   // user moved while this was in flight
       climate.normHi=local.normHi; climate.normLo=local.normLo; climate.normDate=today;   // normals are gap-free \u2014 always local
-      if(climAllOK(local,showSnow) || !deep || !deep.sid || deep.sid===st.sid){ paint(local,""); return; }
+      climate.normals=local.normals;
+      if(climAllOK(local,showSnow)){ paint(local,""); return; }
       // Local station is too gappy for the running totals. Month/year anomalies are broad-scale,
       // so a complete nearby record beats four dashes \u2014 borrowed as a COHERENT set from ONE
       // station (mixing sources per cell would be impossible to reason about) and attributed.
-      return ask(deep.sid).then(function(dc){
+      return borrow(false).then(function(b){
         if(!fresh()) return;
-        if(climAllOK(dc,showSnow)) paint(dc,deep.name||deep.sid);
+        if(b&&climAllOK(b.cells,showSnow)) paint(b.cells,b.station.name||b.station.sid);
         else paint(local,"");
-      }).catch(function(){ if(fresh()) paint(local,""); });
+      }).catch(function(){ if(fresh()) paint(local,"",true); });
     });
   }).catch(function(){
     if(!fresh()) return;   // a superseded request must not paint an error over the new place
     feedUpdate("climate","unavailable");
-    climate.normHi=null; climate.normLo=null; renderVsNormal(); renderTheCall(true);
+    climate.normHi=null; climate.normLo=null; climate.normals={}; renderVsNormal(); renderTheCall(true);
     grid.innerHTML='<div class="empty">Climate normals unavailable. <a href="https://xmacis.rcc-acis.org/" target="_blank" rel="noopener">xmACIS ↗</a></div>';
   });
 }
@@ -1624,7 +1691,7 @@ function loadStationPlot(){
   // Data acquisition is independent of map initialization; renderStationLayer waits for the map.
   var checked=0;
   var jobs=STN_LIST.map(function(s){
-    return getJSON(API+"/stations/"+s.id+"/observations/latest").then(function(d){
+    return latestObservation(s.id).then(function(d){
       if(seq!==stationRequestSeq) return null;
       var p=(d&&d.properties)||{};
       var values=WeatherContracts.observation(d,Date.now(),WeatherContracts.policy.stationRetention,false);
@@ -1794,21 +1861,33 @@ function fetchSpcThreats(signal){
   return Promise.all([1,2].map(function(day){
     if(!RISK_READY.spc||!RISK_READY.threats) return Promise.resolve(null);
     // The categorical product sets the expected issuance; each threat layer must match it.
-    return getJSON(SPC_URL+RISK_LAYERS.spc[day-1]+"/query?where=1%3D1&outFields=valid,expire,issue&returnGeometry=false&resultRecordCount=1&f=json",null,signal)
+    return getJSON(SPC_URL+RISK_LAYERS.spc[day-1]+"/query?where=1%3D1&outFields=dn,valid,expire,issue&returnDistinctValues=true&returnGeometry=false&f=json",null,signal)
       .then(function(d){
         if(!fresh()||!WeatherContracts.arcgis(d)||!d.features.length) return null;
         var period=spcOutlookPeriod(d.features[0].attributes,day,nowMs); if(!period) return null;
+        // General thunder at most, nationwide: SPC has no probabilities to draw.
+        var quiet=spcThreatProductCurrent(d,period)&&d.features.every(function(f){return typeof f.attributes.dn==="number"&&f.attributes.dn<=2;});
         return Promise.all(["tornado","wind","hail"].map(function(kind){
           var layer=SPC_THREAT_LAYERS[day-1][kind];
           return pointQuery(SPC_URL,layer,"dn,valid,expire,issue",signal).then(function(data){
             if(!fresh()) return null;
             if(data.features.length) return spcThreatProbability(data,period);
             // Distinct timestamps also reject a layer mixing products during an update.
-            // A globally empty layer cannot prove its issuance and stays unavailable.
+            // A globally empty layer cannot prove its own issuance; see below.
             return getJSON(SPC_URL+layer+"/query?where=1%3D1&outFields=valid,expire,issue&returnDistinctValues=true&returnGeometry=false&f=json",null,signal)
-              .then(function(product){return spcThreatProbability(data,period,product);});
+              .then(function(product){
+                if(WeatherContracts.arcgis(product)&&!product.exceededTransferLimit&&!product.features.length) return "empty";
+                return spcThreatProbability(data,period,product);
+              });
           }).catch(function(){return null;});
-        })).then(function(values){return {period:period,values:values};});
+        })).then(function(values){
+          /* SPC leaves a hazard's layer empty when it draws no area anywhere in the country. That is
+             a forecast, not an outage, once something else proves this outlook is out: another
+             hazard's layer with the same issuance, or a categorical outlook with no severe area. */
+          var proven=quiet||values.some(function(v){return typeof v==="number";});
+          var none=values.map(function(v){return v==="empty"&&proven;});
+          return {period:period,none:none,values:values.map(function(v,i){return none[i]?0:v==="empty"?null:v;})};
+        });
       }).catch(function(){return null;});
   })).then(function(days){
     // Overnight the new Day 1 can cover the same day as a Day 2 that SPC has not replaced yet.
@@ -1826,6 +1905,35 @@ function acisPost(call,params){
   },locSignal());
 }
 
+/* Every climate airport the two pickers below can choose for a point in the St. Louis forecast area
+   (checked against ACIS on a 0.05-degree grid, Dec 23 2026). Naming them takes ACIS about a second.
+   The equivalent bounding-box search takes 10-40 seconds and often outlives the request timeout,
+   which used to drop the backup station and change every departure on the card. The pickers still
+   apply their own distance, record-length and still-reporting rules, and still search the box if
+   nothing here fits. */
+var CLIMATE_AIRPORTS=["STL","SUS","SET","CPS","COU","JEF","FAM","VIH","UIN","SPI","MDH","MVN","IRK","AIZ","TBN","CGI",
+  "BRL","MTO","DEC","BMI","ILX","PIA","OTM","SGF","POF","PAH","BPK","UNO","FLP","H63","MAW","ARG","EVV","HUF","JOT","SZL","DMO",
+  "13301","13991","14969","23909","54808","93957","94953"];
+var _airportMeta=null;
+function climateAirports(){
+  var seq=locSeq;
+  if(!_airportMeta||_airportMeta.seq!==seq){
+    var p=acisPost("StnMeta",{sids:CLIMATE_AIRPORTS, elems:["maxt","mint","pcpn"], meta:["name","sids","ll","valid_daterange"]});
+    var done=function(){ if(_airportMeta&&_airportMeta.rows===p) _airportMeta=null; };   // share the flight, not the result
+    _airportMeta={seq:seq,rows:p}; p.then(done,done);
+  }
+  return _airportMeta.rows;
+}
+function inBox(s,box){ return !!s.ll&&s.ll[0]>=box[0]&&s.ll[0]<=box[2]&&s.ll[1]>=box[1]&&s.ll[1]<=box[3]; }
+/* pick(rows) returns a station or null. The wide search runs only when the named airports have none. */
+function pickClimateStation(box,elems,pick){
+  return climateAirports().then(function(r){
+    var best=pick(((r&&r.meta)||[]).filter(function(s){return inBox(s,box);}));
+    if(best) return best;
+    return acisPost("StnMeta",{bbox:box, elems:elems, meta:["name","sids","ll","valid_daterange"]}).then(function(w){return pick((w&&w.meta)||[]);});
+  });
+}
+
 // Find the nearest station that actually reports TEMPERATURE (not a precip-only CoCoRaHS gauge).
 // Cache per rounded location; fall back to KSTL (St. Louis Lambert) if nothing suitable is found.
 function climStation(lat,lon){
@@ -1833,9 +1941,9 @@ function climStation(lat,lon){
   if(_climStationCache[key]) return Promise.resolve(_climStationCache[key]);
   var d=0.9, bbox=[lon-d, lat-d, lon+d, lat+d];
   // Require maxt+mint+pcpn so we only get full climate stations; valid_daterange lets us screen out inactive ones
-  var p=acisPost("StnMeta",{bbox:bbox, elems:["maxt","mint","pcpn"], meta:["name","sids","ll","valid_daterange"]}).then(function(r){
-    var now=new Date(), best=null, bestScore=-1;
-    (r.meta||[]).forEach(function(s){
+  var p=pickClimateStation(bbox,["maxt","mint","pcpn"],function(rows){
+    var now=new Date(), best=null, bestScore=-1e9;
+    rows.forEach(function(s){
       if(!s.ll||!s.sids||!s.sids.length) return;
       // must have a temperature record that is still current (ends within the last ~2 years)
       var dr=s.valid_daterange||[];
@@ -1849,6 +1957,8 @@ function climStation(lat,lon){
       var score=(firstOrder?1000:0) - dist*100;   // airports win, then nearest
       if(score>bestScore){ bestScore=score; best=s; }
     });
+    return best;
+  }).then(function(best){
     if(!best) throw new Error("no temp station");
     var sid=null;
     best.sids.forEach(function(s){ var p=s.split(" "); if(p[1]==="3"&&!sid) sid=p[0]; }); // FAA
@@ -1876,9 +1986,9 @@ function deepStation(lat,lon){
   var key=lat.toFixed(1)+","+lon.toFixed(1);
   if(_deepCache[key]!==undefined) return Promise.resolve(_deepCache[key]);
   var d=1.8, bbox=[lon-d, lat-d, lon+d, lat+d];
-  var p=acisPost("StnMeta",{bbox:bbox, elems:["maxt"], meta:["name","sids","ll","valid_daterange"]}).then(function(r){
+  var p=pickClimateStation(bbox,["maxt"],function(rows){
     var now=new Date(), best=null, bestDist=1e9;
-    (r.meta||[]).forEach(function(s){
+    rows.forEach(function(s){
       if(!s.ll||!s.sids||!s.sids.length) return;
       var dr=(s.valid_daterange||[])[0];
       if(!dr||!dr[0]||!dr[1]) return;
@@ -1891,6 +2001,8 @@ function deepStation(lat,lon){
       var dist=Math.sqrt(Math.pow(s.ll[0]-lon,2)+Math.pow(s.ll[1]-lat,2));
       if(dist<bestDist){ bestDist=dist; best=s; }
     });
+    return best;
+  }).then(function(best){
     if(!best){ _deepCache[key]=null; return null; }
     var sid=null;
     best.sids.forEach(function(s){ var q=s.split(" "); if(q[1]==="3"&&!sid) sid=q[0]; });
@@ -1903,6 +2015,9 @@ function deepStation(lat,lon){
   _deepCache[key]=p;
   return p;
 }
+
+/* A completed search that found nothing is remembered as null; a failed one is not remembered. */
+function deepStationFailed(lat,lon){ return _deepCache[lat.toFixed(1)+","+lon.toFixed(1)]===undefined; }
 
 function observationStationsFor(lat,lon,maxMiles){
   return pointsFor(lat,lon).then(function(pt){

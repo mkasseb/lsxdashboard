@@ -61,8 +61,9 @@
 // v23: airport record rows are revalidated independently of saved NWS markup.
 // v24: older daily markup can present an unknown rain chance as 0%; it cannot be revalidated.
 // v25: compact hourly summaries replace the older multi-row chip layout.
-var SNAP_KEY="lsxSnap_v25", snapRestored=false;
-try{ ["lsxSnap_v1","lsxSnap_v3","lsxSnap_v4","lsxSnap_v5","lsxSnap_v6","lsxSnap_v7","lsxSnap_v8","lsxSnap_v9","lsxSnap_v10","lsxSnap_v11","lsxSnap_v12","lsxSnap_v13","lsxSnap_v14","lsxSnap_v15","lsxSnap_v16","lsxSnap_v17","lsxSnap_v18","lsxSnap_v19","lsxSnap_v20","lsxSnap_v21","lsxSnap_v22","lsxSnap_v23","lsxSnap_v24"].forEach(function(k){ localStorage.removeItem(k); }); }catch(e){}   // don't let dead snapshots crowd the live one
+// v26: totals from an incomplete station record are withheld; a v25 copy could still show one.
+var SNAP_KEY="lsxSnap_v26", snapRestored=false;
+try{ ["lsxSnap_v1","lsxSnap_v3","lsxSnap_v4","lsxSnap_v5","lsxSnap_v6","lsxSnap_v7","lsxSnap_v8","lsxSnap_v9","lsxSnap_v10","lsxSnap_v11","lsxSnap_v12","lsxSnap_v13","lsxSnap_v14","lsxSnap_v15","lsxSnap_v16","lsxSnap_v17","lsxSnap_v18","lsxSnap_v19","lsxSnap_v20","lsxSnap_v21","lsxSnap_v22","lsxSnap_v23","lsxSnap_v24","lsxSnap_v25"].forEach(function(k){ localStorage.removeItem(k); }); }catch(e){}   // don't let dead snapshots crowd the live one
 var SNAP_PARTS=Object.keys(FEEDS).reduce(function(parts,k){return parts.concat((FEEDS[k].snapshot||[]).map(function(p){return Object.assign({feed:k},p);}));},[]);
 function saveSnapshot(){
   // Mid-transition the DOM still shows the OLD place while `current` is already the new one --
@@ -116,14 +117,20 @@ function saveSnapshotIdle(){
 function showSnapBar(t){
   var bar=document.getElementById("snapBar"), txt=document.getElementById("snapBarText");
   if(!bar||!txt) return;
-  txt.textContent="Saved view from "+new Date(t).toLocaleTimeString("en-US", {timeZone:WEATHER_TZ,hour:"numeric",minute:"2-digit"})+" · fetching live data…";
+  txt.textContent="Saved view from "+new Date(t).toLocaleTimeString("en-US", {timeZone:WEATHER_TZ,hour:"numeric",minute:"2-digit"})+" · updating…";
   bar.classList.add("show");
 }
 function resolveSnapBar(){
   var bar=document.getElementById("snapBar"), txt=document.getElementById("snapBarText");
   if(!bar||!bar.classList.contains("show")) return;
   if(!Object.keys(savedParts).length){ bar.classList.remove("show","offline"); return; }
-  var failed=Object.keys(feedChecks).some(function(k){return feedChecks[k].status==="unavailable";});
+  // A refresh still under way is not an outage. Give it a minute before judging.
+  if(refreshInFlight&&Date.now()-lastAttempt<60000) return;
+  // Sections that load on demand keep their own "saved" label; nothing has gone wrong with them.
+  if(!Object.keys(savedParts).some(function(id){return feedRequested(savedParts[id]);})){ bar.classList.remove("show","offline"); return; }
+  var now=Date.now(), failed=Object.keys(feedChecks).some(function(k){
+    return feedRequested(k)&&["unavailable","stale"].indexOf(feedState(feedChecks[k],now,FEEDS[k].age))>=0;
+  });
   if(failed&&txt){
     bar.classList.add("offline");
     txt.textContent="Some saved data remain unverified. Check each card's timestamp; current weather services are partly unavailable.";

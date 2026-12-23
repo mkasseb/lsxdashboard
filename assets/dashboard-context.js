@@ -691,6 +691,9 @@ var RAIN_WINDOWS=[
   {key:"d3",label:"Last 3 days",subset:"nws_precip_last3days_conus",maxAge:36*3600000},
   {key:"d7",label:"Last 7 days",subset:"nws_precip_last7days_conus",maxAge:36*3600000}
 ];
+/* The rolling 24-hour grid can have no value here for hours at a time. The daily analysis covers the
+   24 hours ending 12Z, so it stands in under its own end time until the rolling one returns. */
+var RAIN_LAST_DAY={subset:"nws_precip_1day_conus",maxAge:36*3600000};
 /* "11/15/2026 2:00:00 AM" (UTC, as the service formats footprint dates) or epoch milliseconds. */
 function rfcTime(v){
   if(typeof v==="number") return isFinite(v)?v:NaN;
@@ -708,12 +711,21 @@ function rainfallFromIdentify(results,nowMs){
     if(a["Service Pixel Value"]!=null&&a.name) value[String(a.name)]=a["Service Pixel Value"];
   });
   var out={windows:[],known:0};
-  RAIN_WINDOWS.forEach(function(w){
+  function read(w){
     var t=issued[w.subset], raw=value[w.subset], v=(raw==null||raw===""||/nodata/i.test(String(raw)))?NaN:Number(raw);
     var ok=isFinite(v)&&v>=0&&v<100&&isFinite(t)&&t<=nowMs+10*60000&&nowMs-t<=w.maxAge;
-    out.windows.push({key:w.key,label:w.label,inches:ok?v:null,through:isFinite(t)?t:null,
-      reason:ok?"":(!isFinite(t)?"no reference time":nowMs-t>w.maxAge?"analysis is out of date":"no value at this point")});
-    if(ok) out.known++;
+    return {key:w.key,label:w.label,inches:ok?v:null,through:isFinite(t)?t:null,
+      reason:ok?"":(!isFinite(t)?"no reference time":nowMs-t>w.maxAge?"analysis is out of date":"no value at this point")};
+  }
+  RAIN_WINDOWS.forEach(function(w){
+    var x=read(w);
+    if(w.key==="h24"&&x.inches==null){
+      var day=read(RAIN_LAST_DAY);
+      if(day.inches!=null) x={key:w.key,label:"24 h ending "+weatherTime(day.through,{weekday:"short",hour:"numeric"}),
+        inches:day.inches,through:day.through,note:"latest complete day",reason:""};
+    }
+    out.windows.push(x);
+    if(x.inches!=null) out.known++;
   });
   return out;
 }
@@ -814,13 +826,13 @@ function renderStory(stories){
   if(typeof scheduleMasonry==="function") scheduleMasonry();
 }
 function rainAmount(v){ return v==null?null:(v<0.005?"0.00":v.toFixed(2))+"″"; }
-function renderRainfall(r){
+function renderRainfall(r,retrying){
   var el=document.getElementById("rain"); if(!el) return;
   var html;
-  if(!r) html='<p class="empty">Observed rainfall is unavailable. <a href="https://water.noaa.gov/" target="_blank" rel="noopener">NWPS precipitation ↗</a></p>';
+  if(!r) html='<p class="empty">Observed rainfall is unavailable'+(retrying?" right now. Trying again shortly":"")+'. <a href="https://water.noaa.gov/" target="_blank" rel="noopener">NWPS precipitation ↗</a></p>';
   else html='<div class="rain-grid">'+r.windows.map(function(w){
     return '<div class="rain-item"><div class="k">'+esc(w.label)+'</div>'
-      +(w.inches!=null?'<div class="v">'+rainAmount(w.inches)+'</div><div class="s">through '+esc(weatherTime(w.through,{weekday:"short",hour:"numeric"}))+' CT</div>'
+      +(w.inches!=null?'<div class="v">'+rainAmount(w.inches)+'</div><div class="s">'+(w.note?esc(w.note):'through '+esc(weatherTime(w.through,{weekday:"short",hour:"numeric"}))+' CT')+'</div>'
         :'<div class="v cc-gap">—</div><div class="s">'+esc(w.reason)+'</div>')+'</div>';
   }).join("")+'</div>';
   if(el.innerHTML!==html) el.innerHTML=html;

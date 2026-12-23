@@ -460,6 +460,56 @@ async function main() {
       assert.match(await p.locator('#cnGrid').innerText(),/\+2\.0°/);
       assert.doesNotMatch(await p.locator('#cnGrid').innerText(),/\+9\.0°/);
     });
+    // Figures recorded from ACIS on Dec 23 2026: Spirit was missing 9 days of rain and 15 of snow.
+    for(const [name,failures] of [['',0],[' after one failed backup lookup',1],[' and withholds gappy totals when the backup stays down',9]])
+    await run('an incomplete climate record borrows Lambert'+name,async p=>{
+      const state=await p.evaluate(async failures=>{
+        stopSchedule();locSeq++;_climStationCache={};_deepCache={};climate.station=null;ctx.ready=false;
+        const dates=Array(3).fill(['1930-01-01',weatherParts().key]);
+        const spirit={name:'ST LOUIS SPIRIT OF ST LOUIS AP',sids:['SUS 3'],ll:[-90.66,38.66],valid_daterange:Array(3).fill(['1987-10-01',weatherParts().key])};
+        const lambert={name:'ST LOUIS LAMBERT INTL AIRPORT',sids:['STL 3'],ll:[-90.37,38.75],valid_daterange:dates};
+        climStation=()=>Promise.resolve({sid:'SUS',name:spirit.name});
+        let lookups=0;const wide=[];
+        acisPost=(endpoint,q)=>{
+          if(endpoint==='StnMeta'){if(q.bbox)wide.push(q);return ++lookups<=failures?Promise.reject(new Error('timed out')):Promise.resolve({meta:[spirit,lambert]});}
+          const rows=q.sid==='SUS'?[43,25,['5.46',1],['2.69',1],['-0.40',1],['-4.10',9],['M',15]]:[42,27,['6.59',1],['3.16',1],['-0.47',1],['4.09',1],['6.0',2]];
+          return Promise.resolve({data:[[q.sdate,...rows],[q.edate,...rows]]});
+        };
+        climate.fcHi=57;climate.fcLo=21;climate.fcHiDate=weatherParts().key;
+        const next=calendarDate(climate.fcHiDate);next.setUTCDate(next.getUTCDate()+1);climate.fcLoDate=next.toISOString().slice(0,10);
+        await loadClimate();
+        return {grid:document.getElementById('cnGrid').innerText,note:document.getElementById('cnSrc').innerText,today:document.getElementById('cnToday').innerText,wide:wide.length,status:feedChecks.climate.status};
+      },failures);
+      assert.equal(state.wide,0,'the slow bounding-box search is not needed');
+      assert.match(state.today,/normal 43°[\s\S]*normal 25°/,'tonight\'s low is compared with tomorrow\'s normal');
+      assert.doesNotMatch(state.grid,/4\.10/,'a total with nine missing days is never shown');
+      if(failures<2){
+        assert.match(state.grid,/\+6\.6°[\s\S]*\+3\.2°[\s\S]*-0\.47[\s\S]*\+4\.09/);assert.match(state.note,/figures from St Louis Lambert/);assert.equal(state.status,'ready');
+      }else{assert.match(state.note,/backup station could not be checked/);assert.equal(state.status,'partial');}
+    });
+    await run('saved-data banner stays quiet during a refresh and speaks up after a real failure',async p=>{
+      const read=()=>p.evaluate(()=>{const b=document.getElementById('snapBar');return [b.classList.contains('show'),b.classList.contains('offline'),b.innerText.trim()];});
+      await p.evaluate(()=>{
+        stopSchedule();savedParts={daily:'daily'};feedChecks.aqi.status='unavailable';
+        window.reviewFlight=refreshInFlight;refreshInFlight=Promise.resolve();lastAttempt=Date.now();showSnapBar(Date.now()-60000);resolveSnapBar();
+      });
+      let [show,amber,text]=await read();assert(show&&!amber);assert.match(text,/updating…/);
+      await p.evaluate(()=>{refreshInFlight=null;resolveSnapBar();});
+      [show,amber,text]=await read();assert(show&&amber);assert.match(text,/unverified/);
+      await p.evaluate(()=>{deferredFeeds.daily=false;resolveSnapBar();});
+      [show]=await read();assert(!show,'a section that loads on demand is not an outage');
+    });
+    await run('Sources names every counted feed, problems first, with alerts and radar',async p=>{
+      const rows=await p.evaluate(()=>{
+        stopSchedule();feedUpdate('hazards','unavailable');feedUpdate('cpc','ready');document.getElementById('sourcesPanel').open=true;
+        const listed=k=>document.querySelectorAll('#sourcesList #fresh-'+k+',#sourcesList #source-'+k).length;
+        const y=k=>document.querySelector('#sourcesList #fresh-'+k+',#sourcesList #source-'+k).getBoundingClientRect().top;
+        return {counts:Object.keys(FEEDS).filter(k=>FEEDS[k].tracked!==false).map(k=>[k,listed(k)]).filter(x=>x[1]!==1),
+          hazards:document.getElementById('source-hazards').textContent,first:y('hazards')<y('cpc'),alerts:document.getElementById('source-alerts').textContent,radar:document.getElementById('source-radar').textContent};
+      });
+      assert.deepEqual(rows.counts,[],'each feed is listed exactly once');
+      assert.match(rows.hazards,/Hazards outlook: Unavailable/);assert(rows.first);assert.match(rows.alerts,/^Alerts:/);assert.match(rows.radar,/^Radar:/);
+    });
     await run('malformed basemap style permits a successful retry', async p => {
       let calls = 0;
       await p.route('https://tiles.openfreemap.org/styles/**', r => r.fulfill({json:++calls === 1 ? {} : {

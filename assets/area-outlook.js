@@ -42,6 +42,9 @@ function createAreaOutlook(sites,coverage,renderAlerts){
   // Before the 12 UTC rollover, Day 1 can still be yesterday's outlook.
   const dayLabel=(period,now)=>weatherParts(period.start).key<weatherParts(now).key?
     "through "+when(period.end):weekday(period.start);
+  // Headlines speak from now, so the current day is "today" or "tonight", not its own name.
+  const headlineDay=(period,now)=>weatherParts(period.start).key!==weatherParts(now).key?dayLabel(period,now):
+    weatherParts(now).hour>=18?"tonight":"today";
   const outlooks=[1,2,3].map(day=>({day}));
   let loading=false, nextCheck=0, fallback="", lastRender="";
   const fresh=(issued,now)=>WeatherContracts.sourceState(issued,now,WeatherContracts.policy.localForecastAge).state==="ready";
@@ -90,7 +93,7 @@ function createAreaOutlook(sites,coverage,renderAlerts){
   const strongest=risks=>risks.filter(r=>r?.level>0).sort((a,b)=>b.level-a.level)[0];
   function context(now){
     const peak=strongest(currentRisks(now));
-    return peak?"Severe storms possible "+dayLabel(peak.period,now):"";
+    return peak?"Severe storms possible "+headlineDay(peak.period,now):"";
   }
 
   async function loadSite(s){
@@ -189,7 +192,7 @@ function createAreaOutlook(sites,coverage,renderAlerts){
     if(peak){
       const t=peak.period.start;
       const {where,towns}=peak.areas[0];
-      candidates.push({score:peak.level>=2?100:80,t,magnitude:peak.level,text:"Severe storms possible "+dayLabel(peak.period,now)+" · "+where,
+      candidates.push({score:peak.level>=2?100:80,t,magnitude:peak.level,text:"Severe storms possible "+headlineDay(peak.period,now)+" · "+where,
         action:labels[peak.level]+" risk ("+peak.level+"/5)"+(towns?", including "+towns:"")+". Review your shelter plan and check updates."});
     }
     const missing=[];

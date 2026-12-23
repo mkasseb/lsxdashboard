@@ -10,8 +10,8 @@
 #     custom domain. 'unsafe-inline' is the honest choice rather than a policy that silently fails.
 #
 #   · What IS worth locking down is where data can go. This page pulls from a fixed set of public
-#     NOAA / Open-Meteo endpoints (plus the Iowa Environmental Mesonet's storm reports, fetched only
-#     during the storm layout) and talks to nothing else. connect-src below is the real control:
+#     NOAA / Open-Meteo endpoints (plus the Iowa Environmental Mesonet: storm reports during the storm
+#     layout, and airport METARs when the NWS API's own reports are late) and talks to nothing else. connect-src below is the real control:
 #     it means a future bug (or a compromised CDN dependency) cannot exfiltrate to an arbitrary host.
 #
 # Keep in sync with the origins the app actually uses — every entry was taken from an audit of the
