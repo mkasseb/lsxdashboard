@@ -315,7 +315,8 @@
     & header .brand h1{font-size:21px}
     & header .brand-word{font-size:18px}
     & header .header-right{width:auto;gap:4px}
-    & header #nowCheck{font-size:12px}
+    & header #nowCheck{font-size:12px;white-space:nowrap}
+    & header .check-word{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
     & #stickyPlace{white-space:normal;overflow-wrap:anywhere;line-height:1.2}
     & header #refresh{flex-shrink:1}
     & #main .now-stack #currentCard #dayAhead a{display:none}

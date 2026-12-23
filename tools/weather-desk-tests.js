@@ -604,6 +604,10 @@ async function checkScene(start){
           if(size<11.9)out.add(size.toFixed(1)+' '+(e.id||e.getAttribute('class')||e.tagName)+': '+n.data.trim().slice(0,20));}
         return [...out];});
       assert.deepEqual(small,[],'type under 12px at '+width+' '+scope);
+      // Larger type must not push one header control over another.
+      const gap=await p.evaluate(()=>{const r=document.createRange();r.selectNodeContents(document.querySelector('header .brand'));
+        const right=Math.max(...[...r.getClientRects()].map(q=>q.right));return document.querySelector('.header-right').getBoundingClientRect().left-right;});
+      assert(gap>=0,'the site name is not covered at '+width+' '+scope+': '+gap);
       assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no sideways scroll at '+width+' '+scope);
     }finally{await s.context.close();}
   })));

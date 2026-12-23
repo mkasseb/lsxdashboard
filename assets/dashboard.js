@@ -86,7 +86,8 @@ function freshnessCheck(){
   if(check){
     var ok=feedState(reading,now,FEEDS.current.age)==="ready";
     var checked=ok?"Station checked "+weatherTime(reading.successAt,{hour:"numeric",minute:"2-digit"})+" CT":"";
-    if(check.textContent!==checked) check.textContent=checked;
+    // Phones show "Station 12:58 PM CT": at a readable size the whole line would cover the name.
+    if(check.textContent!==checked) check.innerHTML=checked.replace("checked ",'<span class="check-word">checked </span>');
   }
   if(btn) btn.title=notice;   // Visible action and check time name the button. The title describes feed health.
   var footer=document.getElementById("lastUpdate");
