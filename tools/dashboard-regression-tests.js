@@ -195,7 +195,19 @@ async function main() {
       assert.equal(await p.locator('#currentCard .feed-sources').count(),0,'Cards carry no per-card source disclosure');
       const sources=p.locator('#sourcesPanel');
       assert.equal(await p.locator('#sourcesList #fresh-current').count(),1,'Healthy clocks live in the footer panel');
-      await sources.locator('summary').click();assert(await p.locator('#fresh-current').isVisible());
+      // Reaching the footer loads the story and climate cards. Let them finish moving the page:
+      // a shift while the button is down sends the click somewhere else.
+      const summary=sources.locator('summary');
+      await summary.scrollIntoViewIfNeeded();
+      await p.waitForFunction(()=>{
+        const y=Math.round(document.querySelector('#sourcesPanel summary').getBoundingClientRect().top+scrollY);
+        const s=window.__settled||(window.__settled={y:null,n:0});
+        s.n=s.y===y&&!Object.values(feedChecking).some(Boolean)?s.n+1:0;s.y=y;return s.n>=8;
+      },null,{polling:50});
+      await summary.click();
+      await p.waitForFunction(()=>document.querySelector('#sourcesPanel').open,null,{timeout:5000})
+        .catch(()=>assert.fail('Sources & freshness opens on a click'));
+      assert(await p.locator('#fresh-current').isVisible(),'An open panel shows the station clock');
       assert.match(await p.locator('#fresh-current').innerText(),/checked.*source/);
       await sources.locator('summary').click();
       for(const status of ['unavailable','partial','saved','stale']){
