@@ -118,10 +118,12 @@ async function main(){
     for(const id of ['cpcCard','droughtCard']){
      const toggle=p.locator('#'+id+' .context-toggle');
      assert.equal(await toggle.getAttribute('aria-expanded'),'true','Link did not collapse card');
+     // A browser may deliver the click just after the tap resolves. Wait for it; a lost tap still fails.
+     const becomes=value=>p.waitForFunction(([id,value])=>document.querySelector('#'+id+' .context-toggle').getAttribute('aria-expanded')===value,[id,value],{timeout:5000}).catch(()=>{throw new Error(id+' did not become aria-expanded='+value);});
      if(touch)await toggle.tap();else await toggle.press('Enter');
-     assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+     await becomes('false');
      if(touch)await toggle.tap();else await toggle.press('Space');
-     assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+     await becomes('true');
     }
     await p.locator('#riskHelp summary').click();
     await p.evaluate(()=>Promise.all([loadCpc(),loadHazards(),loadDrought(),loadSpc()]));
