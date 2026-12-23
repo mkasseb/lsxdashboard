@@ -263,5 +263,5 @@ function startMapRuntime(){
 document.addEventListener("click",function(e){
   if(e.target.closest('[data-retry-maps],[data-load-maps],#rsTabs,#rsFull,[data-radar-source],#jumpNav a[href="#radarCard"]')) requestMaps();
 });
-document.addEventListener('change',function(e){if(e.target.id==='radarProduct')requestMaps();});
+document.addEventListener('change',function(e){if(e.target.matches('#radarProduct,[name="radarLayer"]'))requestMaps();});
 document.addEventListener("click",function(e){if(e.target.closest('[data-load-stations]'))requestContext("stations");});

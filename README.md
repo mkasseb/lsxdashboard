@@ -196,7 +196,7 @@ validation and cached freshness calls, not whole-page load time. On one local No
 cached check. Selected payloads were 2,793/5,693 bytes; timings vary by machine and browser.
 
 `node tools/feed-health.js /tmp/feed-health.json` checks keyless live points, daily/hourly forecasts,
-KSUS observations, alerts, LSX discussion, AQI, UV, a river gauge, KLSX radar capabilities, map style,
+KSUS observations, alerts, LSX discussion, AQI, UV, a river gauge, KLSX and precipitation-type radar products, map style,
 SPC named layers, seven-day rainfall metadata and the deployed daily/hourly NBM JSON. NBM checks reuse
 the dashboard's validators at the supported Lake St. Louis point: native provenance, units, quartiles,
 coverage and the exact 24-hour source-age limit. Daily requires the published 18 native intervals;
@@ -241,7 +241,7 @@ All feeds are keyless. The sources have different attribution and reuse terms; s
 | Feed | Used for |
 |---|---|
 | `api.weather.gov` | Forecast, 24–72-hour views, grid event precipitation totals + gusts, station obs, active alerts, AFD + mesoscale discussion text, county zones |
-| `opengeo.ncep.noaa.gov` (WMS) | KLSX super-resolution base reflectivity/velocity (default local view), regional reflectivity mosaic, per-product scan times and station legends |
+| `opengeo.ncep.noaa.gov` (WMS) | KLSX super-resolution base reflectivity/velocity (default local view), storm-total and one-hour rain, hydrometeor classes; regional reflectivity mosaic and precipitation type; per-product scan times and station legends |
 | `mapservices.weather.noaa.gov` | SPC convective outlooks and separate tornado/wind/hail probabilities; fire outlooks and mesoscale discussion polygons; watch county fills; WPC excessive rainfall, winter storm severity, QPF and probabilistic snow/ice (days 1–3, in season or with a WSSI impact); River Forecast Center QPE observed rainfall (24 hours, 3 and 7 days); CPC 6–10/8–14 day, hazards, and drought outlooks |
 | `www.weather.gov` | NWS St. Louis Weather Story: the office's graphicast XML (titles, captions, valid times) and its graphics |
 | `services5.arcgis.com` | Current U.S. Drought Monitor classification |
@@ -310,9 +310,10 @@ The full design rationale — what each decision replaced, and why — lives in
   in the next six hours) shrinks it to 16:9 / 2:1; the storm layout zooms it to county scale. The same map and explored camera survive resizing;
   radar and satellite stack on one Leaflet map; the loop targets a 60-minute span, not a sweep
   count; and a dead tile layer is detected per layer so it can never read as clear skies.
-  Local KLSX defaults to super-resolution reflectivity; a product selector offers radial velocity
-  in knots, with NOAA's own product legend and a direction explanation. Regional retains the
-  multi-radar mosaic. The source/product preference is saved separately from layer visibility;
+  Local KLSX defaults to super-resolution reflectivity; the Layers menu also offers
+  radial velocity, precipitation type, storm-total rain, one-hour rain and what the radar sees
+  (hydrometeor classes). Each has its own key and a one-line note about its limits. Regional
+  retains the multi-radar mosaic. The source/product preference is saved separately from layer visibility;
   switching discards the old radar pool and ignores late metadata while preserving the map,
   explored camera, satellite and warning shapes. A station outage is labeled and leaves Regional
   available explicitly. `tools/radar-product-tests.js` covers these transitions and failures.

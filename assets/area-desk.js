@@ -25,7 +25,7 @@ var AreaDesk=WeatherDesk&&(function(){
   get("radarTime").before(radarStamp);
   const metroFit=take("metroFit"), echoNote=take("echoNote");
   radarStamp.append(get("radarTime"),metroFit,fit);
-  document.querySelector("#radarCard .radar-options").append(take("areaPlot"));
+  get("layerOver").append(take("areaPlot"));
   const plot=get("areaPlotMode"), plotStatus=take("areaPlotStatus");
   get("rsLegend").after(plotStatus);
   plotStatus.after(echoNote);

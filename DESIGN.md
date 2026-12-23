@@ -1259,3 +1259,33 @@ calls its own threat low or decreased ranks below the others in its step. The wo
 quoted exactly and never joined to the forecast. An overdue hourly feed gives no local match. The
 St. Louis area view keeps NWS order, because the whole region is its subject. Active alerts sit
 above all of this. `tools/fixtures/weather/lsx-front-2026-12-23.json` holds that day's real text.
+
+## December 2026: more radar layers, one table
+
+`RADAR_PRODUCTS` in `radar-map.js` is the only place that knows how radar products differ: which
+server carries each one, its layer name, legend, unit, note and title. The old code asked "is it
+velocity?" in five places, so every new product would have been drawn with the dBZ scale. The layer
+names were read from the KLSX and CONUS GetCapabilities on December 23.
+
+| Menu name | Layer | Source |
+| --- | --- | --- |
+| Reflectivity | `klsx_sr_bref`, `conus_bref_qcd` | Local or Regional |
+| Velocity | `klsx_sr_bvel` | Local |
+| Precipitation type | `conus_pcpn_typ` | Regional (MRMS) |
+| Storm-total rain | `klsx_bdsa` | Local |
+| One-hour rain | `klsx_boha` | Local |
+| What the radar sees | `klsx_bdhc` | Local |
+
+- **Choosing a product sets its source.** Local and Regional are a choice about reflectivity only, so
+  they hide for every other product, and reflectivity returns to the source it had. An unknown saved
+  product opens as Reflectivity (`radarViewFor()`).
+- **Keys use words, not NOAA's codes.** Both type legends print "WS". On the precipitation-type layer
+  it means warm stratiform rain, and on the hydrometeor layer it means wet snow. The swatch colors
+  are sampled from each server legend. The numeric products show the server's own scale image.
+- **Each note states the limit.** Precipitation type has no class for sleet or freezing rain. The
+  hydrometeor layer describes the beam's height, where snow is common above ground-level rain.
+- **One scan is not a loop.** With fewer than two frames the loop and slider stay hidden and the sweep
+  time remains.
+- **The desk's Layers menu has two groups.** "Show one" is a radio list built from the table. "On
+  top" holds Radar, Satellite and Stations. There is no switch for warnings, and the menu says so.
+  Fullscreen and the classic layout use the compact select for the same choice.

@@ -61,8 +61,8 @@
 <link rel="preload" href="/assets/fonts/barlow-condensed-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/ibm-plex-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/ibm-plex-mono-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/dashboard.css?v=79d308aebe28c0a4">
-<link rel="stylesheet" href="/assets/weather-desk.css?v=58d6ea36e5bbd382">
+<link rel="stylesheet" href="/assets/dashboard.css?v=3d4b217895937fa5">
+<link rel="stylesheet" href="/assets/weather-desk.css?v=e8c3a126750ab4d5">
 </head>
 <body>
 <!-- First focusable thing on the page, and deliberately ahead of the sprite so it stays that way.
@@ -334,6 +334,10 @@
         <select id="radarProduct" aria-label="Radar product" aria-describedby="radarProductNote">
           <option value="reflectivity">Reflectivity</option>
           <option value="velocity">Velocity</option>
+          <option value="type">Precipitation type</option>
+          <option value="total">Storm-total rain</option>
+          <option value="hour">One-hour rain</option>
+          <option value="sees">What the radar sees</option>
         </select>
       </div>
       <span class="rs-tabs" id="rsTabs" role="group" aria-label="Map layers">
@@ -376,6 +380,7 @@
           <span class="rl-ticks"><span style="left:12%">light</span><span style="left:60%">heavy</span><span style="left:88%">hail</span></span>
         </span>
       </div>
+      <div class="radar-word-key" id="radarWordKey" hidden></div>
       <div class="station-radar-key" id="stationRadarScale">
         <span class="rl-t" id="stationLegendTitle">Reflectivity · dBZ</span>
         <img id="stationLegendImage" alt="KLSX reflectivity scale" width="500" height="30">
@@ -677,9 +682,9 @@
 <script src="/assets/model-data.js?v=aa9f38687b71f14d" data-worker-src="/assets/model-worker.js?v=3df9c3b9bd2c3bc4"></script>
 <script src="/assets/forecast-range.js?v=1f03ffd57cdb960b"></script>
 <script src="/assets/hourly-range.js?v=1b6f8ee2cab42123"></script>
-<script src="/assets/radar-map.js?v=d538c99df0b92eb0"></script>
+<script src="/assets/radar-map.js?v=df0ea76e85b57ff1"></script>
 <script src="/assets/station-map.js?v=6afabbad9c330f70"></script>
-<script src="/assets/map-runtime.js?v=a95fbf38cd126425"></script>
+<script src="/assets/map-runtime.js?v=f99e01bd44f07d6b"></script>
 <script src="/assets/location-controls.js?v=ddeca30ef10eeb29"></script>
 <script src="/assets/saved-view.js?v=06ef4056069fd4c7"></script>
 <script src="/assets/climate-view.js?v=1c223b4f5a12c474"></script>
@@ -818,10 +823,10 @@
     <div id="deskReading" role="status"></div>
   </section>
 </template>
-<script src="/assets/weather-desk.js?v=ce506b3ce44f9686"></script>
+<script src="/assets/weather-desk.js?v=a21b5d5fe12e0d17"></script>
 <script src="/assets/lsx-boundary.js?v=9633b808c828475b"></script>
 <script src="/assets/area-outlook.js?v=34e8ac65e133c32f"></script>
-<script src="/assets/area-desk.js?v=87dbfadb81679dc3"></script>
+<script src="/assets/area-desk.js?v=4c06028be9323330"></script>
 <script>document.documentElement.classList.remove("desk-loading");</script>
 <script src="/assets/dashboard.js?v=34b28c801ecaf113"></script>
 </body>

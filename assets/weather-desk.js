@@ -56,6 +56,24 @@ var WeatherDesk=(function(){
   const right=document.querySelector("#radarCard .rs-right");
   right.prepend(layers);
   layers.append(options);
+  /* The menu lists every product, one at a time, then what can sit on top of it. Outside the menu
+     (fullscreen) the same choice is the compact #radarProduct select; CSS shows one of the two. */
+  const pick=document.createElement("fieldset"), over=document.createElement("fieldset");
+  pick.id="layerPick";over.id="layerOver";
+  pick.innerHTML="<legend>Show one</legend>"+Object.entries(RADAR_PRODUCTS).map(([id,p])=>
+    '<label><input type="radio" name="radarLayer" value="'+id+'">'+p.name+"</label>").join("");
+  over.innerHTML="<legend>On top</legend>";
+  pick.querySelector("label").after(options.querySelector(".radar-sources"));
+  over.append(get("rsTabs"));
+  const always=document.createElement("p");
+  always.textContent="Warnings, watches and storm reports always show.";
+  options.append(pick,over,always);
+  pick.addEventListener("change",e=>chooseRadarProduct(e.target.value));
+  // A tap closes the menu so the new layer is visible. Arrow keys, which also send a click, do not.
+  pick.addEventListener("click",e=>{
+    if(!e.detail||!e.target.closest("label")) return;
+    setTimeout(()=>{layers.open=false;toggle.focus({preventScroll:true});});
+  });
   // Fullscreen has a separate height budget and its own focus trap.
   document.addEventListener("radarfullscreenchange",()=>{
     layers.open=false;
@@ -69,12 +87,13 @@ var WeatherDesk=(function(){
   });
   function syncEchoNote(){
     const note=get("echoNote");
-    if(note) note.hidden=root.dataset.areaRadar!=="quiet"||!skyOn.radar||radarView.source!=="klsx"||radarView.product==="velocity"||radarDown();
+    if(note) note.hidden=root.dataset.areaRadar!=="quiet"||!skyOn.radar||radarView.source!=="klsx"||radarView.product!=="reflectivity"||radarDown();
   }
   function radarTitle(){
     syncEchoNote();
-    get("skyTitle").textContent=skyOn.radar?(radarView.source==="regional"?"Regional radar":
-      radarView.product==="velocity"?"KLSX velocity":root.classList.contains("area-mode")?(root.dataset.radarScope==="metro"?"Metro radar":"St. Louis area radar"):"Local radar")+(skyOn.sat?" + satellite":""):skyOn.sat?"Satellite":"Map";
+    const local=radarView.source==="klsx"&&radarView.product==="reflectivity"&&root.classList.contains("area-mode");
+    get("skyTitle").textContent=skyOn.radar?(local?(root.dataset.radarScope==="metro"?"Metro radar":"St. Louis area radar"):
+      radarProduct().title)+(skyOn.sat?" + satellite":""):skyOn.sat?"Satellite":"Map";
   }
 
   let source, stamp, selected, slots=[];

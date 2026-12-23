@@ -13,6 +13,15 @@ for(const file of ['forecast-range.js','hourly-range.js'])
 function demand(ok,message){if(!ok)throw new Error(message);}
 function fresh(value,now,age,label){demand(C.sourceState(value,now,age).state==='ready',label+' is missing, stale or in the future');}
 function nwsLink(value,path){const u=new URL(value);demand(u.origin===API&&u.pathname.startsWith(path),'Unexpected NWS source URL');return u.href;}
+// Each radar product must be advertised with its own recent scan times.
+function radarLayers(xml,names,now){
+ for(const name of names){
+  const block=new RegExp('<(?:\\w+:)?Name>\\s*'+name+'\\s*</([\\s\\S]*?)</(?:\\w+:)?Layer>').exec(xml);
+  demand(block,'Radar product '+name+' unavailable');
+  const times=block[1].match(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z/g)||[];
+  demand(times.some(t=>C.sourceState(t,now,C.policy.observationAge).state==='ready'),'Radar product '+name+' has no recent scan');
+ }
+}
 function nbmCoverage(data,kind,now){
  const result=(kind==='daily'?models.NbmRange:models.NbmHourly).validate(data,point,now);
  demand(result.status==='ready','NBM '+kind+' '+result.status+': '+(result.reason||'Incomplete model snapshot'));
@@ -81,12 +90,10 @@ async function run({fetchImpl=fetch,now=Date.now(),timeoutMs=C.policy.requestTim
    demand(ob&&C.number(ob.primary,-499)!=null&&ob.primaryUnit==='ft','Gauge measurement/units unavailable');
    fresh(ob.validTime,now,C.policy.riverObservationAge,'Gauge observation');
   }],
-  ['KLSX radar capabilities',async()=>{
-   const xml=await request('https://opengeo.ncep.noaa.gov/geoserver/klsx/ows?service=WMS&version=1.3.0&request=GetCapabilities',true);
-   for(const name of ['klsx_sr_bref','klsx_sr_bvel'])demand(new RegExp('<(?:\\w+:)?Name>\\s*'+name+'\\s*</').test(xml),'Radar product '+name+' unavailable');
-   const times=xml.match(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z/g)||[];
-   demand(times.some(t=>C.sourceState(t,now,C.policy.observationAge).state==='ready'),'Radar has no recent time dimension');
-  }],
+  ['KLSX radar products',async()=>radarLayers(await request('https://opengeo.ncep.noaa.gov/geoserver/klsx/ows?service=WMS&version=1.3.0&request=GetCapabilities',true),
+   ['klsx_sr_bref','klsx_sr_bvel','klsx_bdsa','klsx_boha','klsx_bdhc'],now)],
+  ['MRMS precipitation type',async()=>radarLayers(await request('https://opengeo.ncep.noaa.gov/geoserver/conus/conus_pcpn_typ/ows?service=WMS&version=1.3.0&request=GetCapabilities',true),
+   ['conus_pcpn_typ'],now)],
   ['OpenFreeMap style',async()=>demand(C.mapStyle(await request('https://tiles.openfreemap.org/styles/positron')),'Invalid vector map style')],
   ['SPC named layers',async()=>{
    const d=await request(MAP+'outlooks/SPC_wx_outlks/MapServer?f=json');

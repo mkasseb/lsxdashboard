@@ -617,8 +617,34 @@ async function checkDesk(start=open){
 
       await p.locator('#radar .leaflet-tile-loaded').first().waitFor();
       await p.click('#deskLayers summary');
-      await p.selectOption('#radarProduct','velocity');
+      // The menu: one product at a time, extras on top, and no switch for warnings.
+      assert.deepEqual(await p.locator('#layerPick label').allInnerTexts(),['Reflectivity','Velocity','Precipitation type','Storm-total rain','One-hour rain','What the radar sees']);
+      assert.deepEqual(await p.locator('#layerOver button').allInnerTexts(),['Radar','Satellite']);
+      assert(await p.isHidden('#radarProduct'),'the menu shows one control for the product');
+      assert(await p.locator('#deskLayers :is(summary,#layerPick label,button,select):visible').evaluateAll(list=>list.every(e=>e.getBoundingClientRect().height>=44)),'44px targets');
+      const menu=await p.locator('#deskLayers .radar-options').boundingBox();
+      assert(menu.x>=0&&menu.x+menu.width<=width,'the menu stays on screen at '+width);
+      await fits();
+      await p.focus('#layerPick input[value="reflectivity"]');
+      await p.keyboard.press('ArrowDown');
+      assert.equal(await p.evaluate(()=>radarView.product),'velocity');
+      assert(await p.evaluate(()=>deskLayers.open),'arrow keys leave the menu open');
+      assert(await p.isHidden('.radar-sources'));
       await p.keyboard.press('Escape');
+      assert.equal(await p.evaluate(()=>document.activeElement.parentElement.id),'deskLayers');
+      await p.click('#deskLayers summary');
+      await p.click('#layerPick label:has([value="type"])');
+      await p.waitForFunction(()=>!deskLayers.open);
+      assert.equal(await p.innerText('#skyTitle'),'Precipitation type');
+      assert.deepEqual(await p.evaluate(()=>JSON.parse(localStorage.lsxRadarView_v1)),{source:'regional',product:'type'});
+      await p.click('#deskLayers summary');
+      await p.click('#layerPick label:has([value="reflectivity"])');
+      assert.equal(await p.evaluate(()=>radarView.source),'klsx','reflectivity returns to the source it had');
+      assert.equal(await p.innerText('#skyTitle'),'Local radar');
+      await p.waitForFunction(()=>!deskLayers.open);
+      await p.click('#deskLayers summary');
+      await p.click('#layerPick label:has([value="velocity"])');
+      await p.waitForFunction(()=>!deskLayers.open);
       assert.equal(await p.evaluate(()=>radarView.product),'velocity');
       await p.click('#rsFull');
       assert(await p.isVisible('#radarProduct'));
