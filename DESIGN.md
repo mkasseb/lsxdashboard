@@ -1314,8 +1314,9 @@ source link moves inside. The Full discussion link and every link in an alert st
 is current and verified (`contextLine()` returns a sentence). A gap, a failure or an old reading keeps
 the card open. A reader's own choice wins until the page is reloaded, and a card never closes around
 keyboard focus. Station Plot starts closed because its map is empty until it loads. The closed winter
-line is "No significant snow or ice expected from WPC (4 inches or more)". It must never say "no snow",
-because WPC's lowest category starts at 4 inches and smaller amounts can be in the forecast.
+line is "4+ inches of snow or ¼+ inch of ice unlikely on any of the next 3 days". It gives both
+amounts because WPC's lowest categories start at 4 inches of snow and a quarter inch of ice, each
+under a 10% chance per day. It must never say "no snow": smaller amounts can be in the forecast.
 
 **Checking, then unavailable.** `pointQuery()` asks once more after a dropped request, but not after a
 timeout. While a check runs, cells marked `data-gap` say "Checking…". They say "Unavailable" only when

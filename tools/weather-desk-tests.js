@@ -526,8 +526,8 @@ async function checkShorterPage(start){
       assert(await p.locator('#stnmap').isVisible());
       assert.equal(await p.getByText(/^(Show|Hide) details$/).count(),0);
       // Three quiet days fold to one honest line: it never says there will be no snow.
-      await p.waitForFunction(()=>/WPC/.test(document.querySelector('#winterCard .context-line')?.textContent||''));
-      assert.equal(await p.textContent('#winterCard .context-line'),'No significant snow or ice expected from WPC (4 inches or more)');
+      await p.waitForFunction(()=>/unlikely/.test(document.querySelector('#winterCard .context-line')?.textContent||''));
+      assert.equal(await p.textContent('#winterCard .context-line'),'4+ inches of snow or ¼+ inch of ice unlikely on any of the next 3 days');
       assert.equal(await p.getAttribute('#winterCard .context-toggle','aria-expanded'),'false');
       // A gap or a failure opens the card again.
       s.change(frontDay({offline:true}));
