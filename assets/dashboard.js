@@ -22,6 +22,13 @@ function feedUpdate(key,status,issued){
   }
   freshnessCheck();
 }
+function syncSourceRow(key,state,text,listed){
+  var list=document.getElementById("sourcesList"), row=document.getElementById("source-"+key);
+  if(listed||!list){ if(row) row.remove(); return; }
+  if(!row){ row=document.createElement("div"); row.id="source-"+key; row.className="feed-status"; list.appendChild(row); }
+  row.setAttribute("data-state",state);
+  if(row.textContent!==text) row.textContent=text;
+}
 function freshnessCheck(){
   globalThis.AreaDesk?.tick();
   // The hourly response may arrive after the grid fails, or age out independently.
@@ -33,18 +40,18 @@ function freshnessCheck(){
     total++;
     var c=feedChecks[k], state=feedRequested(k)?feedState(c,now,cfg.age):"deferred";
     counts[state]++;
-    if(!cfg.card) return;
-    var card=document.getElementById(cfg.card); if(!card) return;
-    var el=document.getElementById("fresh-"+k);
-    if(!el){
-      el=document.createElement("div"); el.id="fresh-"+k; el.className="feed-status";
-      card.appendChild(el);
-    }
     var text=cfg.label+": ";
     if(state==="ready"||state==="partial") text+=(state==="partial"?"Some data unavailable · ":"")+"checked "+weatherTime(c.successAt,{hour:"numeric",minute:"2-digit"})+" CT";
     else text+=({deferred:"Loads when this section approaches or is opened",loading:"Checking…",unavailable:"Unavailable",stale:"Check overdue",saved:"Saved data · awaiting verification"}[state]||"Unavailable")
       +(c.successAt?" · last successful check "+weatherTime(c.successAt,{weekday:"short",hour:"numeric",minute:"2-digit"})+" CT":"");
     if(c.issuedAt&&(state==="ready"||state==="partial"||state==="saved")) text+=" · source "+weatherTime(c.issuedAt,{weekday:"short",hour:"numeric",minute:"2-digit"})+" CT";
+    var card=cfg.card&&document.getElementById(cfg.card);
+    if(!card){ syncSourceRow(k,state,text,false); return; }
+    var el=document.getElementById("fresh-"+k);
+    if(!el){
+      el=document.createElement("div"); el.id="fresh-"+k; el.className="feed-status";
+      card.appendChild(el);
+    }
     // Healthy check/source clocks live in one footer panel instead of one disclosure per card.
     // Alerts and every incomplete, saved or overdue state stay on their own card, visible.
     if(cfg.card!=="alertsCard"){
@@ -54,7 +61,11 @@ function freshnessCheck(){
     }
     el.setAttribute("data-state",state);
     if(el.textContent!==text) el.textContent=text;
+    // The panel counts every feed, so it names every feed: a status shown on its own card is
+    // repeated here.
+    syncSourceRow(k,state,text,!!el.closest("#sourcesList"));
   });
+  var sweep=radarSourceStatus(now); syncSourceRow("radar",sweep.state,"Radar: "+sweep.text,false);
   var good=counts.ready+counts.partial, bad=counts.unavailable+counts.stale;
   var summary=good?good+" of "+total+" feeds checked"+(bad?" · "+bad+" unavailable or overdue":"")
     +(counts.partial?" · "+counts.partial+" with incomplete results":"")
@@ -777,7 +788,7 @@ function renderCurrentUnavailable(message){
 
 function currentObservation(){
   var station=current.station, lat=current.lat, lon=current.lon, signal=locSignal();
-  function read(id){ return getJSON(API+"/stations/"+id+"/observations/latest",HEADERS,signal); }
+  function read(id){ return latestObservation(id,signal); }
   return read(station).catch(function(){ return null; }).then(function(primary){
     if(currentObservationFresh(primary,Date.now())) return {station:station,observation:primary};
     // Check three verified-nearby reports before giving up; a distant fresh report is not "now" here.
@@ -1259,7 +1270,7 @@ function renderSpcThreats(days){
     html+='<div class="spc-threat-row"><span class="spc-day">Day '+(i+1)+'</span>';
     kinds.forEach(function(kind,k){
       var prob=day?day.values[k]:null;
-      html+='<span class="spc-threat-value '+(prob>0?'elevated':'quiet')+'">'+esc(spcThreatText(prob,kind))+'</span>';
+      html+='<span class="spc-threat-value '+(prob>0?'elevated':'quiet')+'">'+esc(day&&day.none&&day.none[k]?"Not issued":spcThreatText(prob,kind))+'</span>';
     });
     html+='</div>';
     if(day) periods.push('<div class="spc-threat-period">Day '+(i+1)+': '+esc(forecastClock(day.period.start))
@@ -2020,12 +2031,12 @@ function refreshAll(){
   var keys=feedTasks(false);
   var label=document.getElementById("refreshLabel");
   var btn=document.getElementById("refresh");
-  lastAttempt=Date.now(); freshnessCheck(); label.textContent="Refreshing…";
+  lastAttempt=Date.now(); freshnessCheck(); label.textContent="Updating…";
   if(btn){ btn.disabled=true; btn.setAttribute("aria-busy","true"); }
   stampSched(keys.concat(["snapshot"]));
   /* Convert synchronous loader failures to rejected task promises. Without this guard, one throw
      while building the array exits refreshAll before refreshInFlight exists and strands the button
-     in its disabled "Refreshing…" state. allSettled can isolate failures only after it receives
+     in its disabled "Updating…" state. allSettled can isolate failures only after it receives
      them, so each invocation has to cross that boundary deliberately. */
   var tasks=keys.map(runFeed);
   globalThis.AreaDesk?.refresh(true);
@@ -2039,6 +2050,7 @@ function refreshAll(){
     if(seq===refreshSeq){
       refreshInFlight=null; label.textContent="Refresh";
       if(btn){ btn.disabled=false; btn.removeAttribute("aria-busy"); }
+      resolveSnapBar();   // only a finished refresh can call saved data unverified
     }
     return v;
   },function(e){

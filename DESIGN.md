@@ -236,8 +236,10 @@ is called rain only when both frozen layers verify zero over the event.
 The risk card queries named SPC tornado, wind, and hail probability layers for days 1 and 2.
 A categorical product must first verify the current validity window, and each probability layer
 must match that product's issuance as well as its validity window. An empty point query also
-requires matching product timestamps from the same probability layer; a globally empty layer
-cannot verify its issuance and remains unavailable. Expired, mismatched, missing, or failed
+requires matching product timestamps from the same probability layer. SPC leaves a hazard's layer
+globally empty when it draws no area in the country. That reads "Not issued" once something else proves
+the outlook is out: another hazard's layer with the same issuance, or a categorical outlook with nothing
+above general thunder nationwide. Without that proof an empty layer remains unavailable. Expired, mismatched, missing, or failed
 responses remain unavailable. A verified point outside all contours reads `<2%` for
 tornadoes and `<5%` for wind/hail, never zero risk. The explanation says probabilities apply
 within 25 miles and displays the actual outlook windows in Central time. New event totals and
@@ -250,7 +252,7 @@ permanent client errors do not retry automatically. Retry waits pause while hidd
 on pagehide; a restored page resumes through the existing risk loader. Same-location loads
 share their point requests, and aborted or superseded locations cannot query or paint later
 continuations. The normal 30-minute risk polling cadence is unchanged. Only discovery retries;
-missing or unverified probability products, including globally empty hail, remain unavailable.
+missing or unverified probability products remain unavailable.
 
 ## UV and air quality are tiles beside the metric grid, not inside it
 
@@ -1126,7 +1128,10 @@ only with a finite, non-negative value and a reference time inside its age limit
 daily windows). A missing, NoData, undated or stale window is a gap with its reason, never 0.00″. The
 alternatives were weaker. MRMS QPE is radar-only and has no 7-day window. IEM's IEMRE daily series is
 calendar days, not rolling windows, and its hourly series is partly filled from IFS forecasts.
-The service sometimes stalls past the 20-second timeout, then answers in about a second. Because the
+When the rolling 24-hour grid has no value at the point, the latest daily analysis (24 hours ending 12Z)
+stands in, labelled with its own end time.
+The service can take 7 to 20 seconds on a storm day, so this feed gets 45 seconds and a page refresh stops
+waiting for it after 6. It can also stall, then answer in about a second. Because the
 feed is hourly, a network or server failure is retried in the background after 5 and 30 seconds
 (`RAINFALL_RETRY_DELAYS`). A readable answer with no usable window waits for the next hourly check.
 
@@ -1142,7 +1147,7 @@ A point inside a WPC polygon takes its category. The snow layers have no "less t
 a point outside every polygon reads "Below 10%" only when that layer's own issuance is verified: one
 distinct issuance, issued within 36 hours, with a period not yet over (`winterIssuanceOk()`). A
 layer with nothing issued anywhere, or several issuances, cannot certify it and reads "Unverified".
-That is the same rule as SPC's globally empty layers. One identify answers every threshold; six small
+SPC's globally empty layers need outside proof for the same reason. One identify answers every threshold; six small
 queries verify each day's 4-inch and ice issuance. WPC days run 00Z–00Z, so each is named by its end
 ("Day 1 · until Wed 7 PM CT"), not by a start that falls on the previous evening in Central time.
 

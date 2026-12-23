@@ -217,9 +217,9 @@ async function checkRadarAndTime(start){
       !document.querySelector('#areaDataNote').textContent.startsWith('Checking'));
     assert(await p.locator('#radar').evaluate(el=>el.clientHeight)>compact);
     assert(await p.isHidden('#echoNote'));
-    for(const id of ['areaNow','townForecast']) assert.match(await p.innerText('#'+id),/as of 7:59 AM CT/);
+    for(const id of ['areaNow','townForecast']) assert.match(await p.innerText('#'+id),/1 hr ago/);
     await p.click('#townButton');
-    assert.match(await p.innerText('#deskObserved'),/7:59 AM CT/);
+    assert.match(await p.innerText('#deskObserved'),/1 hr ago/);
     const afternoon=Date.parse('2026-09-30T14:58:00-05:00');
     await p.clock.setSystemTime(new Date(afternoon));
     s.change({...c,now:afternoon,temp:61,dayHigh:69});

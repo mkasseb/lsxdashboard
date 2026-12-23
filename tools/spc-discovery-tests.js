@@ -83,15 +83,16 @@ const pointRequests=h=>spcRequests(h).filter(r=>r.url.searchParams.has('geometry
 let passed=0;
 async function test(name,run){await run();passed++;console.log('ok    '+name);}
 (async()=>{
-  await test('shared discovery recovers after exactly 2 seconds; empty hail stays unknown',async()=>{
+  await test('shared discovery recovers after exactly 2 seconds; hail SPC did not draw is not an outage',async()=>{
     const h=harness(n=>response(n===1?{error:{code:503}}:spc));
     const warm=h.context.resolveRiskLayers(),a=h.context.loadSpc(),b=h.context.loadSpc();
     assert.equal(a,b);assert.equal(warm,h.context.resolveRiskLayers());await flush();
     assert.equal(h.metadataCalls(),1);assert.equal(pointRequests(h).length,0);
     await h.advance(1999);assert.equal(h.metadataCalls(),1);
     await h.advance(1);await a;assert.equal(h.metadataCalls(),2);
-    assert.deepEqual(h.paints.at(-1).map(d=>Array.from(d.values)),[[0,0,null],[0,0,null]]);
-    assert.equal(h.context.callRisk.spc[0],0);assert.equal(h.updates.at(-1)[1],'partial');
+    assert.deepEqual(h.paints.at(-1).map(d=>Array.from(d.values)),[[0,0,0],[0,0,0]]);
+    assert.deepEqual(h.paints.at(-1).map(d=>Array.from(d.none)),[[false,false,true],[false,false,true]]);
+    assert.equal(h.context.callRisk.spc[0],0);assert.equal(h.updates.at(-1)[1],'ready');
     assert.equal(h.requests.filter(r=>!r.url.pathname.includes('/query')&&!r.url.pathname.includes('/SPC_wx_outlks/')).length,5);
     assert.equal(h.timers.size,0);await h.advance(120000);assert.equal(h.metadataCalls(),2);
   });

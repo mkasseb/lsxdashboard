@@ -22,6 +22,7 @@ jobs:
       - run: python3 tools/check.py
       - run: node tools/logic-tests.js
       - run: node tools/weather-contract-tests.js
+      - run: node tools/observation-backup-tests.js
       - run: node tools/model-data-tests.js
       - run: node tools/feed-health-tests.js
       - run: node tools/daily-record-tests.js

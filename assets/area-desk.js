@@ -217,7 +217,7 @@ var AreaDesk=WeatherDesk&&(function(){
     get("stickyLocation").click();
   };
   function observationTime(time,now){
-    return now-time>30*60000?"as of "+clock(time)+" CT":"";
+    return now-time>30*60000?timeAgo(new Date(time).toISOString()):"";
   }
   let heroHour;
   function updateTown(){
@@ -589,7 +589,7 @@ var AreaDesk=WeatherDesk&&(function(){
     site.checked=Date.now();
   }
   async function observation(site){
-    const obs=await getJSON(API+"/stations/"+site.id+"/observations/latest",HEADERS);
+    const obs=await latestObservation(site.id);
     const p=obs?.properties, station=p?.station;
     const verified=typeof station==="string"&&station.split("/").pop()===site.id;
     // A response that cannot verify the station must not keep its row
@@ -646,7 +646,7 @@ var AreaDesk=WeatherDesk&&(function(){
     const rows=samples.map(({s,obs,temp,next,value,pop})=>{
       const chance=pop==null?"Chance unavailable":(pop<10?"&lt;10":pop)+"% precip.";
       return '<tr data-station="'+s.id+'"><th scope="row" title="'+s.id+'">'+s.name+(metro?'<small>'+esc(s.n)+'</small>':'')+'</th><td>'+
-        (obs?'<b>'+temp+'°</b> '+esc(s.condition)+'<small>'+clock(obs.time)+'</small>':"No recent report")+'</td><td>'+
+        (obs?'<b>'+temp+'°</b> '+esc(s.condition)+'<small>'+(observationTime(obs.time,now)||clock(obs.time))+'</small>':"No recent report")+'</td><td>'+
         (next?'<b>'+value+'°</b> '+(next.isDaytime?"high":periodName(next))+
           (dry?"<br>":'<small>'+chance+'</small>')+esc(next.shortForecast):"Unavailable")+'</td></tr>';
     }).join("");

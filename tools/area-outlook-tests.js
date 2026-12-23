@@ -90,10 +90,10 @@ module.exports=async function checkOutlook(start){
       areaSpc:{1:early([outside,slight]),2:[outside,slight],3:[outside]}}),390);
     try{
       const q=overnight.page, list=q.locator('#areaRiskDays li');
-      await q.waitForFunction(()=>/Severe storms possible Wednesday/.test(document.querySelector('#areaNext').textContent)&&
+      await q.waitForFunction(()=>/Severe storms possible today/.test(document.querySelector('#areaNext').textContent)&&
         !document.querySelector('#areaNext').textContent.includes('Checking'));
       assert.match(await list.first().innerText(),/Day 1 · Wednesday[\s\S]*Slight 2\/5/);
-      assert.match(await q.innerText('#areaAlerts'),/Severe storms possible Wednesday/);
+      assert.match(await q.innerText('#areaAlerts'),/Severe storms possible today/);
       assert.match(await list.nth(1).innerText(),/Unavailable/,'the old Day 2 repeats Wednesday');
       assert.match(await list.nth(2).innerText(),/Thursday/);
       overnight.change({...config('overnight severe outlook',{search:'',now:night,deskSites:sites,

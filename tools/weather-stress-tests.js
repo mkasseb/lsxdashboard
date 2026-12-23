@@ -123,7 +123,7 @@ async function open(c, width=390) {
   });
   if(c.storage)await page.addInitScript(storage=>Object.entries(storage).forEach(([key,value])=>localStorage.setItem(key,typeof value==='string'?value:JSON.stringify(value))),c.storage);
   if(c.geo)await page.addInitScript(geo=>Object.defineProperty(navigator,'geolocation',{value:{getCurrentPosition:success=>queueMicrotask(()=>success({coords:{latitude:geo.lat,longitude:geo.lon,accuracy:25}}))}}),c.geo);
-  if(c.snapshot)await page.addInitScript(snapshot=>localStorage.setItem('lsxSnap_v25',snapshot),c.snapshot);
+  if(c.snapshot)await page.addInitScript(snapshot=>localStorage.setItem('lsxSnap_v26',snapshot),c.snapshot);
   const errors=[],requests=[],delayedMapScripts=[],heldPoints=[],heldSpcProducts=[],heldCpc=[],heldStory=[],heldRain=[],heldWinter=[];
   let rainRequests=0;
   const heldSpc=[];
@@ -1577,11 +1577,11 @@ async function main() {
       assert.equal(await page.evaluate(()=>callLocalAlert.level),'advisory');
     });
     await run('SPC update mismatches, missing products and failures',config('spc transition',{probabilities:[[10,15,5],[5,0,0]],staleThreats:[11],emptyThreats:[13],threatDown:[7]}),async({page})=>{
-      assert.deepEqual(await page.locator('.spc-threat-value').allTextContents(),['10%','Unavailable','5%','Unavailable','<5%','Unavailable']);
+      assert.deepEqual(await page.locator('.spc-threat-value').allTextContents(),['10%','Unavailable','5%','Unavailable','<5%','Not issued']);
       assert.equal(await page.locator('#fresh-risk').getAttribute('data-state'),'partial');
       await expectText(page,'#fresh-risk',/Some data unavailable/);
     },320);
-    await run('SPC discovery automatically recovers without changing unknown hail',config('spc retry',{spcMetadataFailures:1,emptyThreats:[5,13],skipWait:true}),async session=>{
+    await run('SPC discovery automatically recovers and undrawn hail reads as not issued',config('spc retry',{spcMetadataFailures:1,emptyThreats:[5,13],skipWait:true}),async session=>{
       const {page}=session;await page.waitForFunction(()=>_spcDiscovery&&_spcDiscovery.resume);
       assert.equal(session.spcMetadataRequests(),1);
       assert(await page.evaluate(()=>loadSpc()===loadSpc()),'Repeated calls share the location flight');
@@ -1589,7 +1589,7 @@ async function main() {
       await page.waitForFunction(()=>refreshInFlight===null&&_spcLoad===null);
       assert.equal(session.spcMetadataRequests(),2);
       assert.equal(await page.locator('#spc .spc-pill').filter({hasText:'No Severe Risk'}).count(),3);
-      assert.deepEqual(await page.locator('.spc-threat-value').allTextContents(),['<2%','<5%','Unavailable','<2%','<5%','Unavailable']);
+      assert.deepEqual(await page.locator('.spc-threat-value').allTextContents(),['<2%','<5%','Not issued','<2%','<5%','Not issued']);
       await page.clock.runFor(10000);assert.equal(session.spcMetadataRequests(),2);
       assert.equal(await page.evaluate(()=>_spcDiscovery),null);
     });

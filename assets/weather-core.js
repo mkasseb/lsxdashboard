@@ -842,6 +842,41 @@ function briefingHour(h,now,obs){
   return out;
 }
 
+/* One Iowa Environmental Mesonet METAR row in the NWS observation shape, so every consumer keeps its
+   validation, units and wording. A weather code this table does not know leaves the description empty:
+   it must never read as a dry sky. */
+var METAR_WEATHER={DZ:"Drizzle",RA:"Rain",SN:"Snow",SG:"Snow Grains",PL:"Ice Pellets",GR:"Hail",GS:"Small Hail",UP:"Unknown Precipitation",
+  BR:"Fog/Mist",FG:"Fog",FU:"Smoke",HZ:"Haze",DU:"Dust",SQ:"Squalls",FC:"Funnel Cloud"};
+var METAR_SKY={CLR:"Clear",SKC:"Clear",NSC:"Clear",FEW:"Mostly Clear",SCT:"Partly Cloudy",BKN:"Mostly Cloudy",OVC:"Cloudy",VV:"Cloudy"};
+function metarDescription(row){
+  var codes=String(row.wxcodes||"").split(/[^A-Z0-9+-]+/).filter(Boolean), out=[];
+  for(var i=0;i<codes.length;i++){
+    var m=/^([+-]?)(VC)?(TS|FZ|SH|BL|DR|MI|BC|PR)?((?:[A-Z]{2})*)$/.exec(codes[i]);
+    if(!m||!m[3]&&!m[4]) return "";
+    var parts=(m[4].match(/../g)||[]).map(function(c){return METAR_WEATHER[c];});
+    if(parts.some(function(p){return !p;})) return "";
+    var name=parts.join(" and ");
+    if(m[3]==="TS") name="Thunderstorms"+(name?" and "+(m[1]==="-"?"Light ":m[1]==="+"?"Heavy ":"")+name:"");
+    else name=(m[1]==="-"?"Light ":m[1]==="+"?"Heavy ":"")+({FZ:"Freezing ",BL:"Blowing ",DR:"Drifting ",MI:"Shallow ",BC:"Patches of ",PR:"Partial "}[m[3]]||"")
+      +name+(m[3]==="SH"?(name?" Showers":"Showers"):"");
+    out.push(name+(m[2]?" in Vicinity":""));
+  }
+  if(out.length) return out.join(" and ");
+  var order=["CLR","SKC","NSC","FEW","SCT","BKN","OVC","VV"], top=-1;
+  ["skyc1","skyc2","skyc3","skyc4"].forEach(function(k){ top=Math.max(top,order.indexOf(String(row[k]||"").trim())); });
+  return top<0?"":METAR_SKY[order[top]];
+}
+function metarObservation(row,id){
+  if(!row||!/^[A-Z]{2}_ASOS$/.test(row.network||"")||"K"+row.station!==id) return null;
+  // The feed's times are UTC and say so; anything else is not safe to read as one.
+  if(typeof row.utc_valid!=="string"||!/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?Z$/.test(row.utc_valid)) return null;
+  function q(v,unit){ return {value:typeof v==="number"&&isFinite(v)?v:null,unitCode:"wmoUnit:"+unit}; }
+  return {properties:{station:"https://api.weather.gov/stations/"+id,timestamp:row.utc_valid,relay:"Iowa State",
+    textDescription:metarDescription(row),temperature:q(row.tmpf,"degF"),dewpoint:q(row.dwpf,"degF"),relativeHumidity:q(row.relh,"percent"),
+    windSpeed:q(row.sknt,"kn"),windGust:q(row.gust,"kn"),windDirection:q(row.drct,"degree_(angle)"),
+    barometricPressure:q(row.alti,"inHg"),visibility:q(row.vsby,"mi")}};
+}
+
 /* The NWS /observations/latest endpoint can return an hours-old report with HTTP 200. A
    timestamp and a temperature are both required before the hero may call it "Now". */
 function currentObservationFresh(o,nowMs){
@@ -948,6 +983,12 @@ function bottomLineHourlyCandidates(H,opts){
     if(H[i].pop>=30&&H[i].wint) hasWintry=true;
   }
   if(n){
+    // NWS wording: 30-50% is a chance, 60-70% is likely. Hourly values fall between, so round.
+    var wetPeak=0, stormPeak=0;
+    for(i=(wet0<0?n:wet0);i<(wetEnd>wet0?wetEnd:n);i++){
+      wetPeak=Math.max(wetPeak,H[i].pop||0);
+      if(H[i].thund) stormPeak=Math.max(stormPeak,H[i].pop||0);
+    }
     if(wet0<0){
       var through=when(H[n-1].end||new Date(+H[n-1].d+3600000));
       if(popMissing) push(40,"rain","precip","Rain","Rain chance incomplete",
@@ -969,11 +1010,11 @@ function bottomLineHourlyCandidates(H,opts){
         "Thunderstorms with wintry precipitation",span+more,
         "Be ready to move inside and watch for slick roads.","danger",false,
         {supportRank:0,alertFamilies:["convective","winter"]});
-      else if(hasThunder) push(95,"storm","precip","Storm timing","Thunderstorms likely",span+more,
+      else if(hasThunder) push(95,"storm","precip","Storm timing",stormPeak>=55?"Thunderstorms likely":"Chance of thunderstorms",span+more,
         "Keep outdoor plans flexible and be ready to move inside.","danger",false,{supportRank:0});
       else if(hasWintry) push(93,"snow","precip","Travel weather","Snow or wintry mix",span+more,
         "Allow extra travel time and watch for slick roads.","danger",false,{supportRank:0});
-      else push(60,"rain","precip","Rain timing","Rain likely",span+more,
+      else push(60,"rain","precip","Rain timing",wetPeak>=55?"Rain likely":"Chance of rain",span+more,
         "Plan around the wet window.","warning",false,{supportRank:0,notable:false});
     }
   }

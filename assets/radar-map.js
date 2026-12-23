@@ -437,6 +437,19 @@ var radarFallback=false;   // capabilities failed; the plain "latest" layer is c
    showRadarFrame() had the timestamp, the catch in refreshRadarLayer() had the failure — and
    neither could say the thing that actually matters, which is whether what you are looking at is
    current. Everything it needs is module state, so every caller just says "re-decide". */
+/* The same evidence for the Sources panel, always about the newest sweep, not the frame on screen. */
+function radarSourceStatus(now){
+  if(!rvMap){
+    if(typeof mapBoot!=="undefined"&&mapBoot.phase==="error") return {state:"unavailable",text:"Map unavailable"};
+    return typeof mapBoot!=="undefined"&&mapBoot.phase==="waiting"
+      ?{state:"deferred",text:"Loads when this section approaches or is opened"}:{state:"loading",text:"Checking…"};
+  }
+  if(!skyOn.radar) return {state:"deferred",text:"Turned off"};
+  if(radarDown()) return {state:"unavailable",text:"Unavailable"};
+  if(!radarFrames.length) return radarFallback?{state:"partial",text:"Showing the latest sweep · source time unavailable"}:{state:"loading",text:"Checking…"};
+  var t=Date.parse(radarFrames[radarFrames.length-1].time), late=now-t>=RADAR_STALE_MIN*60000;
+  return {state:late?"stale":"ready",text:(late?"Data delayed · ":"")+"newest sweep "+weatherTime(t,{weekday:"short",hour:"numeric",minute:"2-digit"})+" CT"};
+}
 function syncRadarBadge(){
   var lbl=document.getElementById("radarTime");
   if(!lbl) return;

@@ -165,9 +165,9 @@ function check(name, actual, expected) {
 
 /* Restored outlook fragments must include the new official source anchors. */
 check('compact hourly layout migration bumps the snapshot key',
-  /var SNAP_KEY="lsxSnap_v25"/.test(SRC), true);
-check('the previous v24 snapshot is explicitly discarded',
-  /"lsxSnap_v24"\]\s*\.forEach\(function\(k\)\{ localStorage\.removeItem\(k\); \}\)/.test(SRC), true);
+  /var SNAP_KEY="lsxSnap_v26"/.test(SRC), true);
+check('the previous v25 snapshot is explicitly discarded',
+  /"lsxSnap_v25"\]\s*\.forEach\(function\(k\)\{ localStorage\.removeItem\(k\); \}\)/.test(SRC), true);
 const snapshotParts = new Function(lift(/^var FEEDS=\{[\s\S]*?^\};/m, 'FEEDS')+'\n'+
   lift(/^var SNAP_PARTS=.*$/m, 'SNAP_PARTS')+'; return SNAP_PARTS;')();
 check('saved HTML cannot restore stale current readings, risk or briefing',
@@ -914,15 +914,21 @@ check('saved HTML cannot restore stale current readings, risk or briefing',
   check('all missing rain chances do not invent a zero peak', topic(weather(H), 'precip').detail,
     'No hourly rain chances were reported.');
   H = hours(NOW, 12, i => ({pop: i === 2 ? 40 : (i === 3 ? 29 : 0)}));
-  check('40 percent starts a rain block', topic(weather(H), 'precip').headline, 'Rain likely');
+  check('40 percent starts a rain block, worded as a chance', topic(weather(H), 'precip').headline, 'Chance of rain');
+  for(const [peak,text] of [[50,'Chance of rain'],[54,'Chance of rain'],[55,'Rain likely'],[60,'Rain likely']])
+    check(peak+' percent uses the NWS likelihood word', topic(weather(hours(NOW, 12, i => ({pop: i === 2 ? peak : 0}))), 'precip').headline, text);
+  check('storm wording follows the storm hours, not the wetter rain around them',
+    topic(weather(hours(NOW, 12, i => ({pop: i === 2 ? 80 : i === 3 ? 40 : 0, thund: i === 3}))), 'precip').headline, 'Chance of thunderstorms');
+  check('likely thunderstorms are still called likely',
+    topic(weather(hours(NOW, 12, i => ({pop: i === 2 ? 60 : 0, thund: i === 2}))), 'precip').headline, 'Thunderstorms likely');
   check('below 30 percent ends a rain block', topic(weather(H), 'precip').detail, '~2pm–3pm');
   H = hours(NOW, 12, i => ({pop: i === 2 ? 40 : (i === 3 ? null : (i === 4 ? 20 : 0))}));
   check('missing rain data cannot end a known wet block', topic(weather(H), 'precip').detail,
     '~2pm–4pm · some rain chances unavailable');
   H = hours(NOW, 12, i => ({pop: i === 2 ? 50 : (i === 3 ? 35 : (i === 4 ? 20 : (i === 8 ? 35 : 0))), thund: i === 8}));
-  check('thunder outside the first wet block cannot relabel rain', topic(weather(H), 'precip').headline, 'Rain likely');
+  check('thunder outside the first wet block cannot relabel rain', topic(weather(H), 'precip').headline, 'Chance of rain');
   H = hours(NOW, 12, i => ({pop: i === 2 ? 50 : (i === 3 ? 20 : 0), thund: i === 2}));
-  check('thunder inside the wet block becomes storm timing', topic(weather(H), 'precip').headline, 'Thunderstorms likely');
+  check('thunder inside the wet block becomes storm timing', topic(weather(H), 'precip').headline, 'Chance of thunderstorms');
   H = hours(NOW, 12, i => ({pop: i === 2 ? 50 : (i === 3 ? 20 : 0), wint: i === 2}));
   check('winter weather inside the wet block becomes travel weather', topic(weather(H), 'precip').headline, 'Snow or wintry mix');
   H = hours(NOW, 12, i => ({pop: i === 2 ? 50 : (i === 3 ? 20 : 0), thund: i === 2, wint: i === 2}));
@@ -1953,6 +1959,8 @@ function observationHarness(getJSON, ids) {
     var current={station:'KSUS',lat:38.8,lon:-90.79};
     var STN_STALE_MS=2*60*60000;
     function locSignal(){return null;}
+    // The METAR backup has its own suite: tools/observation-backup-tests.js.
+    function latestObservation(id,signal){return getJSON(API+'/stations/'+id+'/observations/latest',HEADERS,signal);}
     function observationStationsFor(){return Promise.resolve(ids);}
     ${lift(/^function currentObservationFresh\(o,nowMs\)\{[\s\S]*?^\}/m, 'currentObservationFresh()')}
     ${lift(/^function currentObservation\(\)\{[\s\S]*?^\}/m, 'currentObservation()')}
@@ -2091,7 +2099,7 @@ async function checkSpcThreatProducts() {
   check('current threats and independently verified empty point queries remain available',days[0].values,[0,15,0]);
   check('Day 2 old contours and old empty-query products stay unavailable',days[1].values,[null,0,null]);
   check('point queries request the probability product issuance',requests.filter(r=>!r.product&&r.layer!==1&&r.layer!==9).every(r=>r.fields==='dn,valid,expire,issue'),true);
-  check('only empty point responses request their own layer product',requests.filter(r=>r.product).map(r=>r.layer).sort((a,b)=>a-b),[3,5,13,15]);
+  check('only empty point responses request their own layer product',requests.filter(r=>r.product&&r.layer!==1&&r.layer!==9).map(r=>r.layer).sort((a,b)=>a-b),[3,5,13,15]);
 
   const failed=riskHarness(url=>{
     const query=new URL(url,'https://test.invalid/');
@@ -2105,8 +2113,20 @@ async function checkSpcThreatProducts() {
     return Promise.resolve({features:[]});
   },now);
   failed.RISK_READY.spc=true; failed.RISK_READY.threats=true;
-  check('globally empty and failed probability products stay unavailable independently',
-    (await failed.fetchSpcThreats()).map(d=>d.values),[[0,0,0],[0,null,null]]);
+  const mixed=await failed.fetchSpcThreats();
+  check('a hazard SPC drew nowhere is not issued, while a failed product stays unavailable',mixed.map(d=>d.values),[[0,0,0],[0,null,0]]);
+  check('only the undrawn hazard is marked not issued',mixed.map(d=>d.none),[[false,false,false],[false,false,true]]);
+
+  // Every probability layer empty: proof has to come from the categorical outlook.
+  for(const [dn,extra,none] of [[2,{},true],[3,{},false],[undefined,{},false],[2,{exceededTransferLimit:true},false]]){
+    const empty=riskHarness(url=>{
+      const layer=Number(new URL(url,'https://test.invalid/').pathname.split('/')[2]);
+      return Promise.resolve(layer===1?{...response({...day1,dn}),...extra}:layer===9?{...response({...day2,dn}),...extra}:{features:[]});
+    },now);
+    empty.RISK_READY.spc=true; empty.RISK_READY.threats=true;
+    check('empty layers under category '+dn+JSON.stringify(extra)+(none?' are not issued':' stay unavailable'),
+      (await empty.fetchSpcThreats()).map(d=>[d.values,d.none]),Array(2).fill(none?[[0,0,0],[true,true,true]]:[[null,null,null],[false,false,false]]));
+  }
 }
 
 /* A scheduled refresh can fail after a successful forecast. Replaying that failure through the
@@ -2341,7 +2361,7 @@ async function checkGridLoaderIsolation() {
 {
   const L=name=>lift(new RegExp('^function '+name+'\\([^\\n]*\\)\\{[\\s\\S]*?^\\}','m'),name+'()');
   const ns=new Function(['var WEATHER_TZ="America/Chicago";',lift(/^var WEATHER_PARTS=.*$/m,'WEATHER_PARTS'),L('weatherParts'),
-    lift(/^var WXSTORY_IMAGE=.*$/m,'WXSTORY_IMAGE'),lift(/^var RAIN_WINDOWS=\[[\s\S]*?^\];/m,'RAIN_WINDOWS'),
+    lift(/^var WXSTORY_IMAGE=.*$/m,'WXSTORY_IMAGE'),lift(/^var RAIN_WINDOWS=\[[\s\S]*?^\];/m,'RAIN_WINDOWS'),lift(/^var RAIN_LAST_DAY=.*$/m,'RAIN_LAST_DAY'),L('weatherTime'),
     lift(/^var WINTER_DAYS=\[[\s\S]*?^\];/m,'WINTER_DAYS'),lift(/^var WINTER_THRESHOLDS=.*$/m,'WINTER_THRESHOLDS'),
     ...['currentStories','rfcTime','rainfallFromIdentify','winterDemand','wpcTime','winterIssuanceOk','winterLayerCheck','winterGuidance','winterCategory'].map(L)].join('\n')
     +';return {currentStories,rfcTime,rainfallFromIdentify,winterDemand,wpcTime,winterIssuanceOk,winterLayerCheck,winterGuidance,winterCategory};')();
@@ -2371,6 +2391,13 @@ async function checkGridLoaderIsolation() {
   const gaps=ns.rainfallFromIdentify([fp(R[0],'11/14/2026 10:00:00 PM'),px(R[0],'0.1'),fp(R[1],'11/14/2026 12:00:00 PM'),px(R[1],'NoData'),fp(R[2],'nonsense'),px(R[2],'2')],t0);
   check('rainfall: stale, NoData and undated windows are gaps, never 0.00"',[gaps.known,gaps.windows.map(w=>w.inches===null?'gap':w.inches).join('|')].join(),'0,gap|gap|gap');
   check('rainfall: a missing value at the point is a gap',ns.rainfallFromIdentify([fp(R[0],'11/15/2026 3:00:00 AM')],t0).windows[0].inches,null);
+  // Dec 23 2026: the rolling grid had no value here (-10000) while the daily analysis did.
+  const D='nws_precip_1day_conus', storm=Date.parse('2026-12-23T18:10:00Z');
+  const stormDay=[fp(R[0],'12/23/2026 5:00:00 PM'),px(R[0],'-10000'),fp(D,'12/23/2026 12:00:00 PM'),px(D,'0.0433071'),fp(R[1],'12/23/2026 12:00:00 PM'),px(R[1],'0.0433071'),fp(R[2],'12/23/2026 12:00:00 PM'),px(R[2],'0.102362')];
+  const day24=ns.rainfallFromIdentify(stormDay,storm);
+  check('rainfall: the latest complete day stands in for a missing rolling window, under its own end time',[day24.known,day24.windows[0].inches,day24.windows[0].label.replace(/\s/g,' ')].join(),'3,0.0433071,24 h ending Wed 6 AM');
+  check('rainfall: a real rolling value is never replaced',ns.rainfallFromIdentify(stormDay.map((r,i)=>i===1?px(R[0],'0.2'):r),storm).windows[0].label,'Last 24 hours');
+  check('rainfall: an old daily analysis cannot stand in',ns.rainfallFromIdentify(stormDay,storm+48*H).windows[0].inches,null);
   check('rainfall: a malformed response is not "no rain"',ns.rainfallFromIdentify({},t0),null);
   check('rainfall: negative or absurd values are rejected',ns.rainfallFromIdentify([fp(R[0],'11/15/2026 3:00:00 AM'),px(R[0],'-1')],t0).windows[0].inches,null);
 

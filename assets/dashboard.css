@@ -2164,6 +2164,9 @@ body.radar-full #radarCard#radarCard{background:var(--bg);border:0;
 .source-panel[open] .sp-more::after{content:" \25B4"}
 .sp-list{display:grid;gap:2px;padding:6px 0 4px 18px;line-height:1.6}
 .sp-list .feed-status,.sp-list .stn{margin:0}
+/* Problems first: the summary counts them, so they should not have to be hunted for. */
+.sp-list #lastUpdate{order:-2}
+.sp-list .feed-status:is([data-state="unavailable"],[data-state="stale"],[data-state="partial"]){order:-1}
 
 /* ---- Storm layout (html.lsx-active, applied by applyActiveMode) ----
    Radar spans the band ahead of Now and gets a taller fixed viewport; Now, storm reports and Your
