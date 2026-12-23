@@ -2480,7 +2480,7 @@ async function checkGridLoaderIsolation() {
   check('rainfall: a malformed response is not "no rain"',ns.rainfallFromIdentify({},t0),null);
   {
     const day=(snow,ice)=>({day:1,snow,ice,end:0}), dry=day([0,0,0],0), all=days=>({days,known:6,total:6});
-    check('winter: three quiet days read as one line',ns.winterLine(all([dry,dry,dry])),'No significant snow or ice expected from WPC (4 inches or more)');
+    check('winter: three quiet days read as one line',ns.winterLine(all([dry,dry,dry])),'4+ inches of snow or ¼+ inch of ice unlikely on any of the next 3 days');
     check('winter: any category above 10%, or a gap, keeps the card open',[all([dry,dry,day([1,0,0],0)]),all([day([0,0,0],1),dry,dry]),{days:[dry,dry,day(null,0)],known:5,total:6},null].map(ns.winterLine),['','','','']);
     check('climate: the closed card says high and low against normal',ns.climateLine({hi:58,lo:27,normHi:41,normLo:27}),'High 58°, 17° above normal · Low 27°, normal');
     check('climate: a missing number has no closed line',ns.climateLine({hi:58,lo:27,normHi:41,normLo:null}),'');

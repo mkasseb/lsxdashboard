@@ -41,7 +41,7 @@ function rainfallLine(r){
 function winterLine(g){
   if(!g||g.known!==g.total) return "";
   var quiet=g.days.every(function(d){ return d.ice===0&&d.snow.every(function(v){return v===0;}); });
-  return quiet?"No significant snow or ice expected from WPC (4 inches or more)":"";
+  return quiet?"4+ inches of snow or \u00bc+ inch of ice unlikely on any of the next 3 days":"";
 }
 function climateLine(x){
   if(!x||[x.hi,x.lo,x.normHi,x.normLo].some(function(v){return v==null;})) return "";
