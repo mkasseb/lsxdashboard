@@ -1328,3 +1328,23 @@ advice (`callRisk` still reads only the live answers).
 
 **One full list of key messages.** The top quotes only the lead message and links to "All 3 messages".
 The list itself lives in `#callCard`.
+
+## December 2026: one typeface, readable sizes, honest risk colours, a snow scene
+
+**The desk uses one family.** `--fm` is the Manrope stack inside `.desk`, with tabular figures where
+numbers sit in columns or change in place. The classic layout keeps IBM Plex Mono.
+
+**Nothing a visitor reads is under 12px**, chart labels included, at any width. The hourly chart drops
+wind labels that would touch; it does not shrink them. `weather-desk-tests.js` measures the drawn size,
+SVG scale included. Map attribution is the only exception.
+
+**An official colour is a swatch.** SPC paints Marginal green, and green means "fine" everywhere else on
+this page. Risk Outlook and the Outlook row now show the same small swatch from `spcRisk()`, `eroRisk()`
+or `fireRisk()`, beside the words and the level: "Marginal Risk 1/5". The tile itself no longer takes one
+warning colour for every level. Drought tiles follow the same rule.
+
+**Snow has its own scene.** The Arch drawing gains a cold sky, white ground and rooftops, and simple
+flakes, with separate day, dusk and night colours in both themes. Dusk is within 35 minutes of sunrise or
+sunset. `sceneFor()` follows the reading for 30 minutes, then this hour's forecast. A forecast draws rain,
+snow or storms only at 50% or more; below that it draws clouds. With neither source the scene stays plain.
+The scene is `aria-hidden`, holds still under reduced motion, and is never the only sign of a hazard.

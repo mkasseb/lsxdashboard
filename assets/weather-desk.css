@@ -1,7 +1,7 @@
 /* Weather desk, the default layout. The classic layout (?desk=0) has no .desk class. */
 @font-face{font-family:Manrope;src:url("/assets/fonts/manrope-latin.woff2") format("woff2");font-weight:200 800;font-display:swap;unicode-range:U+0000-00FF,U+0100-017F,U+2000-206F}
 :root.desk{
-  --fd:Manrope,system-ui,sans-serif;--maxw:1540px;--gutter:clamp(16px,3.6vw,60px);
+  --fd:Manrope,system-ui,sans-serif;--fm:var(--fd);--maxw:1540px;--gutter:clamp(16px,3.6vw,60px);
   --navy:#0b223b;--ice:#b6e8ff;--amber:#ffc554;--sea:#137ab6;
   --bg:#091727;--text:#f2f8ff;--muted:#abc1d5;--panel:#10263e;--panel-2:#1c3650;
   --border:#31516a;--rain:#88d9ff;--accent:#8fdaff;--chip:#223f5d;--inset:#162f49;
@@ -18,6 +18,8 @@
 }
 .desk{
   & body{padding:0 0 38px;background:var(--bg);font-family:var(--fd);line-height:1.45}
+  /* Figures that sit in columns or change in place keep one width. */
+  & :is(time,.h24-svg,.day,.spc-row,.spc-threat-row,.cn-grid,.rain-item,.river-row,.storm-countdown,.frametime,#deskRail,#fresh-alerts,#nowCheck){font-variant-numeric:tabular-nums}
   & :is(header,.jump-wrap,.grid.redesign-grid,footer){width:100%;max-width:var(--maxw);margin-inline:auto}
   & :is(header,.jump-wrap){padding-inline:var(--gutter);border:0;margin-block:0}
   & header{background:var(--navy);color:white;padding-block:max(10px,env(safe-area-inset-top)) 10px;gap:0 22px}
@@ -29,7 +31,7 @@
   & header :is(#geoBtn,#themeBtn,#refresh,#locSearch){background:#153552;color:white;border:1px solid #41617c;border-radius:12px;font-family:var(--fd)}
   & header #locSearch::placeholder{color:#c9dcec}
   & header .locbar{justify-content:center}
-  & header #nowCheck{color:#cedfeb;font-size:11px}
+  & header #nowCheck{color:#cedfeb;font-size:12px}
   & header .location-tools{color:white;align-self:center}
   & header .location-tools summary{color:#e4f3ff;font-weight:650;text-decoration:none}
   & header .location-tools[open]{color:var(--text);background:var(--panel);padding:12px 20px;border-radius:12px}
@@ -40,7 +42,7 @@
   & #stickyLocation{font:800 17px/1.25 var(--fd);letter-spacing:-.03em;gap:6px}
   & #stickyLocation .ic{color:var(--accent);width:19px;height:19px}
   & #stickyLocation:after{content:"";border:solid currentColor;border-width:0 2px 2px 0;width:6px;height:6px;transform:translateY(-2px) rotate(45deg);margin-inline:3px}
-  & #stickyKind{font:500 11px var(--fd)}
+  & #stickyKind{font:500 12px var(--fd)}
   & #viewButton:not([hidden]){padding:0 13px;border-radius:22px;font:750 14px var(--fd);letter-spacing:0;background:var(--inset);color:var(--text)}
   & #jumpNav{flex:0 1 auto;gap:2px}
   & #jumpNav :is(a,#jumpMore){border:0;color:var(--muted);font:720 14px/1.1 var(--fd);letter-spacing:-.01em;min-height:44px;border-radius:22px;padding:0 12px}
@@ -141,7 +143,7 @@
   & .cr-end,& .cr-lbl,& .cr-delta{color:var(--ice);font:600 13px var(--fd)}
   & .cr-end strong{color:inherit;font-size:16px}
   & .cc-track{display:none}
-  & .cr-lbl{font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+  & .cr-lbl{font-size:12px;letter-spacing:.08em;text-transform:uppercase}
   & .cc-sun{position:relative;margin:6px 0 0;flex-wrap:wrap;color:var(--ice)}
   & .cc-sun b{color:inherit}
   & #dayAhead,& #ccTake{grid-row:4}
@@ -169,6 +171,25 @@
 .desk[data-theme=dark] #main #currentCard #deskScene .desk-clouds{opacity:.16}
 .desk body:is([data-wx=rain],[data-wx=storm],[data-wx=cloud],[data-wx=fog]){--sky:#b4cfe0;--horizon:#e3ebef}
 .desk[data-theme=dark] body:is([data-wx=rain],[data-wx=storm],[data-wx=cloud],[data-wx=fog]){--sky:#1e354b;--horizon:#617385}
+/* Snow uses the same drawing: a cold sky, white ground and rooftops, and simple flakes. It has its own
+   dusk and night, because white ground under a noon sky at 9 PM looks wrong. */
+.desk body:not([data-wx=snow]) #deskScene .desk-snow{display:none}
+.desk body[data-wx=snow]{
+  --sky:#c5d5e2;--horizon:#eef3f7;--far:#8ea8bc;--mid:#557590;--water:#a5bfd0;--snow:#fbfdff;--flake:#fff;
+  &[data-light=dusk]{--sky:#46547a;--horizon:#c3a5b3;--ink:#fff;--far:#6b7899;--mid:#3b4a6c;--water:#77809f;--snow:#dcdfee}
+  &[data-light=night]{--sky:#182c49;--horizon:#4c6384;--ink:#fff;--far:#47607f;--mid:#243c5a;--water:#3a5472;--snow:#aebfd6}
+}
+.desk[data-theme=dark] body[data-wx=snow]{
+  --sky:#263c54;--horizon:#71869b;--far:#5b7690;--mid:#2f4a65;--water:#4e6a84;--snow:#c3d1df;
+  &[data-light=dusk]{--sky:#2a3252;--horizon:#77657c;--snow:#b3b5cb}
+  &[data-light=night]{--sky:#12233a;--horizon:#3d5169;--far:#3b546f;--mid:#20364f;--water:#304961;--snow:#8d9fb8}
+}
+.desk[data-theme=light] body[data-wx=snow]:not([data-light=dusk],[data-light=night]) #deskScene .desk-flakes{--flake:#fff;filter:drop-shadow(0 0 1px #6d8ba5)}
+@media (prefers-reduced-motion:no-preference){
+  .desk body[data-wx=snow] #deskScene .desk-flakes{animation:deskSnow 9s linear infinite}
+  html.tab-hidden #deskScene .desk-flakes{animation-play-state:paused!important}
+}
+@keyframes deskSnow{to{transform:translateY(90px)}}
 /* Map canvas, source, and the native Leaflet playback controls. */
 .desk body:not(.radar-full) #main .top-band #radarCard{
   display:flex;flex-direction:column;min-height:0;padding:0;margin:0;border:0;border-radius:0;align-self:stretch;overflow:visible;background:var(--panel);
@@ -294,11 +315,11 @@
     & header .brand h1{font-size:21px}
     & header .brand-word{font-size:18px}
     & header .header-right{width:auto;gap:4px}
-    & header #nowCheck{font-size:10px}
+    & header #nowCheck{font-size:12px}
     & #stickyPlace{white-space:normal;overflow-wrap:anywhere;line-height:1.2}
     & header #refresh{flex-shrink:1}
     & #main .now-stack #currentCard #dayAhead a{display:none}
-    & #main .now-stack #currentCard .cc-observation-source{font-size:11px}
+    & #main .now-stack #currentCard .cc-observation-source{font-size:12px}
     & #main .now-stack #currentCard .cc-range{gap:3px 9px}
     & #main .now-stack #currentCard .cc-sun{font-size:13px}
     & header #refresh{padding-inline:6px;font-size:12px}
@@ -322,7 +343,7 @@
     & #deskHours #deskRail button{grid-template-rows:20px 32px 24px 48px 20px}
     & #deskHours #deskRail button[aria-pressed=true]{background:#123958}
     & #alertsCard.calm .calmrow{font-size:12px}
-    & #alertsCard.calm #fresh-alerts{font-size:11px;margin-left:18px}
+    & #alertsCard.calm #fresh-alerts{font-size:12px;margin-left:18px}
     & #alertsCard.calm{gap:2px}
     & .card h2,& #radarCard .rs-head h2{font-size:21px}
     & #main .planning-grid>.card{padding:14px}
@@ -351,7 +372,7 @@
   .desk #forecastCard :is(#daily .day,.extended-nbm-day){grid-template-columns:minmax(56px,1fr) 28px 52px 32px minmax(38px,1fr) 32px 10px;gap:3px}
   .desk #forecastCard :is(.day,.extended-nbm-day) .dt>span{font-size:13px}
   .desk #forecastCard .day .dn,.desk #forecastCard .extended-nbm-day time{font-size:13px}
-  .desk #forecastCard .day .dcond{font-size:11px;overflow-wrap:anywhere}
+  .desk #forecastCard .day .dcond{font-size:12px;overflow-wrap:anywhere}
   .desk #forecastCard .day .di .wxi{width:26px;height:26px}
   .desk #forecastCard .day .dp{font-size:12px}
   .desk #main .planning-grid>.card{padding:14px 10px}
@@ -367,14 +388,14 @@
   .desk #townTeaser{padding-block:4px;gap:1px 8px;font-size:13px;line-height:1.25}
 }
 @media(max-width:375px){
-  .desk #stickyKind{font-size:10px}
+  .desk #stickyKind{font-size:12px}
   .desk #stickyLocation{font-size:15px}
   .desk:not(.area-mode) .sticky-context{gap:5px}
   .desk:not(.area-mode) #stickyLocation .ic{display:none}
   .desk:not(.area-mode) #areaButton{font-size:12px;padding-inline:8px}
   .desk #main .now-stack #currentCard .cc-desc{font-size:19px;margin:3px 0}
   .desk header .brand-word{display:none}
-  .desk #main .now-stack #currentCard .cr-lbl{font-size:10px;letter-spacing:0}
+  .desk #main .now-stack #currentCard .cr-lbl{font-size:12px;letter-spacing:0}
   .desk #main .now-stack #currentCard .cc-grid{grid-template-columns:1fr 1fr}
   .desk #main #activeBar{padding-inline:8px}
   .desk #main #activeBar .storm-countdown{flex-basis:100%}
@@ -455,7 +476,7 @@
   & .area-samples thead th{font-size:13px;color:var(--muted);vertical-align:bottom;padding-top:0}
   & #areaTarget{display:inline-block;color:var(--accent)}
   & .area-samples tbody tr{border-top:1px solid var(--border)}
-  & .area-samples small{display:block;font-size:11px;font-weight:550;margin-top:2px;color:var(--muted)}
+  & .area-samples small{display:block;font-size:12px;font-weight:550;margin-top:2px;color:var(--muted)}
   & .area-samples td b{font:800 17px var(--fd);margin-right:2px}
   & .area-samples tr td:last-child b{color:var(--accent)}
   & #areaDataNote{margin:9px 0 0;font-size:12px;color:var(--muted)}
@@ -477,14 +498,14 @@
     & #areaTeaser b{font-size:18px}
     & #areaMessages{font-size:15px}
     & .area-credit{font-size:13px}
-    & #areaIssued{font-size:11px}
+    & #areaIssued{font-size:12px}
     & #areaAlerts .area-event{padding-inline:9px}
     & #areaAlerts .area-event summary{gap:5px;padding:8px 0}
     & #areaAlerts .area-event strong{font-size:15px}
     & #areaAlerts .area-event b{font-size:13px;max-width:30%}
     & #areaAlerts .area-event summary>span span{font-size:13px}
     & #areaAlerts .area-status{font-size:13px}
-    & #areaAlerts .area-status span{font-size:11px}
+    & #areaAlerts .area-status span{font-size:12px}
     & :is(#areaFit,#metroFit):not([hidden]){margin-right:12px}
     & .area-samples table{font-size:13px}
     & #areaButton,& #townButton,& #viewButton:not([hidden]){font-size:13px;padding-inline:10px}
@@ -515,7 +536,7 @@
     & #areaRange>div>span>span{white-space:nowrap}
     & #areaRange>div>span{display:flex;flex-wrap:wrap;gap:0 10px}
     & #areaRange>div small{flex-basis:100%}
-    & #main .top-band #radarCard .maplock-pill{font-size:11px}
+    & #main .top-band #radarCard .maplock-pill{font-size:12px}
     & #main .top-band #radarCard #radarTime{font-size:13px}
   }
 }
@@ -558,7 +579,7 @@
     & #townForecast:after{margin:0}
     & #main .top-band #radarCard{grid-area:2/1}
     & .area-lead{padding-block:9px}
-    & .area-strip>div{font-size:clamp(11px,3.4vw,15px)}
+    & .area-strip>div{font-size:clamp(12px,3.4vw,15px)}
     & body:not(.radar-full) #main .top-band #radarCard:not(:has([data-retry-maps])) #rsRadar .imgwrap{
       min-height:clamp(172px,calc(100svh - 633px - env(safe-area-inset-bottom) - env(safe-area-inset-top)),350px)
     }

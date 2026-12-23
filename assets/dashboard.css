@@ -10,7 +10,7 @@
        COUNTIES, WHAT), where all-caps buys back the x-height the point size gives up. */
     --fs-display:clamp(56px,7.2vw,76px);--fs-hero:46px;
     --fs-xl:20px;--fs-lead:18px;--fs-section:16px;--fs-lg:15px;--fs-card-title:14px;
-    --fs-md:13px;--fs-sm:12px;--fs-xs:12px;--fs-2xs:11px;
+    --fs-md:13px;--fs-sm:12px;--fs-xs:12px;--fs-2xs:12px;
     --sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:24px;
     --r-sm:8px;--r-md:12px;--r-lg:16px;--r-pill:999px;
     --ls-eyebrow:.08em;
@@ -111,12 +111,12 @@
   /* The station tooltip names the site under its code — "SAR 75°" is a serial number until it is
      Sparta Community-Hunter Field. */
   .leaflet-tooltip.stn-tip .stn-nm{display:block;font-weight:400;color:var(--muted);
-    font-size:11px;margin-top:2px;line-height:1.35}
+    font-size:12px;margin-top:2px;line-height:1.35}
   .leaflet-tooltip.stn-tip .stn-rd{display:block;margin-top:4px}
   /* ...and says WHEN, because "latest" is a promise the API doesn't keep — a wedged ASOS serves
      its last report for hours. This line is what qualifies every number above it. */
   .leaflet-tooltip.stn-tip .stn-when{display:block;font-weight:400;color:var(--muted);
-    font-size:11px;margin-top:4px}
+    font-size:12px;margin-top:4px}
 
   /* ===== Temperature as text =====
      The ramp's HUE is the data; its lightness is only how the data is made readable, and the two
@@ -782,7 +782,7 @@
      dark field with GIBS state lines, and a small note says why the streets are missing. */
   .leaflet-container.no-basemap{background:#0b0f16}
   .no-basemap .ref-lines{opacity:.55}
-  .basemap-note{background:rgba(11,15,22,.82);color:#e6edf5;font-size:11px;line-height:1.3;padding:2px 6px;border-radius:4px;margin:0 0 4px 4px!important;pointer-events:none}
+  .basemap-note{background:rgba(11,15,22,.82);color:#e6edf5;font-size:12px;line-height:1.3;padding:2px 6px;border-radius:4px;margin:0 0 4px 4px!important;pointer-events:none}
   /* "You are here", rebuilt for busy backgrounds. The old mark was 5px of #4aa3ff circleMarker —
      the same hue family as light-rain returns, basemap water and GeoColor's night lights, which
      are precisely the pixels it has to be found against. A white core in a dark ring reads over
@@ -894,7 +894,7 @@
   /* Station-plot internals sit off the type scale by design — this is a label pinned to a map
      coordinate, and it has to stay small enough that fourteen of them don't collide. 10px is the
      most it can carry at the densities the LSX area produces. */
-  .stn2-id{font-size:10px;font-weight:800;color:var(--text);margin-top:2px;letter-spacing:.4px;
+  .stn2-id{font-size:12px;font-weight:800;color:var(--text);margin-top:2px;letter-spacing:.4px;
     text-shadow:0 1px 3px var(--bg),0 0 5px var(--bg),0 0 8px var(--bg)}
   .stn2-w{display:inline-flex;align-items:center;gap:2px}
   .stn2-arrow{display:inline-block;font-weight:900;font-size:12px}
@@ -1304,10 +1304,10 @@
   .h24-svg{display:block;width:100%;height:auto}
   .h24-svg text{font-family:inherit}
   .h24-svg .h24-tl{font-size:12.5px;font-weight:800;font-variant-numeric:tabular-nums}
-  .h24-svg .h24-time{font-size:11px;font-weight:700;fill:var(--muted)}
+  .h24-svg .h24-time{font-size:12px;font-weight:700;fill:var(--muted)}
   .h24-svg .h24-time.is-now{fill:var(--accent)}
-  .h24-svg .h24-poplbl{font-size:10px;font-weight:700}
-  .h24-svg .h24-wind,.h24-svg .h24-gust{font-size:10px;fill:var(--muted);font-variant-numeric:tabular-nums}
+  .h24-svg .h24-poplbl{font-size:12px;font-weight:700}
+  .h24-svg .h24-wind,.h24-svg .h24-gust{font-size:12px;fill:var(--muted);font-variant-numeric:tabular-nums}
   .h24-svg .h24-gust{font-weight:700}
   .h24-svg .h24-thunder line{stroke:var(--ex-yellow)}
   .h24-svg .h24-bolt{fill:var(--ex-yellow);stroke:var(--bg);stroke-width:.7px}
@@ -1776,7 +1776,7 @@ body{transition:none}
    line, keep the date on its own line while the holiday/day name can still truncate. */
 .daily.no-dnd .dn{white-space:normal}
 .daily.no-dnd .dn>span:first-child{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.daily.no-dnd .dnd{display:block;margin:2px 0 0;font-size:11px}
+.daily.no-dnd .dnd{display:block;margin:2px 0 0;font-size:12px}
 @media(min-width:1001px){
   .forecast-primary-source{display:inline;font-size:12px;font-weight:400;color:var(--muted)}
   #forecastCard h2{margin-bottom:8px}
@@ -1937,10 +1937,10 @@ a:hover{text-decoration-thickness:2px}
 /* --- Masthead --- */
 header{padding-bottom:12px;border-bottom:2px solid var(--text)}
 .brand h1{font-family:var(--fd);font-size:30px;font-weight:600;letter-spacing:.02em;line-height:1}
-.brand-word{font-family:var(--fm);font-size:11px;letter-spacing:.03em}
+.brand-word{font-family:var(--fm);font-size:12px;letter-spacing:.03em}
 .logo{border-radius:3px;box-shadow:none}
 .logo .lg-sweep,.logo .lg-rings{display:none}
-.top .locNow-label{font-family:var(--fm);font-size:11px;letter-spacing:.03em;color:var(--muted)}
+.top .locNow-label{font-family:var(--fm);font-size:12px;letter-spacing:.03em;color:var(--muted)}
 .top .locNow-place strong{font-family:var(--fd);font-size:24px;font-weight:600;line-height:1.05}
 .clock{font-family:var(--fm)}
 .clock .time{color:var(--text);font-weight:500;letter-spacing:0}
@@ -1960,7 +1960,7 @@ header .locsearch #locSearch{background:var(--panel)}
   gap:8px;border-bottom:0;border-radius:3px;color:var(--text)}
 .jump a[aria-current="location"]{background:var(--text);color:var(--bg);border-bottom-color:transparent}
 #stickyLocation{font-family:var(--fd);font-size:19px;font-weight:600;letter-spacing:.02em}
-.sticky-kind{font-family:var(--fm);font-size:11px;letter-spacing:.02em}
+.sticky-kind{font-family:var(--fm);font-size:12px;letter-spacing:.02em}
 
 /* --- Cards: quiet panels by default, rules-not-boxes for the hero and planning cards --- */
 .card,.card.hero,#callCard,#afdCard,#h24Card,#alertsCard.calm{
@@ -1995,8 +1995,8 @@ header .locsearch #locSearch{background:var(--panel)}
 .cc-desc{font-family:var(--fd);font-size:26px;font-weight:600;line-height:1.05}
 .cc-item,.cc-uv,.aqi-mini{border-radius:3px}
 #currentCard .cc-item{border-bottom:1px solid var(--border);padding:6px 0}
-.cc-item .k,.cc-expo .k{font-family:var(--fm);font-size:11px;letter-spacing:.03em}
-#currentCard .cc-item .k{font-size:11px}
+.cc-item .k,.cc-expo .k{font-family:var(--fm);font-size:12px;letter-spacing:.03em}
+#currentCard .cc-item .k{font-size:12px}
 .cc-item .v,.cc-expo .v{font-family:var(--fm);font-weight:500}
 .cc-uv,.aqi-mini{background:var(--panel);border:0}
 @media(max-width:680px){.cc-temp{font-size:96px}.cc-desc{font-size:22px}}
@@ -2154,6 +2154,13 @@ body.radar-full #radarCard#radarCard{background:var(--bg);border:0;
 .ol-cell[data-state="calm"] .ol-v::before{content:"\2713\00a0"}
 .ol-cell[data-state="elevated"]{background:color-mix(in srgb,var(--sev) 9%,var(--panel))}
 .ol-cell[data-state="elevated"] .ol-v{color:var(--sev)}
+/* A cell with an official colour shows it as a swatch; the tile itself takes no level's colour. */
+.ol-cell.has-swatch[data-state="elevated"]{background:var(--inset)}
+.ol-cell.has-swatch[data-state="elevated"] .ol-v{color:var(--text);font-weight:700}
+.risk-swatch{display:inline-block;width:12px;height:12px;margin-right:6px;border-radius:3px;vertical-align:-1px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--text) 45%,transparent)}
+.spc-pill{background:var(--inset);color:var(--text)}
+.spc-pill.is-muted{color:var(--muted)}
+.spc-pill.is-level{font-weight:750;box-shadow:inset 0 0 0 1px var(--border)}
 .ol-cell:is([data-state="loading"],[data-state="partial"],[data-state="unavailable"]) .ol-v{color:var(--muted);font-weight:500}
 .ol-cell[aria-expanded="false"] .ol-s::after{content:"Show card";display:block;margin-top:2px;color:var(--accent);text-decoration:underline;text-underline-offset:2px}
 .ol-note{margin:8px 0 0;font-size:var(--fs-2xs);color:var(--muted)}
@@ -2228,7 +2235,7 @@ body.radar-full #radarCard#radarCard{background:var(--bg);border:0;
 .lsr-list{list-style:none;margin:0;padding:0;display:grid}
 .lsr-row{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:10px;align-items:start;padding:8px 0;border-top:1px solid var(--border);font-size:var(--fs-md)}
 .lsr-row:first-child{border-top:0;padding-top:0}
-.lsr-k{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--lsr);color:#fff;font:700 11px var(--fm)}
+.lsr-k{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--lsr);color:#fff;font:700 12px var(--fm)}
 .lsr-body{min-width:0;overflow-wrap:anywhere}
 .lsr-near{color:var(--text);font-weight:600;white-space:nowrap}
 .lsr-src{display:block;font-size:var(--fs-2xs);color:var(--muted);margin-top:2px}
@@ -2251,7 +2258,7 @@ body.radar-full #radarCard#radarCard{background:var(--bg);border:0;
   .jump{gap:0}
 }
 /* Air quality is CAMS model output, never a monitor reading: the word rides with every value. */
-.aqi-modeled{font-family:var(--fm);font-size:11px;font-weight:400;letter-spacing:.02em;color:var(--muted)}
+.aqi-modeled{font-family:var(--fm);font-size:12px;font-weight:400;letter-spacing:.02em;color:var(--muted)}
 .aqi-measured{overflow-wrap:anywhere}
 .aqi-model-note{margin-top:4px}
 
@@ -2298,7 +2305,7 @@ body.radar-full #radarCard#radarCard{background:var(--bg);border:0;
 .story-valid{display:block;margin-top:4px;font-family:var(--fm);font-size:12px;color:var(--muted)}
 .story-none{margin:0;color:var(--muted)}
 .rain-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.rain-item .k{font-family:var(--fm);font-size:11px;letter-spacing:.03em;color:var(--muted)}
+.rain-item .k{font-family:var(--fm);font-size:12px;letter-spacing:.03em;color:var(--muted)}
 .rain-item .v{font-family:var(--fm);font-weight:500;font-size:20px}
 .rain-item .s{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
 .winter-rows{display:grid;gap:6px}

@@ -559,10 +559,62 @@ async function checkShorterPage(start){
   }finally{await s.context.close();}
 }
 
+/* Scenery, type and official risk colours. */
+async function checkScene(start){
+  const lum=c=>{const v=c.match(/[\d.]+/g).slice(0,3).map(Number).map(x=>{x=/^color\(/.test(c)?x:x/255;return x<=.03928?x/12.92:((x+.055)/1.055)**2.4;});return .2126*v[0]+.7152*v[1]+.0722*v[2];};
+  const contrast=(a,b)=>{const [x,y]=[lum(a),lum(b)].sort((p,q)=>q-p);return (x+.05)/(y+.05);};
+  const s=await start(frontDay({storage:{lsxDeskScope:'town'},condition:'Light Snow',spcCategory:3}),390),p=s.page;
+  try{
+    await p.waitForFunction(()=>document.body.dataset.wx==='snow');
+    assert.equal(await p.getAttribute('#deskScene','aria-hidden'),'true');
+    assert(await p.locator('.desk-snow').isVisible());
+    assert.match(await p.innerText('#currentCard .cc-desc'),/Light Snow/,'words say what the picture shows');
+    for(const theme of ['light','dark'])for(const light of ['day','dusk','night']){
+      const c=await p.evaluate(([theme,light])=>{applyTheme(theme);document.body.dataset.light=light;
+        const probe=document.createElement('i');document.querySelector('#deskScene').append(probe);probe.style.color='var(--sky)';
+        const sky=getComputedStyle(probe).color;probe.remove();
+        return {sky,ink:['.cc-temp','.cc-desc','.cc-feels','.desk-age','.desk-wind'].map(q=>getComputedStyle(document.querySelector('#currentCard '+q)).color)};},[theme,light]);
+      for(const ink of c.ink)assert(contrast(c.sky,ink)>=4.5,theme+' '+light+' '+JSON.stringify(c));
+    }
+    await p.emulateMedia({reducedMotion:'reduce'});
+    assert.equal(await p.evaluate(()=>getComputedStyle(document.querySelector('.desk-flakes')).animationName),'none');
+    // The reading ages past its limit: this hour's forecast takes over the picture, and only the picture.
+    await p.evaluate(()=>{heroNow.observation.raw.properties.timestamp=new Date(Date.now()-54*60000).toISOString();freshnessCheck();});
+    assert.notEqual(await p.evaluate(()=>document.body.dataset.wx),'snow');
+    assert(await p.locator('.desk-snow').isHidden());
+    // One family of type in the desk; the official colour is a swatch beside words and a level.
+    assert.match(await p.evaluate(()=>getComputedStyle(document.querySelector('#stickyKind')||document.body).fontFamily),/^Manrope/);
+    assert.equal(await p.evaluate(()=>[...document.querySelectorAll('body *')].filter(e=>/Plex Mono/.test(getComputedStyle(e).fontFamily)).length),0);
+    await p.waitForFunction(()=>/Marginal storm risk 1\/5/.test(document.querySelector('#ol-risk')?.textContent||''));
+    const color=await p.evaluate(()=>['#ol-risk .risk-swatch','#spc .is-level .risk-swatch'].map(q=>getComputedStyle(document.querySelector(q)).backgroundColor));
+    assert.equal(color[0],color[1]);
+    assert.match(await p.locator('#spc .is-level').first().innerText(),/Marginal Risk 1\/5/);
+    assert.deepEqual(s.errors,[]);
+  }finally{await s.context.close();}
+  // Nothing a visitor reads is drawn smaller than 12px, whatever the width or the SVG scale.
+  await Promise.all([320,390,1440].flatMap(width=>['town','area'].map(async scope=>{
+    const s=await start(frontDay({storage:{lsxDeskScope:scope},aqi:130,uv:7,climateFixture:true,drought:0,spcCategory:3}),width),p=s.page;
+    try{
+      await p.waitForFunction(()=>document.querySelector('.h24-svg')&&document.querySelector('#hazards').children.length);
+      await p.evaluate(()=>{document.querySelectorAll('details').forEach(d=>d.open=true);document.querySelectorAll('.context-toggle[aria-expanded=false],#deskStation[aria-expanded=false]').forEach(b=>b.click());});
+      const small=await p.evaluate(()=>{const out=new Set(),walk=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+        for(let n;n=walk.nextNode();){const e=n.parentElement;if(!n.data.trim()||e.closest('script,style,.sr,.leaflet-control-attribution,.maplibregl-ctrl'))continue;
+          const r=document.createRange();r.selectNodeContents(n);if(r.getBoundingClientRect().width<2)continue;
+          const size=parseFloat(getComputedStyle(e).fontSize)*(e.closest('svg')&&e.getScreenCTM?Math.abs(e.getScreenCTM().a):1);
+          if(size<11.9)out.add(size.toFixed(1)+' '+(e.id||e.getAttribute('class')||e.tagName)+': '+n.data.trim().slice(0,20));}
+        return [...out];});
+      assert.deepEqual(small,[],'type under 12px at '+width+' '+scope);
+      assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no sideways scroll at '+width+' '+scope);
+    }finally{await s.context.close();}
+  })));
+  console.log('PASS scenery, type size and risk colours');
+}
+
 async function checkDesk(start=open){
   await checkTownSummary(start);
   await checkFrontDay(start);
   await checkShorterPage(start);
+  await checkScene(start);
   await require('./area-outlook-tests')(start);
   await checkPartialAlerts(start);
   await checkOverlap(start);

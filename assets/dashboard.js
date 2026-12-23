@@ -31,6 +31,7 @@ function syncSourceRow(key,state,text,listed){
 }
 function freshnessCheck(){
   globalThis.AreaDesk?.tick();
+  syncScene();
   // The hourly response may arrive after the grid fails, or age out independently.
   if(forecastGrid?.status==="unavailable") renderPrecipEvents();
   if(typeof renderForecastRecords==="function") renderForecastRecords();
@@ -174,6 +175,31 @@ function wxGroup(desc,day){
   if(t.indexOf("fog")>=0||t.indexOf("haze")>=0||t.indexOf("smoke")>=0||t.indexOf("mist")>=0)return "fog";
   if(t.indexOf("overcast")>=0||t.indexOf("cloudy")>=0&&t.indexOf("partly")<0)return "cloud";
   return day?"sun":"night";
+}
+
+/* The scenery is decoration. It follows the reading only while that is fresh, then this hour's
+   forecast. A forecast draws rain, snow or storms only when they are at least as likely as not. */
+var SCENE_FRESH=30*60000;
+function sceneFor(reading,hour,sun,now){
+  var day=sun&&sun.rise&&sun.set?now>=+sun.rise&&now<=+sun.set:null, near=35*60000;
+  var light=day===null?"day":Math.min(Math.abs(now-sun.rise),Math.abs(now-sun.set))<=near?"dusk":day?"day":"night";
+  var wx="";
+  if(reading&&reading.desc&&now-reading.at<=SCENE_FRESH) wx=wxGroup(reading.desc,day!==false);
+  else if(hour&&hour.shortForecast){
+    wx=wxGroup(hour.shortForecast,day!==false);
+    var pop=hour.probabilityOfPrecipitation&&hour.probabilityOfPrecipitation.value;
+    if(["rain","snow","storm"].indexOf(wx)>=0&&!(pop>=50)) wx="cloud";
+  }
+  return {wx:wx,light:light};
+}
+function syncScene(){
+  var now=Date.now(), o=heroNow.observation, p=o&&o.raw&&o.raw.properties, hour=null;
+  if(feedState(feedChecks.hourly,now,FEEDS.hourly.age)==="ready") hour=forecastWindowHours(smart.hourlyAll||[],1,now)[0];
+  var scene=sceneFor(p?{desc:p.textDescription,at:Date.parse(p.timestamp)}:null,hour,sunTimes(current.lat,current.lon,new Date(now)),now);
+  document.body.setAttribute("data-light",scene.light);
+  if(scene.wx) document.body.setAttribute("data-wx",scene.wx);
+  // A saved page keeps its scene until the first check answers.
+  else if(["loading","saved"].indexOf(feedState(feedChecks.current,now,FEEDS.current.age))<0) document.body.removeAttribute("data-wx");
 }
 
 /* ONE temperature→hue ramp (cold blue → hot red), shared by everything that colours a temperature,
@@ -408,7 +434,7 @@ function renderHourly24(hrs){
   // Labels normally sit directly under their ticks. Inset just the edge labels to keep them
   // inside the chart; longer ranges and tighter time windows may need to skip a tick.
   function rowLabel(x,txt,maxWidth){
-    var width=Math.min(maxWidth,txt.length*6.2);
+    var width=Math.min(maxWidth,txt.length*7);
     return {x:Math.min(W-3-width/2,Math.max(3+width/2,x)),width:width};
   }
   for(i=0;i<n;i++){
@@ -419,7 +445,7 @@ function renderHourly24(hrs){
       var dx=(X(i)+X(dayEnd-1))/2;
       var dateLabel=new Date(hrs[i].startTime).toLocaleDateString("en-US",{timeZone:"America/Chicago",weekday:"short"});
       if((dayEnd-i)*slot>=45) dateLabel+=" "+wall.day;
-      dates+='<text x="'+dx.toFixed(1)+'" y="13" text-anchor="middle" font-size="11" font-weight="700" fill="var(--muted)">'
+      dates+='<text x="'+dx.toFixed(1)+'" y="13" text-anchor="middle" font-size="12" font-weight="700" fill="var(--muted)">'
         +esc(dateLabel)+'</text>';
       if(i>0) dates+='<line x1="'+X(i).toFixed(1)+'" x2="'+X(i).toFixed(1)+'" y1="21" y2="'+barBase+'" stroke="var(--border)" stroke-dasharray="3 4"/>';
       lastDate=dateKey;
@@ -781,6 +807,7 @@ function exposureColor(color){
 function renderCurrentUnavailable(message){
   heroNow.temp=null; heroNow.observation=null;
   document.body.removeAttribute("data-wx");
+  syncScene();
   document.getElementById("current").innerHTML='<div class="empty" role="status"><b>Current observation unavailable.</b> '+message+'</div>'
     +'<div class="cc-take" id="ccTake"></div>'
     +currentExposure()+'<div class="stn">UV &amp; modeled air quality: Open-Meteo (CAMS) · measured AQI: <a href="https://gispub.epa.gov/airnow/" target="_blank" rel="noopener">AirNow ↗</a></div>';
@@ -1243,11 +1270,12 @@ function eroRisk(rank){
   return {t:r.t,lvl:rank,bg:r.bg,muted:r.muted};
 }
 
+/* The issuing centre's own colour is a small swatch, here and in the Outlook row. SPC paints Marginal
+   green, so the colour alone would read as "fine": the words and the level carry the meaning. */
+function riskSwatch(color){ return '<i class="risk-swatch" style="background:'+color+'"></i>'; }
 function riskPill(info,denom){
-  var fg=info.muted?"var(--muted)":textOn(info.bg);
-  var bg=info.muted?"var(--inset)":info.bg;
-  var txt=info.t+(info.lvl>0?" \u00b7 "+info.lvl+"/"+denom:"");
-  return '<span class="spc-pill"'+(info.lvl===null?' data-gap="risk"':'')+' style="background:'+bg+';color:'+fg+'">'+txt+'</span>';
+  var txt=info.t+(info.lvl>0?" "+info.lvl+"/"+denom:"");
+  return '<span class="spc-pill'+(info.muted?" is-muted":info.lvl>0?" is-level":"")+'"'+(info.lvl===null?' data-gap="risk"':'')+'>'+(info.muted?"":riskSwatch(info.bg))+txt+'</span>';
 }
 
 

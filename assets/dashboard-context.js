@@ -326,6 +326,8 @@ function renderOutlook(){
     b.setAttribute("data-state",state);
     var v=s?s.value:"Checking…", sub=s?(s.sub||""):"";
     b.querySelector(".ol-v").textContent=v;
+    if(s&&s.color&&state==="elevated") b.querySelector(".ol-v").insertAdjacentHTML("afterbegin",riskSwatch(s.color));
+    b.classList.toggle("has-swatch",!!(s&&s.color&&state==="elevated"));
     b.querySelector(".ol-s").textContent=sub;
     var foldable=outlookCardFolds(c.card), open=!foldable||!!outlookOpened[c.card];
     var hidden=document.getElementById(c.card).closest("#contextPack.view-off,#contextPack > .view-off");
@@ -372,14 +374,14 @@ function outlookRiskSummary(r,threats){
       var info=x[1];
       if(info.lvl>0){
         var score=info.lvl/x[2];
-        if(!best||score>best.score) best={score:score,text:info.t.replace(/ Risk$/,"")+" "+(x[0]==="fire"?"fire risk":x[0]==="storms"?"storm risk":"flood risk"),day:OUTLOOK_DAYS[i]};
+        if(!best||score>best.score) best={score:score,text:info.t.replace(/ Risk$/,"")+" "+(x[0]==="fire"?"fire risk":x[0]==="storms"?"storm risk":"flood risk"),day:OUTLOOK_DAYS[i],level:info.lvl+"/"+x[2],color:info.bg};
       }
     });
   }
   threats=threats||[];
   var probs=threats.some(function(day){return day&&day.values.some(function(v){return v>0;});});
   var complete=known===9&&threats.length===2&&threats.every(function(day){return day&&day.values.every(function(v){return v!=null;});});
-  if(best) return {state:"elevated",value:best.text,sub:"Highest "+best.day,verified:complete};
+  if(best) return {state:"elevated",value:best.text+" "+best.level,color:best.color,sub:"Highest "+best.day,verified:complete};
   if(probs) return {state:"elevated",value:"Low severe chances",sub:"Tornado, wind or hail above zero",verified:complete};
   var general=[0,1,2].some(function(i){return r[i]===2;});
   if(complete&&r.slice(0,9).every(function(v){return v===0;})) return {state:"calm",value:"Nothing elevated",sub:"Storms, flood & fire",verified:true};
@@ -416,9 +418,9 @@ function outlookCpcSummary(values){
 function outlookDroughtSummary(now,month,season){
   /* now: max DM (-1 none, null unknown); month/season: outlook label, "" none, null unknown. */
   var cat=now!=null&&now>=0?droughtCat(now):null;
-  if(cat) return {state:"elevated",value:cat.t,sub:"Drought Monitor now",verified:month!=null&&season!=null};
+  if(cat) return {state:"elevated",value:cat.t,color:cat.bg,sub:"Drought Monitor now",verified:month!=null&&season!=null};
   var o=month?["Month ahead",outlookCat(month)]:season?["Season",outlookCat(season)]:null;
-  if(o&&o[1]) return {state:"elevated",value:o[1].t,sub:o[0],verified:now!=null};
+  if(o&&o[1]) return {state:"elevated",value:o[1].t,color:o[1].bg,sub:o[0],verified:now!=null};
   if(now==null&&month==null&&season==null) return {state:"unavailable",value:"Unavailable",sub:"Drought Monitor & CPC",verified:false};
   if(now!=null&&month!=null&&season!=null) return {state:"calm",value:"No drought",sub:"None expected this season",verified:true};
   // An unanswered monitor query is not a negative: only a verified reading may say "no drought".

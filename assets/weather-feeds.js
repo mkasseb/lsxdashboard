@@ -183,6 +183,7 @@ function loadForecast(){
         var hrs=forecastWindowHours(h.properties.periods,24,Date.now());
         smart.hourly=hrs;
         smart.hourlyAll=h.properties.periods;
+        syncScene();
         if(typeof NbmHourly!=="undefined")NbmHourly.forecast(h.properties.periods);
         renderHourly24(h.properties.periods);
         var hl=document.getElementById("h24loc"); if(hl) hl.textContent=current.name.replace(" (home)","");
@@ -293,9 +294,9 @@ function loadCurrent(){
       ? stnName(current.station)+" — the weather station these readings come from"
       : "The weather station these readings come from";
     stEl.classList.add("has-hint");
-    document.body.setAttribute("data-wx", wxGroup(desc,day));
     heroNow.temp=temp;   // where "now" sits inside today's range, once the 7-day has landed
     heroNow.observation={raw:o,t:temp,fl:feels,dew:dew,mph:windMph,clear:clearFrostSky(desc)};
+    syncScene();
     // A null NWS gust with a measured wind means no gust was reported.
     // Missing fields, invalid measurements and a missing wind are data gaps.
     var noGust=windMph!=null&&p.windGust?.value===null;

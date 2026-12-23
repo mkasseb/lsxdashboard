@@ -1942,6 +1942,7 @@ function riskHarness(getJSON, nowMs=Date.now()) {
     ${lift(/^function eroRisk\(rank\)\{[\s\S]*?^\}/m, 'eroRisk()')}
     ${lift(/^function fireRisk\(dn\)\{[\s\S]*?^\}/m, 'fireRisk()')}
     ${lift(/^function textOn\(bg\)\{[\s\S]*?^\}/m, 'textOn()')}
+    ${lift(/^function riskSwatch\(color\)\{.*\}$/m, 'riskSwatch()')}
     ${lift(/^function riskPill\(info,denom\)\{[\s\S]*?^\}/m, 'riskPill()')}
     ${lift(/^function spcUtcTime\(value\)\{[\s\S]*?^\}/m, 'spcUtcTime()')}
     ${lift(/^function spcOutlookPeriod\(attrs,day,nowMs\)\{[\s\S]*?^\}/m, 'spcOutlookPeriod()')}
@@ -2006,6 +2007,7 @@ function currentCardHarness(result) {
     function currentObservation(){return Promise.resolve(result);}
     function esc(s){return String(s);}
     function timeAgo(){return '3 hr ago';}
+    function syncScene(){}
     function renderUvNow(){}
     function renderAqiMini(){}
     function renderTheCall(){}
@@ -2332,7 +2334,25 @@ async function checkGridLoaderIsolation() {
   check('outlook: missing probabilities are not verified',ol.risk(zero,[{values:[0,null,0]},{values:[0,0,0]}]).verified,false);
   check('outlook: general storms are not folded',ol.risk([2,0,0,0,0,0,0,0,0],quietThreats).state,'partial');
   const slight=ol.risk([0,4,0,1,0,0,0,0,0],quietThreats);
-  check('outlook: highest category wins over a lower flood risk',[slight.state,slight.value,slight.sub].join('|'),'elevated|Slight storm risk|Highest tomorrow');
+  check('outlook: the tile carries the same official colour as the risk card',slight.color,'#ffd23f');
+  {
+    const pill=new Function(['spcRisk','eroRisk','fireRisk','riskSwatch','riskPill'].map(L).join('\n')+';return [riskPill(spcRisk(3),5),riskPill(eroRisk(1),4),riskPill(fireRisk(5),3),riskPill(spcRisk(0),5)];')();
+    check('risk pill: words, level and a swatch',pill.slice(0,3).map(h=>h.replace(/<[^>]+>/g,'')),['Marginal Risk 1/5','Marginal Risk 1/4','Elevated 1/3']);
+    check('risk pill: the official colour is only the swatch',pill.map(h=>(h.match(/background:(#\w+)/)||[])[1]||''),['#7bbf7b','#66bb6a','#ffb020','']);
+  }
+  {
+    const scene=new Function([lift(/^var SCENE_FRESH=.*$/m,'SCENE_FRESH'),L('wxGroup'),L('sceneFor')].join('\n')+';return sceneFor;')();
+    const noon=Date.parse('2026-12-23T18:58:00Z'),min=60000,sun={rise:new Date('2026-12-23T13:16:00Z'),set:new Date('2026-12-23T22:46:00Z')};
+    const read=(desc,age)=>({desc,at:noon-age*min}),hour=(shortForecast,value)=>({shortForecast,probabilityOfPrecipitation:{value}});
+    const wx=(r,h,t=noon)=>scene(r,h,sun,t).wx;
+    check('scene: a fresh reading leads',wx(read('Mostly Clear',5),hour('Snow Likely',70)),'sun');
+    check('scene: a 54-minute-old clear reading yields to forecast snow',wx(read('Mostly Clear',54),hour('Snow Likely',70)),'snow');
+    check('scene: a small chance draws clouds, not snow',wx(null,hour('Slight Chance Snow Showers',20)),'cloud');
+    check('scene: a missing chance draws clouds',wx(null,{shortForecast:'Snow'}),'cloud');
+    check('scene: nothing current means no weather',wx(read('Light Snow',54),null),'');
+    check('scene: day, dusk and night',['2026-12-23T18:58:00Z','2026-12-23T22:58:00Z','2026-12-24T03:00:00Z','2026-12-23T13:00:00Z'].map(t=>scene(null,null,sun,Date.parse(t)).light),['day','dusk','night','dusk']);
+  }
+  check('outlook: highest category wins over a lower flood risk',[slight.state,slight.value,slight.sub].join('|'),'elevated|Slight storm risk 2/5|Highest tomorrow');
   check('outlook: non-zero severe probability is elevated',ol.risk(zero,[{values:[0,5,0]},{values:[0,0,0]}]).state,'elevated');
   check('outlook: risk failure is unavailable',ol.risk(null).state,'unavailable');
   check('outlook: no hazards on complete data is calm',ol.haz([],true,true).state,'calm');
