@@ -39,6 +39,7 @@ function freshnessCheck(){
     var cfg=FEEDS[k]; if(cfg.tracked===false) return;
     total++;
     var c=feedChecks[k], state=feedRequested(k)?feedState(c,now,cfg.age):"deferred";
+    if(state==="unavailable"&&feedChecking[k]) state="loading";
     counts[state]++;
     var text=cfg.label+": ";
     if(state==="ready"||state==="partial") text+=(state==="partial"?"Some data unavailable · ":"")+"checked "+weatherTime(c.successAt,{hour:"numeric",minute:"2-digit"})+" CT";
@@ -95,6 +96,7 @@ function freshnessCheck(){
   if(typeof syncActiveMode==="function"&&!freshnessCheck._inActive){ freshnessCheck._inActive=true; try{ syncActiveMode(); }finally{ freshnessCheck._inActive=false; } }
   if(typeof syncRadarCalm==="function") syncRadarCalm();   // after the storm layout, which wins
   if(typeof syncStoryClock==="function") syncStoryClock();   // Weather Story graphics start and end on time
+  if(typeof syncContextCards==="function") syncContextCards();
   syncTimeline(now);
   if(renderTheCall._comfortAllowed!=null&&(renderTheCall._comfortAllowed!==briefingComfortAllowed()
     ||renderGlance._stamp!==glanceStamp(now))) renderTheCall(true);
@@ -1245,7 +1247,7 @@ function riskPill(info,denom){
   var fg=info.muted?"var(--muted)":textOn(info.bg);
   var bg=info.muted?"var(--inset)":info.bg;
   var txt=info.t+(info.lvl>0?" \u00b7 "+info.lvl+"/"+denom:"");
-  return '<span class="spc-pill" style="background:'+bg+';color:'+fg+'">'+txt+'</span>';
+  return '<span class="spc-pill"'+(info.lvl===null?' data-gap="risk"':'')+' style="background:'+bg+';color:'+fg+'">'+txt+'</span>';
 }
 
 
@@ -1270,7 +1272,7 @@ function renderSpcThreats(days){
     html+='<div class="spc-threat-row"><span class="spc-day">Day '+(i+1)+'</span>';
     kinds.forEach(function(kind,k){
       var prob=day?day.values[k]:null;
-      html+='<span class="spc-threat-value '+(prob>0?'elevated':'quiet')+'">'+esc(day&&day.none&&day.none[k]?"Not issued":spcThreatText(prob,kind))+'</span>';
+      html+='<span class="spc-threat-value '+(prob>0?'elevated':'quiet')+'"'+(prob==null?' data-gap="risk"':'')+'>'+esc(day&&day.none&&day.none[k]?"Not issued":spcThreatText(prob,kind))+'</span>';
     });
     html+='</div>';
     if(day) periods.push('<div class="spc-threat-period">Day '+(i+1)+': '+esc(forecastClock(day.period.start))
@@ -1605,7 +1607,9 @@ var uv={now:null, peak:null, daily:{}};
 function renderUvNow(){
   var el=document.getElementById("ccUv"); if(!el) return;
   var r=(uv.now!=null)?Math.round(uv.now):null;
-  var p=uv.peak, pr=p?Math.round(p.v):null;
+  var p=uv.peak, old=null;
+  if(!p&&r==null&&uvKept&&uvKept.place===locationKey(current)&&Date.now()-uvKept.at<=FEEDS.uv.age){ old=uvKept; p=old.peak; }
+  var pr=p?Math.round(p.v):null;
   // After dark UV is 0 for everyone; saying so is noise. Keep the tile only if there is either a
   // live reading worth having or a peak still ahead worth planning around.
   if((r==null||r<1)&&!(pr!=null&&pr>=3&&p.t>Date.now())){ el.innerHTML=""; return; }
@@ -1627,6 +1631,7 @@ function renderUvNow(){
     // rather than trailing after a label with nothing under it.
     val=pr+' <span class="ex-cat">peak</span>';
     sub.push(when);
+    if(old) sub.push('from the '+shortT(old.at)+' check');
   }
   el.innerHTML='<div class="k"><span class="ex-dot" style="background:'+lv.c+'"></span>UV</div>'
     +'<div class="v" style="color:'+exposureColor(lv.c)+'">'+val+'</div>'
@@ -1909,7 +1914,7 @@ function renderGlance(H,hourlyReady,candidates,opts){
       var extra=keep.filter(function(k){ return !k; }).length;
       if(extra<2){ keep.fill(true); extra=0; }
       if(rows.length) html+='<ul class="glance-list" id="glanceList">'+rows.map(function(c,i){
-        return '<li class="tone-'+esc(c.tone||"neutral")+(keep[i]?' glance-keep':'')+'">'+glanceIcon(c.icon)
+        return '<li class="tone-'+esc(c.tone||"neutral")+(keep[i]?' glance-keep':'')+'"'+(c===rain?' data-rain':'')+'>'+glanceIcon(c.icon)
           +'<span class="glance-row-label">'+esc(c.label)+'</span>'
           +'<span class="glance-row-text"><strong>'+esc(c.headline)+'</strong>'
           +(c.detail?' <span>'+esc(c.detail)+'</span>':'')+'</span></li>';
@@ -2445,8 +2450,11 @@ var _mObs=null, _mObsOpts={childList:true,subtree:true,characterData:true,attrib
       var sizes=new ResizeObserver(scheduleMasonry);
       [].forEach.call(m.children,function(card){if(card.classList.contains("card"))sizes.observe(card);});
     }
-    // re-pack whenever a child image finishes loading
-    [].slice.call(m.querySelectorAll("img")).forEach(function(img){ img.addEventListener("load",scheduleMasonry); img.addEventListener("error",scheduleMasonry); });
+    // Re-pack as soon as a card's image has its size, including images that arrive with a feed.
+    // Load does not bubble, so listen on the way down; map tiles never change a card's height.
+    ["load","error"].forEach(function(type){
+      m.addEventListener(type,function(e){ if(e.target.tagName==="IMG"&&!e.target.closest(".leaflet-container")) layoutMasonry(); },true);
+    });
     // re-pack when card contents change (data loads in)
     // Pack feed/disclosure growth in the mutation checkpoint. Deferring to another frame
     // leaves absolutely positioned cards overlapping briefly and can send pointerdown

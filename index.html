@@ -61,8 +61,8 @@
 <link rel="preload" href="/assets/fonts/barlow-condensed-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/ibm-plex-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/ibm-plex-mono-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/dashboard.css?v=3d4b217895937fa5">
-<link rel="stylesheet" href="/assets/weather-desk.css?v=e8c3a126750ab4d5">
+<link rel="stylesheet" href="/assets/dashboard.css?v=1912d0ef8c6ebc32">
+<link rel="stylesheet" href="/assets/weather-desk.css?v=30e32445f9e64955">
 </head>
 <body>
 <!-- First focusable thing on the page, and deliberately ahead of the sprite so it stays that way.
@@ -408,7 +408,7 @@
 <div class="planning-grid" id="forecastSection">
 <section class="card " id="h24Card">
     <div class="hourly-head">
-      <h2><span class="hourly-title-mobile">Plan your day</span><span class="hourly-title-desktop">Hourly forecast</span></h2>
+      <h2>Hourly forecast</h2>
       <span class="hourly-duration" id="h24Title">Next 24 hours</span>
       <div class="hourly-options" id="hourlyOptions" role="group" aria-label="Hourly forecast duration">
         <button type="button" data-hours="24" aria-pressed="true" disabled>24 hours</button>
@@ -578,6 +578,7 @@
       <div class="dr-tier"><a class="dr-when source-link" href="https://droughtmonitor.unl.edu/CurrentMap.aspx" target="_blank" rel="noopener noreferrer" aria-label="Now — current U.S. Drought Monitor (opens in a new tab)">Now <span aria-hidden="true">↗</span></a><span id="drNow"><span class="dr-load">…</span></span></div>
       <div class="dr-tier"><a class="dr-when source-link" href="https://www.cpc.ncep.noaa.gov/products/expert_assessment/mdo_summary.php" target="_blank" rel="noopener noreferrer" aria-label="Month ahead — CPC monthly drought outlook (opens in a new tab)">Month ahead <span aria-hidden="true">↗</span></a><span id="drMonth"><span class="dr-load">…</span></span></div>
       <div class="dr-tier"><a class="dr-when source-link" href="https://www.cpc.ncep.noaa.gov/products/expert_assessment/sdo_summary.php" target="_blank" rel="noopener noreferrer" aria-label="Season (3 mo) — CPC seasonal drought outlook (opens in a new tab)">Season <span class="dr-sub">(3 mo)</span> <span aria-hidden="true">↗</span></a><span id="drSeason"><span class="dr-load">…</span></span></div>
+      <div id="drKept"></div>
       <div class="imgcap"><span><abbr title="U.S. Drought Monitor — the weekly national drought map">USDM</abbr> &middot; <abbr title="Climate Prediction Center">CPC</abbr> outlooks</span><span><abbr title="National Integrated Drought Information System">NIDIS</abbr> / drought.gov</span></div>
     </section>
 <section class="card" id="climateCard">
@@ -620,7 +621,7 @@
       <button type="button" id="viewClose" aria-label="Close without saving">×</button>
     </div>
     <div class="view-body">
-      <p id="viewIntro">Alerts, Now, Your day and radar stay at the top. Elevated risks and river levels always appear.</p>
+      <p id="viewIntro">Alerts, Now, the next 24 hours and radar stay at the top. Elevated risks and river levels always appear.</p>
       <p id="viewStorm" hidden>Storm layout is active. Your choices take effect when the usual layout returns.</p>
       <fieldset class="view-modes">
         <legend class="sr">Choose a view</legend>
@@ -674,10 +675,10 @@
 <script type="application/json" data-map-src="https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js"
   integrity="sha384-tXYNKOHx4T02jMP7YYCtBxPIv1B5gaA5mcVPBzqMp6d7VzWzxJgI2aWF/nJLrQdS" crossorigin="anonymous"></script>
 <script src="/assets/weather-contracts.js?v=a347b2177fb1f0ed"></script>
-<script src="/assets/weather-core.js?v=890f6832be7ceb42"></script>
-<script src="/assets/weather-feeds.js?v=f1b33f110a423aca"></script>
+<script src="/assets/weather-core.js?v=d4eecfece4e63722"></script>
+<script src="/assets/weather-feeds.js?v=4c16e1b9839834da"></script>
 <script src="/assets/forecast-view.js?v=0440d8ca635a225b"></script>
-<script src="/assets/dashboard-context.js?v=e294a84c716b76ea"></script>
+<script src="/assets/dashboard-context.js?v=3a369e7dac896a10"></script>
 <script src="/assets/dashboard-view.js?v=f9134a8078e52697"></script>
 <script src="/assets/model-data.js?v=aa9f38687b71f14d" data-worker-src="/assets/model-worker.js?v=3df9c3b9bd2c3bc4"></script>
 <script src="/assets/forecast-range.js?v=1f03ffd57cdb960b"></script>
@@ -686,8 +687,8 @@
 <script src="/assets/station-map.js?v=6afabbad9c330f70"></script>
 <script src="/assets/map-runtime.js?v=f99e01bd44f07d6b"></script>
 <script src="/assets/location-controls.js?v=ddeca30ef10eeb29"></script>
-<script src="/assets/saved-view.js?v=06ef4056069fd4c7"></script>
-<script src="/assets/climate-view.js?v=1c223b4f5a12c474"></script>
+<script src="/assets/saved-view.js?v=73acf7955c21425d"></script>
+<script src="/assets/climate-view.js?v=ce4335140a190758"></script>
 <!-- The desk is the default presentation of the same dashboard. Its illustration
      depicts the riverfront. Weather information always comes from the feeds. -->
 <template id="deskTemplate">
@@ -808,26 +809,24 @@
   </div>
   <a id="townTeaser" href="#callCard"><strong>Regional · NWS St. Louis</strong><b></b><span>Checking messages…</span></a>
   <button id="deskStation" type="button" aria-expanded="false">Station details</button>
-  <section id="deskHours" aria-labelledby="deskHoursTitle" hidden>
-    <div class="desk-heading">
-      <h2 id="deskHoursTitle">Hourly outlook</h2>
-      <div class="desk-tools">
-        <a href="#h24Card">Full forecast ↗</a>
-        <button type="button" aria-label="Earlier hours" id="deskPrev">‹</button>
-        <button type="button" aria-label="Later hours" id="deskNext">›</button>
-      </div>
-    </div>
+  <!-- Goes inside #glanceCard: one "Next 24 hours" section holds the strip and the rows. -->
+  <div class="desk-tools" id="deskTools" hidden>
+    <a href="#h24Card">Hourly forecast ↓</a>
+    <button type="button" aria-label="Earlier hours" id="deskPrev">‹</button>
+    <button type="button" aria-label="Later hours" id="deskNext">›</button>
+  </div>
+  <div id="deskHours" hidden>
     <div id="deskChanges" hidden><strong></strong><span></span></div>
     <p id="deskTiming"></p>
     <div id="deskRail" role="group" aria-label="Hourly NWS forecast, Central time"></div>
     <div id="deskReading" role="status"></div>
-  </section>
+  </div>
 </template>
-<script src="/assets/weather-desk.js?v=a21b5d5fe12e0d17"></script>
+<script src="/assets/weather-desk.js?v=b60e63366d586ddf"></script>
 <script src="/assets/lsx-boundary.js?v=9633b808c828475b"></script>
 <script src="/assets/area-outlook.js?v=34e8ac65e133c32f"></script>
-<script src="/assets/area-desk.js?v=4c06028be9323330"></script>
+<script src="/assets/area-desk.js?v=3d93f7aa6d64c3dd"></script>
 <script>document.documentElement.classList.remove("desk-loading");</script>
-<script src="/assets/dashboard.js?v=34b28c801ecaf113"></script>
+<script src="/assets/dashboard.js?v=31c24b9824c4ab21"></script>
 </body>
 </html>

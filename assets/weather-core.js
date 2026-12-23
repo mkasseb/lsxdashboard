@@ -1927,7 +1927,7 @@ function cpcParse(d){
 
 function cpcPill(kind,r){
   // kind: "t" temp, "p" precip
-  if(!r||!r.cat) return '<span class="cpc-pill" style="background:var(--inset);color:var(--muted)">Unavailable</span>';
+  if(!r||!r.cat) return '<span class="cpc-pill" data-gap="cpc" style="background:var(--inset);color:var(--muted)">Unavailable</span>';
   if(!/above|below|^[AB]$/i.test(r.cat)&&/normal|equal|^EC$|^N$/i.test(r.cat)){
     return '<span class="cpc-pill" style="background:var(--inset);color:var(--muted)">'+(/equal|^EC$/i.test(r.cat)?"Equal chances":"Near normal")+'</span>';
   }

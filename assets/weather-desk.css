@@ -49,7 +49,7 @@
   & #jumpNav :is(a,#jumpMore)>.ic{display:none}
   & #jumpExtra{border-radius:14px}
   & #main .redesign-grid{gap:22px;padding-inline:var(--gutter)}
-  & #main .redesign-grid>:is(#alertsCard,.top-band,#deskHours){margin-inline:calc(-1 * var(--gutter))}
+  & #main .redesign-grid>:is(#alertsCard,.top-band,#glanceCard){margin-inline:calc(-1 * var(--gutter))}
   & #alertsCard{max-width:none;padding:12px var(--gutter);margin-bottom:-22px;border-radius:0}
   & #alertsCard.bannered:not(.calm){padding:12px var(--gutter)}
   & #alertsCard.calm{display:flex;align-items:center;justify-content:space-between;gap:6px 18px;flex-wrap:wrap;background:var(--inset);padding-block:10px}
@@ -62,13 +62,26 @@
   & #activeBar .active-toggle{background:none;border:0;color:inherit;text-decoration:underline;padding-inline:0;flex:none}
   & #main .now-stack #reportsCard{background:var(--panel);padding:18px var(--gutter)}
   & #activeBarText{font-size:14px}
-  & .card h2,& #radarCard .rs-head h2,& .desk-heading h2,& .rail-t{font:800 24px/1.15 var(--fd);letter-spacing:-.04em;text-transform:none}
+  & .card h2,& #radarCard .rs-head h2,& .rail-t{font:800 24px/1.15 var(--fd);letter-spacing:-.04em;text-transform:none}
   & .card,& #main .planning-grid>.card,& #main .nws-band>.card,& #main #glanceCard{
     border:0;background:var(--panel);border-radius:18px;padding:clamp(15px,1.7vw,26px);min-width:0
   }
   & .masonry>.card{padding:18px}
   & .masonry>.card h2{font-size:20px}
-  & #main #glanceCard{margin:0}
+  & #main #glanceCard{max-width:none;animation:none;border-radius:0;padding:20px var(--gutter) 16px;scroll-margin-top:var(--jump-h)}
+  & .glance-head{align-items:center;flex-wrap:nowrap;min-height:44px}
+  & .glance-head h2{margin:0}
+  & .card h2:has(>.context-toggle){margin-block:-10px}
+  & .context-line{margin-top:6px}
+  & .context-body{padding-top:18px}
+  /* The 24, 48 and 72 hour buttons say this. It is still where focus lands after a failed load. */
+  & #h24Title:not(:focus){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  & #glance{margin-top:14px}
+  & .desk-more{display:flex;flex-wrap:wrap;align-items:flex-start;gap:0 28px;margin-top:8px}
+  & #glanceCard .desk-more>details{margin:0;border:0}
+  & .desk-more>details[open]{flex-basis:100%}
+  & #glanceCard .desk-more summary{min-height:44px;padding-block:11px;font:700 14px/22px var(--fd)}
+  & #timelineNext{display:none}
   & #glance .glance-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr));gap:16px}
   & #glance .glance-list li{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:4px 0;border:0}
   & .glance-row-label{font:700 13px var(--fd);color:var(--accent)}
@@ -118,6 +131,7 @@
   & .desk-wind span{display:block}
   & .desk-wind{font:650 15px/1.35 var(--fd);margin-top:4px}
   & .cc-feels{font:620 16px/1.35 var(--fd);color:inherit;margin:0}
+  & .desk-age{font:650 13px/1.35 var(--fd);margin:0 0 5px}
   & .cc-icon{display:none}
   & #current .cc-expo :is(.k,.v,.s,.aqi-modeled),& #current .cc-ctx :is(.stn,.cc-sun,.muted){color:var(--text)}
   & #current .cc-expo .v{color:var(--text)!important}
@@ -201,14 +215,15 @@
 .desk.lsx-active .top-band{grid-template-columns:minmax(0,1fr)}
 .desk.lsx-active body:not(.radar-full) #main .top-band #radarCard #rsRadar .imgwrap{min-height:min(55vh,540px)}
 /* An hour has one evenly spaced column, including across gaps in the feed. */
+.desk #deskTools{
+  display:flex;align-items:center;gap:8px;
+  &[hidden]{display:none}
+  & button{display:grid;place-content:center;min-width:44px;min-height:44px;background:var(--inset);color:var(--text);border:0;border-radius:50%;font:500 26px/1 var(--fd);cursor:pointer}
+  & button:disabled{opacity:.4;cursor:default}
+  & a{display:flex;align-items:center;min-height:44px;color:var(--accent);font:750 14px var(--fd);text-decoration:none;margin-right:8px;white-space:nowrap}
+}
 .desk #deskHours{
-  padding:20px var(--gutter) 16px;background:var(--panel);color:var(--text);min-width:0;scroll-margin-top:var(--jump-h);
-  & .desk-heading,& .desk-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
-  & .desk-heading{justify-content:space-between;margin-bottom:12px}
-  & h2{margin:0}
-  & .desk-tools button{display:grid;place-content:center;min-width:44px;min-height:44px;background:var(--inset);color:var(--text);border:0;border-radius:50%;font:500 26px/1 var(--fd);cursor:pointer}
-  & .desk-tools button:disabled{opacity:.4;cursor:default}
-  & a{display:flex;align-items:center;min-height:44px;color:var(--accent);font:750 14px var(--fd);text-decoration:none;margin-right:8px}
+  min-width:0;margin-top:8px;color:var(--text);scroll-margin-top:calc(var(--jump-h) + 64px);
   & #deskRail{display:grid;position:relative;overflow-x:auto;grid-auto-flow:column;grid-auto-columns:clamp(73px,7.14%,112px);scrollbar-width:thin;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scrollbar-color:var(--border) transparent;padding-bottom:5px}
   & #deskRail :is(button,.desk-gap){display:grid;grid-template-rows:24px 36px 28px 48px 22px;align-items:center;justify-items:center;scroll-snap-align:start;white-space:normal;margin:0;padding:7px 0;border:0;border-radius:14px;background:none;color:var(--muted);font:700 13px var(--fd);cursor:pointer}
   & #deskRail button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--curve);background:var(--navy);color:#fff;--text:white;--curve:var(--amber);--rain:var(--ice)}
@@ -221,7 +236,9 @@
   & #deskRail i{grid-area:4/1;align-self:start;position:relative;margin-top:-4px;width:8px;height:8px;background:var(--curve);border-radius:50%}
   & #deskReading{margin-top:8px;padding:11px 14px;border-radius:12px;background:var(--inset);font:650 15px/1.55 var(--fd);color:var(--text)}
 }
-.desk:not(.lsx-active) .top-band+#deskHours{margin-top:-22px}
+/* The rows below say when rain falls; the strip's own line speaks only when they do not. */
+.desk #glanceCard:has(#glance [data-rain]) #deskTiming{display:none}
+.desk:not(.lsx-active) .top-band+#glanceCard{margin-top:-22px}
 
 /* Shared NWS temperature scale with the low and high on either side. */
 .desk{
@@ -262,7 +279,6 @@
   .desk #main .now-stack #currentCard > h2{padding-top:18px}
   .desk #main .now-stack #currentCard .cc-main>div:nth-child(2){padding:10px 0 14px}
   .desk #deskHours #deskRail{grid-auto-columns:clamp(64px,16.66%,93px)}
-  .desk #main .now-stack #deskHours{margin:0}
   .desk #main .redesign-grid{gap:16px}
   .desk #alertsCard{margin-bottom:-16px}
   .desk #main .top-band #radarCard{border-top:1px solid var(--border)}
@@ -296,11 +312,12 @@
     & #jumpNav.menu-ready #jumpExtra{inset:auto 8px calc(100% + 8px) auto}
     & #jumpNav #jumpExtra a{justify-content:flex-start;padding-inline:14px}
     & body.radar-full #jumpNav{display:none}
-    & #deskHours .desk-tools button{display:none}
-    & #deskHours h2{font-size:21px}
-    & #deskHours a{font-size:13px;margin:0}
-    & #deskHours{padding-top:10px}
-    & #deskHours .desk-heading{margin-bottom:4px}
+    & #deskTools button{display:none}
+    & #deskTools a{font-size:13px;margin:0}
+    & #main #glanceCard{padding-block:10px 8px}
+    & #deskHours{margin-top:0}
+    & #glance .glance-list{gap:0}
+    & #glance .glance-list li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:0 10px;padding:9px 0;border-top:1px solid var(--border)}
     & #deskHours #deskReading{font-size:14px}
     & #deskHours #deskRail button{grid-template-rows:20px 32px 24px 48px 20px}
     & #deskHours #deskRail button[aria-pressed=true]{background:#123958}
@@ -320,13 +337,6 @@
     & .desk-wind{font-size:13px}
     & #deskScene:after{background:linear-gradient(90deg,var(--sky) 0%,color-mix(in srgb,var(--sky) 94%,transparent) 49%,transparent 68%)}
     & #deskScene svg{width:94%}
-    /* Short phones put the hourly forecast immediately after the observation. */
-    & > #deskHours{grid-area:3/1;background:var(--navy);--curve:var(--ice);--rain:var(--ice);--inset:#153552}
-    &:has(> #deskHours:not([hidden])){
-      & .cc-today{grid-row:4}
-      & #dayAhead,& #ccTake{grid-row:5}
-      & #current .cc-observation-source,& #deskStation{grid-row:6}
-    }
     & .cc-today{padding:10px 0 0}
     & .cc-range{gap:2px 10px}
     & .cc-temp{font-size:68px}
@@ -353,7 +363,6 @@
     & > h2{padding-top:5px}
     & .cc-temp{font-size:56px}
     & .cc-main>div:nth-child(2){padding:2px 0 5px}
-    & > #deskHours{padding-top:0}
   }
   .desk #townTeaser{padding-block:4px;gap:1px 8px;font-size:13px;line-height:1.25}
 }
@@ -365,8 +374,6 @@
   .desk:not(.area-mode) #areaButton{font-size:12px;padding-inline:8px}
   .desk #main .now-stack #currentCard .cc-desc{font-size:19px;margin:3px 0}
   .desk header .brand-word{display:none}
-  .desk #deskHours h2{font-size:18px}
-  .desk #deskHours a{font-size:12px}
   .desk #main .now-stack #currentCard .cr-lbl{font-size:10px;letter-spacing:0}
   .desk #main .now-stack #currentCard .cc-grid{grid-template-columns:1fr 1fr}
   .desk #main #activeBar{padding-inline:8px}

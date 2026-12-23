@@ -21,6 +21,7 @@ function fmtDep(v,unit){
 }
 function renderVsNormal(){
   var el=document.getElementById("cnToday"); if(!el) return;
+  renderVsNormal._line=null;
   function dep(fc,norm){
     if(fc==null||norm==null) return '';
     var d=fc-norm, s=(d>0?"+":"")+Math.round(d)+"°";
@@ -53,6 +54,8 @@ function renderVsNormal(){
   var lo = climate.fcLo!=null ? '<b>'+climate.fcLo+'°</b>'+dep(climate.fcLo,normLo) : '—';
   var nh = normHi!=null ? normHi+'°' : missing;
   var nl = normLo!=null ? normLo+'°' : missing;
+  renderVsNormal._line={hi:climate.fcHi,lo:climate.fcLo,normHi:normHi,normLo:normLo};
+  if(typeof syncContextCards==="function") syncContextCards();
   var hiLbl = "Forecast high"+(climate.fcHiLabel||"");
   el.innerHTML='<div class="cn-trow"><span class="cn-k">'+hiLbl+'</span><span class="cn-v">'+hi+'</span><span class="cn-n">normal '+nh+'</span></div>'
     +'<div class="cn-trow"><span class="cn-k">Forecast low'+(climate.fcLoDate?' ('+weatherTime(calendarDate(climate.fcLoDate),{weekday:"short"})+')':'')+'</span><span class="cn-v">'+lo+'</span><span class="cn-n">normal '+nl+'</span></div>';

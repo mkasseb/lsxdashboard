@@ -304,7 +304,7 @@ function loadCurrent(){
     el.innerHTML='<div class="cc-main"><div class="cc-icon">'+wxImg(desc,day,64)+'</div><div>'
       +'<div class="cc-temp">'+(temp!=null?temp+"°":"—")+'</div><div class="cc-desc">'+esc(desc)+'</div>'
       +(feels!=null&&temp!=null?'<div class="cc-feels'+(feels-temp>=3?" is-hot":(temp-feels>=3?" is-cold":""))+'">Feels like '+feels+'°</div>':'')
-      +(globalThis.WeatherDesk?'<div class="desk-wind">Wind '+windText+' <span>'+gustText+'</span></div>':'')
+      +(globalThis.WeatherDesk?'<div class="desk-age">Read <span id="deskObserved">'+timeAgo(p.timestamp)+'</span></div><div class="desk-wind">Wind '+windText+' <span>'+gustText+'</span></div>':'')
       +'</div><div class="cc-take" id="ccTake"></div></div>'
       +'<div class="cc-today" id="ccToday"></div>'
       +'<div class="cc-grid">'
@@ -324,7 +324,7 @@ function loadCurrent(){
       +'<div class="cc-ctx" id="ccCtx"></div>'
       // A station observation is distinct from the selected town's NWS point forecast.
       // Exposure attribution and all check/source clocks remain in Sources & updates.
-      +'<div class="stn cc-observation-source">Observed '+(globalThis.WeatherDesk?'<span id="deskObserved">'+timeAgo(p.timestamp)+'</span>':timeAgo(p.timestamp))+' at '
+      +'<div class="stn cc-observation-source">Observed '+(globalThis.WeatherDesk?'':timeAgo(p.timestamp)+' ')+'at '
       +esc(stnName(current.station)||current.station)
       +(stnName(current.station)?' ('+esc(current.station)+')':'')
       +(p.relay?' · METAR via '+esc(p.relay):'')
@@ -1007,28 +1007,45 @@ function loadSpc(){
       if(day) known+=day.values.filter(function(v){return v!=null;}).length;
     });
     feedUpdate("risk",known===0?"unavailable":known===17?"ready":"partial");
+    // What the card shows can include a recent answer; callRisk, which drives advice, cannot.
+    var liveDays=r[11]||[], chances=[];
+    [0,1].forEach(function(i){ [0,1,2].forEach(function(k){ var d=liveDays[i];
+      chances.push(d&&d.values[k]!=null?{value:d.values[k],none:!!d.none[k],period:d.period}:null); }); });
+    // A kept chance must belong to the period its row shows. SPC's overnight Day 1 can replace the old Day 2.
+    var kept=keepLastGood("risk",r.slice(0,9).concat(chances),Date.now(),function(v,n){
+      if(n<9) return true;
+      var i=n<12?0:1, end=v.period.end;
+      return liveDays[i]?end===liveDays[i].period.end:end>Date.now()&&!(i&&liveDays[0]&&end<=liveDays[0].period.end);
+    });
+    var shown=kept.values, threats=[0,1].map(function(i){
+      var cells=shown.slice(9+3*i,12+3*i), first=cells.filter(Boolean)[0], period=(liveDays[i]||first||{}).period;
+      return period?{period:period,none:cells.map(function(c){return !!(c&&c.none);}),values:cells.map(function(c){return c?c.value:null;})}:null;
+    });
     callRisk={spc:[r[0],r[1]], ero:[r[3],r[4]], fire:[r[6],r[7]],
               wssi:[r[9],r[10]]};
     var days=["Today","Tomorrow","Day 3"];
     var html='<div class="spc-row rhead"><span></span><span class="rh">'+ic("storm")+'Storm</span><span class="rh">'+ic("flood")+'Flood</span><span class="rh">'+ic("fire")+'Fire</span></div>';
     for(var i=0;i<3;i++){
       html+='<div class="spc-row"><span class="spc-day">'+days[i]+'</span>'
-        +riskPill(spcRisk(r[i]),5)
-        +riskPill(eroRisk(r[3+i]),4)
-        +riskPill(fireRisk(r[6+i]),3)
+        +riskPill(spcRisk(shown[i]),5)
+        +riskPill(eroRisk(shown[3+i]),4)
+        +riskPill(fireRisk(shown[6+i]),3)
         +'</div>';
     }
-    el.innerHTML=html;
-    renderSpcThreats(r[11]);
-    var threats=r[11]||[];
+    el.innerHTML=html+keptNote(kept.at);
+    renderSpcThreats(threats);
     var elevated=threats.some(function(day){return day&&day.values.some(function(v){return v>0;});});
     var complete=threats.length===2&&threats.every(function(day){return day&&day.values.every(function(v){return v!=null;});});
     // Only nine verified zero categories qualify. General storms and missing categories stay visible.
     // A category with a real level (Marginal+, ERO Marginal+, fire Elevated+) or a non-zero
     // severe probability promotes the card under radar; zeros and gaps leave it in context.
-    var leveled=[0,1,2].some(function(i){return spcRisk(r[i]).lvl>0||eroRisk(r[3+i]).lvl>0||fireRisk(r[6+i]).lvl>0;});
+    var leveled=[0,1,2].some(function(i){return spcRisk(shown[i]).lvl>0||eroRisk(shown[3+i]).lvl>0||fireRisk(shown[6+i]).lvl>0;});
+    // A quiet card is closed, so say on its face when a chance is missing or from an earlier check.
+    var probabilityNote=document.getElementById("riskProbabilityNote");
+    if(probabilityNote) probabilityNote.textContent=complete?"Some tornado, wind or hail probabilities are from an earlier check.":"Some tornado, wind or hail probabilities are unavailable.";
+    complete=complete&&chances.every(Boolean);
     syncRiskBreakdown(r.slice(0,9).every(function(v){return v===0;})&&!elevated,!complete,leveled||elevated);
-    if(typeof setOutlook==="function") setOutlook("risk",outlookRiskSummary(r,threats));
+    if(typeof setOutlook==="function") setOutlook("risk",outlookKept(outlookRiskSummary(shown,threats),kept.at));
     if(typeof renderTheCall==="function") renderTheCall();   // outlook levels can add/remove a verdict pill
   }).catch(function(){
     if(!fresh()) return;   // a superseded request must not paint an error over the new place
@@ -1245,7 +1262,8 @@ function loadCpc(){
     var values=rs.map(function(r){return r.status==="fulfilled"?cpcParse(r.value):null;});
     var known=values.filter(Boolean).length;
     feedUpdate("cpc",known===4?"ready":known?"partial":"unavailable");
-    if(typeof setOutlook==="function") setOutlook("cpc",outlookCpcSummary(values));
+    var kept=keepLastGood("cpc",values,Date.now()); values=kept.values;
+    if(typeof setOutlook==="function") setOutlook("cpc",outlookKept(outlookCpcSummary(values),kept.at));
     function val(i){ return values[i]; }
     // Each period page contains both temperature and precipitation maps with their legends.
     el.innerHTML='<span id="cpcSourceHint" class="sr-only">CPC outlook (opens in a new tab)</span><div class="cpc-grid">'+[
@@ -1258,7 +1276,7 @@ function loadCpc(){
         "CPC "+item[1]+" "+item[3]+" outlook",
         '<div class="k" id="cpcLabel'+i+'">'+item[1]+' · '+item[3]+' <span aria-hidden="true">↗</span></div><span id="cpcValue'+i+'">'+cpcPill(item[2],val(i))+'</span>',
         "cpc-item source-link","cpcSourceHint","cpcLabel"+i+" cpcValue"+i);
-    }).join("")+'</div>';
+    }).join("")+'</div>'+keptNote(kept.at);
   }).catch(function(){
     if(!fresh()) return;   // a superseded request must not paint an error over the new place
     feedUpdate("cpc","unavailable");
@@ -1272,7 +1290,7 @@ function loadDrought(){
   var card=document.getElementById("droughtCard"); if(!card) return Promise.resolve();
   function outlookRow(id, rs){
     var el=document.getElementById(id); if(!el) return;
-    if(rs.status!=="fulfilled"){ el.innerHTML='<span class="dr-none dr-dim">— unavailable</span>'; return; }
+    if(rs.status!=="fulfilled"){ el.innerHTML='<span class="dr-none dr-dim" data-gap="drought">Unavailable</span>'; return; }
     var o=null;
     (rs.value.features||[]).forEach(function(f){ var v=f.attributes&&f.attributes.outlook; if(v && v!=="No_Drought") o=v; });
     var cat=o?outlookCat(o):null;
@@ -1287,6 +1305,8 @@ function loadDrought(){
     if(!fresh()) return;   // user moved while this was in flight
     var known=r.filter(function(v){return v.status==="fulfilled";}).length;
     feedUpdate("drought",known===3?"ready":known?"partial":"unavailable");
+    var kept=keepSettled("drought",r); r=kept.results;
+    var note=document.getElementById("drKept"); if(note) note.innerHTML=keptNote(kept.at);
     // Now — U.S. Drought Monitor
     var nowEl=document.getElementById("drNow");
     if(nowEl){
@@ -1311,7 +1331,7 @@ function loadDrought(){
         (rs.value.features||[]).forEach(function(f){ var v=f.attributes&&f.attributes.outlook; if(v&&v!=="No_Drought") o=v; });
         return o;
       };
-      setOutlook("drought",outlookDroughtSummary(dmNow,lookAhead(r[1]),lookAhead(r[2])));
+      setOutlook("drought",outlookKept(outlookDroughtSummary(dmNow,lookAhead(r[1]),lookAhead(r[2])),kept.at));
     }
   });
 }
@@ -1324,14 +1344,15 @@ function loadHazards(){
   var q814=[pointQuery(HZ_URL,3),pointQuery(HZ_URL,6),pointQuery(HZ_URL,8)];
   return Promise.allSettled(q37.concat(q814)).then(function(all){
     if(!fresh()) return;   // user moved while this was in flight
+    var live=all, kept=keepSettled("hazards",all); all=kept.results;
     var d37=hazScan(all.slice(0,3));
     var d814=hazScan(all.slice(3,6));
-    var known=all.filter(function(r){return r.status==="fulfilled";}).length;
+    var known=live.filter(function(r){return r.status==="fulfilled";}).length;
     feedUpdate("hazards",known===6?"ready":known?"partial":"unavailable");
     function block(title,list,complete){
       title=officialSourceLink(title==="Days 3–7"?"https://www.wpc.ncep.noaa.gov/threats/threats.php":"https://www.cpc.ncep.noaa.gov/products/predictions/threats/threats.php",
         (title==="Days 3–7"?"WPC ":"CPC ")+title+" hazards outlook",esc(title)+' <span aria-hidden="true">↗</span>');
-      if(!list.length&&!complete) return '<div class="hz-row"><span class="hz-when">'+title+'</span><span class="hz-none">Hazards data unavailable</span></div>';
+      if(!list.length&&!complete) return '<div class="hz-row"><span class="hz-when">'+title+'</span><span class="hz-none" data-gap="hazards">Hazards data unavailable</span></div>';
       if(!list.length) return '<div class="hz-row hz-clear"><span class="hz-when">'+title+'</span><span class="hz-none">'+ic("check")+'No hazards flagged</span></div>';
       var notes=[];
       var chips=list.map(function(h){
@@ -1345,10 +1366,10 @@ function loadHazards(){
         +'</span></div>';
     }
     var ok37=all.slice(0,3).every(function(r){return r.status==="fulfilled";}), ok814=all.slice(3,6).every(function(r){return r.status==="fulfilled";});
-    el.innerHTML=block("Days 3–7",d37,ok37)+block("Days 8–14",d814,ok814);
+    el.innerHTML=block("Days 3–7",d37,ok37)+block("Days 8–14",d814,ok814)+keptNote(kept.at);
     if(typeof setOutlook==="function"){
-      setOutlook("hz37",outlookHazardSummary(d37,ok37,all.slice(0,3).some(function(r){return r.status==="fulfilled";}),"WPC hazards outlook"));
-      setOutlook("hz814",outlookHazardSummary(d814,ok814,all.slice(3,6).some(function(r){return r.status==="fulfilled";}),"CPC hazards outlook"));
+      setOutlook("hz37",outlookKept(outlookHazardSummary(d37,ok37,all.slice(0,3).some(function(r){return r.status==="fulfilled";}),"WPC hazards outlook"),kept.at));
+      setOutlook("hz814",outlookKept(outlookHazardSummary(d814,ok814,all.slice(3,6).some(function(r){return r.status==="fulfilled";}),"CPC hazards outlook"),kept.at));
     }
     // issuance freshness: the newest file date across whatever layers answered
     var issued=0;
@@ -1627,6 +1648,9 @@ function ensureForecastRecordDates(){
   if(key!==loadClimateContext.requestKey) loadClimateContext();
 }
 
+/* The day's UV peak is a forecast, so a failed re-check does not end it. The tile shows it with the
+   time it was read; nothing else uses it. */
+var uvKept=null;
 function loadUv(){
   var fresh=locGuard("uv");
   return getJSON("https://api.open-meteo.com/v1/forecast?"+openMeteoLocationQuery()
@@ -1636,6 +1660,7 @@ function loadUv(){
     if(!values) throw new Error("UV samples unavailable");
     feedUpdate("uv",values.now==null?"partial":"ready");
     uv=values;
+    uvKept={place:locationKey(current),at:Date.now(),peak:values.peak};
     renderUvNow();
     if(typeof renderTheCall==="function") renderTheCall();
     // The 7-day may already be on screen; repaint it so each day picks up its UV figure.
@@ -1778,12 +1803,52 @@ function loadAFD(){
 
 function pointQuery(base,layer,fields,signal){
   // every one of these is a point query against `current` — cancellable by definition
-  return getJSON(base+layer+"/query?geometry="+current.lon+","+current.lat
+  signal=signal||locSignal();
+  var url=base+layer+"/query?geometry="+current.lon+","+current.lat
     +"&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects"
-    +"&outFields="+(fields||"*")+"&returnGeometry=false&f=json", null, signal||locSignal()).then(function(d){
+    +"&outFields="+(fields||"*")+"&returnGeometry=false&f=json";
+  function ask(){
+    return getJSON(url,null,signal).then(function(d){
       if(!WeatherContracts.arcgis(d)) throw new Error("Invalid ArcGIS point response");
       return d;
     });
+  }
+  // The map service drops the odd request in a busy moment. Ask once more before a cell says
+  // Unavailable; until then it still says Checking. A timeout has already waited long enough.
+  return ask().catch(function(e){
+    if(isAbort(e)||e.name==="TimeoutError"||!spcDiscoveryRetryable(e)) throw e;
+    return new Promise(function(resolve){setTimeout(resolve,POINT_RETRY_DELAY);}).then(function(){
+      if(signal.aborted) throw new DOMException("Request cancelled","AbortError");
+      return ask();
+    });
+  });
+}
+var POINT_RETRY_DELAY=1500;
+
+/* The last good answers for one place. A failed re-check keeps an answer that is still inside its
+   feed's own age limit, and says when it was read; it never counts as a current check. The outlooks
+   roll over at 12Z, when "Today" becomes another day, so nothing is kept across that hour. */
+var lastGood={};
+function outlookDay(ms){ return Math.floor((ms-12*3600000)/86400000); }
+function keepLastGood(key,values,now,usable){
+  var place=locationKey(current), store=lastGood[key], oldest=0;
+  if(!store||store.place!==place) store=lastGood[key]={place:place,items:{}};
+  var out=values.map(function(v,i){
+    if(v!=null){ store.items[i]={v:v,at:now}; return v; }
+    var old=store.items[i];
+    if(!old||now-old.at>FEEDS[key].age||outlookDay(now)!==outlookDay(old.at)||(usable&&!usable(old.v,i))) return null;
+    oldest=oldest?Math.min(oldest,old.at):old.at;
+    return old.v;
+  });
+  return {values:out,at:oldest};
+}
+/* The same for loaders that work on Promise.allSettled results. */
+function keepSettled(key,results){
+  var kept=keepLastGood(key,results.map(function(r){return r.status==="fulfilled"?r.value:null;}),Date.now());
+  return {results:kept.values.map(function(v){return v==null?{status:"rejected"}:{status:"fulfilled",value:v};}),at:kept.at};
+}
+function keptNote(at){
+  return at?'<p class="kept-note">Some values are from the '+weatherTime(at,{hour:"numeric",minute:"2-digit"})+' CT check. The latest check did not finish.</p>':"";
 }
 
 function spcQuery(layer,signal){
@@ -2060,8 +2125,18 @@ function feedFailure(key){
 function runFeed(key){
   var cfg=FEEDS[key], generation=locSeq;
   if(!feedRequested(key)) return Promise.resolve();
+  markChecking(key,true);
   return Promise.resolve().then(function(){return window[cfg.load]();}).catch(function(e){
     if(isAbort(e)||(cfg.local&&generation!==locSeq)) return;
     feedFailure(key);
-  });
+  }).finally(function(){ markChecking(key,false); });
+}
+/* A cell that says Unavailable goes back to Checking while its next check runs. */
+var feedChecking={};
+function markChecking(key,on){
+  feedChecking[key]=Math.max(0,(feedChecking[key]||0)+(on?1:-1));
+  var card=FEEDS[key].card&&document.getElementById(FEEDS[key].card);
+  if(on&&card&&feedChecks[key]) card.querySelectorAll('[data-gap="'+key+'"]').forEach(function(el){ el.textContent="Checking\u2026"; });
+  // The status line and the Outlook cells follow the same rule.
+  if(feedChecks[key]&&feedChecks[key].status==="unavailable") freshnessCheck();
 }

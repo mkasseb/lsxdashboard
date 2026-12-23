@@ -62,7 +62,7 @@
 // v24: older daily markup can present an unknown rain chance as 0%; it cannot be revalidated.
 // v25: compact hourly summaries replace the older multi-row chip layout.
 // v26: totals from an incomplete station record are withheld; a v25 copy could still show one.
-var SNAP_KEY="lsxSnap_v26", snapRestored=false;
+var SNAP_KEY="lsxSnap_v27", snapRestored=false;
 try{ ["lsxSnap_v1","lsxSnap_v3","lsxSnap_v4","lsxSnap_v5","lsxSnap_v6","lsxSnap_v7","lsxSnap_v8","lsxSnap_v9","lsxSnap_v10","lsxSnap_v11","lsxSnap_v12","lsxSnap_v13","lsxSnap_v14","lsxSnap_v15","lsxSnap_v16","lsxSnap_v17","lsxSnap_v18","lsxSnap_v19","lsxSnap_v20","lsxSnap_v21","lsxSnap_v22","lsxSnap_v23","lsxSnap_v24","lsxSnap_v25"].forEach(function(k){ localStorage.removeItem(k); }); }catch(e){}   // don't let dead snapshots crowd the live one
 var SNAP_PARTS=Object.keys(FEEDS).reduce(function(parts,k){return parts.concat((FEEDS[k].snapshot||[]).map(function(p){return Object.assign({feed:k},p);}));},[]);
 function saveSnapshot(){

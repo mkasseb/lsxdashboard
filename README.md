@@ -46,7 +46,7 @@ the other local cards.
 custom layout. **Cancel** and Escape discard edits. **Reset** followed by **Save view**
 restores the original layout. A shortcut to a hidden section opens it for the current visit.
 
-Alerts, Now, Your day and radar are always available. Elevated risks and river gauges can
+Alerts, Now, the next 24 hours and radar are always available. Elevated risks and river gauges can
 still move to the top. The storm layout takes priority until the episode ends or you choose
 the usual layout. No account is required.
 
@@ -292,18 +292,21 @@ The full design rationale — what each decision replaced, and why — lives in
   banner shows the first NWS instruction paragraph. The storm bar shows the time remaining,
   how the location matched and a direct link to radar. Check the warning polygon for your
   address when using a representative town point.
-- **Weather timeline.** Open the timeline in Your day for forecast changes and sun times in Central Time.
+- **Weather timeline.** Open the timeline in Next 24 hours for forecast changes and sun times in Central Time.
   The list identifies missing coverage. Hourly and daily model ranges explain how far apart
   the middle half of the temperature estimates are and flag ranges that span freezing.
 - **The page is ordered by what a visitor came for.** Alerts and active mesoscale discussions,
   a short forecast when six consecutive hours and alert coverage are verified,
-  then Now (with Your day's one-line takeaway beside the temperature) and Your day beside radar, then hourly beside the seven-day forecast, then
+  then Now beside radar, then one Next 24 hours section (the hourly strip, then rain, wind and what to wear), then hourly beside the seven-day forecast, then
   NWS Key Messages beside the forecast discussion, then local context. Phones read the same order
-  in one column. Plain CSS grid places these bands; only the context pack is packed by script.
+  in one column, with the Next 24 hours above radar. Plain CSS grid places these bands; only the context pack is packed by script.
 - **Calm context stays small.** When every river gauge is verified below action stage with no
   forecast reaching it, the gauges collapse to one line with the rows one tap away. A gauge at
   action stage or worse, or an elevated storm/flood/fire outlook, moves its card up to "Worth a
-  look today" under radar until it calms down. Outages and loading states never count as calm.
+  look today" under radar until it calms down. Outages and loading states never count as calm. Climate vs Normal,
+  Winter Guidance and Observed Rainfall follow the same rule: each closes to one line, and its heading row opens it.
+- **A cell says Checking until its check fails.** Dropped outlook requests are tried once more. A good answer still
+  inside its valid period stays on the card with the time it was read, and never counts as a current check.
 - **Radar shares the first screen.** Its desktop viewport is a fixed height independent of
   everything else (400px through 1240px, 440px above); mobile keeps its existing sizing and
   fullscreen fills the viewport. On phones and tablets a verified calm forecast (no precipitation
@@ -482,7 +485,7 @@ advice is never labeled NWS Key Messages. Local active warnings remain above the
 and take precedence; the regional bullets keep their geographic qualifiers.
 
 The lower **NWS Forecast Details** card retains short-term/synopsis reasoning without repeating the
-hero bullets. It starts folded behind **Show details**; its heading and **Full discussion** link stay visible. Multi-paragraph details show the first paragraph with a native **Read more** / **Show less**
+hero bullets. It starts folded behind its own heading row; the heading and **Full discussion** link stay visible. Multi-paragraph details show the first paragraph with a native **Read more** / **Show less**
 disclosure for the rest; single-paragraph details stay fully visible. An unchanged refresh preserves
 the disclosure's open state and keyboard focus. NWS Key Messages and its fallback remain independent of native daily/hourly NBM quartiles.
 The former optional P10/P90 threshold commentary has been removed; quartiles do not inherit those tail heuristics. Stable disclosures preserve keyboard focus and open state; unchanged live-status

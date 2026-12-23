@@ -1595,9 +1595,17 @@
   footer a{color:inherit;text-decoration:underline;text-underline-offset:2px}
 
 /* Individual disclosures keep context optional and primary weather visible. */
-.context-toggle{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:7px 10px;cursor:pointer}
-.context-toggle{margin:0 0 10px}
-.context-body[hidden]{display:none}
+.card h2:has(>.context-toggle){margin:0;flex-wrap:nowrap}
+.context-toggle{flex:1;min-width:0;min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0;padding:0;
+  font:inherit;letter-spacing:inherit;text-align:left;color:inherit;background:none;border:0;border-radius:6px;cursor:pointer}
+.context-toggle::after{content:"";flex:none;width:8px;height:8px;margin:0 4px 4px 0;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.context-toggle[aria-expanded="true"]::after{margin-bottom:-4px;transform:rotate(225deg)}
+.context-line{margin:2px 0 0;font-size:var(--fs-sm);line-height:1.5;color:var(--muted);cursor:pointer;overflow-wrap:anywhere}
+.context-body{padding-top:10px}
+.context-body[hidden],.context-line[hidden]{display:none}
+.context-source{margin:8px 0 0}
+.kept-note{margin:8px 0 0;font-size:var(--fs-sm);color:var(--warn)}
+.context-source .link{display:inline-flex;align-items:center;min-height:44px;font-size:var(--fs-sm)}
 .nbm-daily-toggle{display:inline-flex;flex-wrap:wrap;align-items:center;gap:0 8px;min-height:44px;margin-bottom:4px;
   color:var(--text);font-size:var(--fs-sm);font-weight:600;cursor:pointer}
 .nbm-daily-toggle .nbm-toggle-src{color:var(--muted);font-weight:400;font-size:var(--fs-xs)}
@@ -1762,7 +1770,7 @@ body{transition:none}
 }
 
 /* Hourly precedes seven-day; on desktop they share one row. */
-.hourly-title-desktop,.forecast-primary-source{display:none}
+.forecast-primary-source{display:none}
 #forecastCard :is(.day,.extended-nbm-day){min-height:44px;padding-block:6px}
 /* Records need an unambiguous visible calendar date. If name + date do not fit on one
    line, keep the date on its own line while the holiday/day name can still truncate. */
@@ -1770,7 +1778,6 @@ body{transition:none}
 .daily.no-dnd .dn>span:first-child{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .daily.no-dnd .dnd{display:block;margin:2px 0 0;font-size:11px}
 @media(min-width:1001px){
-  .hourly-title-mobile{display:none}.hourly-title-desktop{display:inline}
   .forecast-primary-source{display:inline;font-size:12px;font-weight:400;color:var(--muted)}
   #forecastCard h2{margin-bottom:8px}
   #forecastCard :is(.day,.extended-nbm-day){padding-block:7px;grid-template-columns:minmax(90px,1.2fr) 28px 52px minmax(40px,1fr) 78px 12px;gap:8px}
@@ -2285,7 +2292,8 @@ body.radar-full #radarCard#radarCard{background:var(--bg);border:0;
 
 /* --- New sources: Weather Story, observed rainfall, winter guidance, road links (PR: data sources) --- */
 .story-item{margin:0 0 12px}
-.story-item img{display:block;width:100%;height:auto;border-radius:3px;background:var(--chip)}
+/* NWS draws these 16:9. Holding that shape keeps the cards below still when the picture arrives. */
+.story-item img{display:block;width:100%;height:auto;aspect-ratio:auto 16/9;border-radius:3px;background:var(--chip)}
 .story-item figcaption{margin-top:8px;font-size:var(--fs-sm);line-height:1.45}
 .story-valid{display:block;margin-top:4px;font-family:var(--fm);font-size:12px;color:var(--muted)}
 .story-none{margin:0;color:var(--muted)}

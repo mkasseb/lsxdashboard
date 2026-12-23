@@ -1289,3 +1289,42 @@ names were read from the KLSX and CONUS GetCapabilities on December 23.
 - **The desk's Layers menu has two groups.** "Show one" is a radio list built from the table. "On
   top" holds Radar, Satellite and Stations. There is no switch for warnings, and the menu says so.
   Fullscreen and the classic layout use the compact select for the same choice.
+
+## December 2026: one "Next 24 hours", and cards that close to a line
+
+**One section for the next day.** The desk had four places for the same hours. The hourly strip and
+the rain, wind and clothing rows now share `#glanceCard` under one name, "Next 24 hours". The
+Weather timeline stays because it carries sun times and forecast changes, but it is a closed row at
+the end of that section. `#h24Card` is the detailed chart and is called "Hourly forecast" at every
+width. `#deskHours`, `#glanceCard` and `#h24Card` are still link targets. The classic layout keeps
+Your day as it was.
+
+**Phone order.** Alerts, the leading hazard with its source and time, the temperature with the next
+big change and the reading's age, Next 24 hours, radar. `placeDay()` moves `#glanceCard`; on wide
+screens it sits under Now and radar. A 320 x 568 phone reaches the temperature and wind on its first
+screen; the change headline is the next thing below. The old special strip for short phones is gone.
+A fall of 10°F or more within six hours reads "Dropping to". The rules for "Sharp temperature drop"
+did not change.
+
+**The heading is the control.** A context card's heading row is one button with `aria-expanded` and a
+chevron. "Show details" is gone. A closed card can show one line under its heading, and its routine
+source link moves inside. The Full discussion link and every link in an alert stay visible.
+
+**When a card may close by itself.** Climate, Winter Guidance and Rainfall close only when every value
+is current and verified (`contextLine()` returns a sentence). A gap, a failure or an old reading keeps
+the card open. A reader's own choice wins until the page is reloaded, and a card never closes around
+keyboard focus. Station Plot starts closed because its map is empty until it loads. The closed winter
+line is "No significant snow or ice expected from WPC (4 inches or more)". It must never say "no snow",
+because WPC's lowest category starts at 4 inches and smaller amounts can be in the forecast.
+
+**Checking, then unavailable.** `pointQuery()` asks once more after a dropped request, but not after a
+timeout. While a check runs, cells marked `data-gap` say "Checking…". They say "Unavailable" only when
+it fails.
+
+**The last good answer has a time.** `keepLastGood()` holds each value for its feed's own age limit, for
+one place, and never across 12Z, when the outlook days change. The card then says which check the value
+came from. A kept value is never verified: it cannot fold a card, count as an all-clear, or drive
+advice (`callRisk` still reads only the live answers).
+
+**One full list of key messages.** The top quotes only the lead message and links to "All 3 messages".
+The list itself lives in `#callCard`.

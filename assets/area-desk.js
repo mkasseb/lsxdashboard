@@ -506,7 +506,7 @@ var AreaDesk=WeatherDesk&&(function(){
     const teaser=get("areaTeaser"), townTeaser=get("townTeaser");
     const count=ok?m.messages.length+" message"+(m.messages.length===1?"":"s"):"";
     teaser.querySelector("strong").textContent="NWS · "+count;
-    townTeaser.querySelector("b").textContent=(count||"Details")+" ↓";
+    townTeaser.querySelector("b").textContent=(ok&&m.messages.length>1?"All "+count:count||"Details")+" ↓";
     const first=ok?(m.messages.find(t=>/\btornado(?:es|s)?\b/i.test(t))||
       m.messages.find(t=>NWS_IMPACT.test(t)&&!NWS_DENIED.test(t))||m.messages[0]):"";
     // The outlook decides whether the messages or a forecast change leads.

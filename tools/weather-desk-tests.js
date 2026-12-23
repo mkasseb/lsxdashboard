@@ -81,9 +81,10 @@ async function checkPlanning(start){
   try{
     await p.waitForSelector('#areaSwitch');
     await p.evaluate(()=>setLocation({name:'Chesterfield, MO',station:'KSUS',lat:38.65,lon:-90.55,precision:'representative'},{save:true}));
-    await p.waitForSelector('#deskTiming');
+    await p.waitForFunction(()=>/below 30%/.test(deskTiming.textContent));
     assert(await p.isVisible('#currentCard'));
-    assert.match(await p.innerText('#deskTiming'),/below 30%/);
+    // The rain row in Next 24 hours says this, so the desk does not say it twice.
+    assert(await p.isHidden('#deskTiming'));assert(await p.isVisible('#glance [data-rain]'));
     assert.match(await p.innerText('#dayAheadText'),/Tomorrow’s high/);
     assert.equal(await p.evaluate(()=>document.documentElement.dataset.townRadar),'quiet');
     assert(await p.isHidden('#deskChanges'));
@@ -95,7 +96,7 @@ async function checkPlanning(start){
     assert(await p.isVisible('#deskChanges'));
     assert.match(await p.innerText('#deskChanges'),/5% → 80%[\s\S]*64° → 72°/);
     await p.evaluate(()=>setLocation({name:'St. Charles, MO',lat:38.78,lon:-90.48,precision:'representative'},{save:true}));
-    await p.waitForSelector('#deskTiming');
+    await p.waitForFunction(()=>deskTiming.textContent);
     assert(await p.isHidden('#deskChanges'));
     assert.deepEqual(s.errors,[]);
     console.log('PASS personalized town, briefing, rain timing and same-grid changes');
@@ -412,11 +413,12 @@ Synthetic weather discussion.
       await p.evaluate(()=>scrollTo({top:0,behavior:'instant'}));
       const layout=await p.evaluate(()=>{
         const rect=id=>document.querySelector(id).getBoundingClientRect();
-        return {bottom:innerWidth<=600?rect('#jumpNav').top:innerHeight,titleBottom:rect('#deskHoursTitle').bottom,
+        return {bottom:innerWidth<=600?rect('#jumpNav').top:innerHeight,change:rect('#dayAheadText strong').bottom,temp:rect('#current .cc-temp').bottom,
           wind:rect('.desk-wind').bottom,top:rect('#townTeaser').top,overflow:document.documentElement.scrollWidth-innerWidth};
       });
       assert(layout.overflow<=1&&layout.top>=0&&layout.wind<=layout.bottom&&
-        (width>600||layout.titleBottom<=layout.bottom),width+' '+JSON.stringify(layout));
+        // Order on a phone: hazard, temperature, next big change. The shortest phones reach the temperature.
+        layout.temp<=layout.bottom&&(width!==390||layout.change<=layout.bottom),width+' '+JSON.stringify(layout));
       assert(await p.locator('#townTeaser span').evaluate(e=>{
         const text=e.firstChild, at=text.data.indexOf('tornadoes'), range=document.createRange();
         range.setStart(text,at);range.setEnd(text,at+9);
@@ -491,9 +493,76 @@ async function checkFrontDay(start){
   console.log('PASS front day: the town leads with its own snow, rain and snow rounds stay separate');
 }
 
+/* One "Next 24 hours" section, header-row disclosures, and what a cell says while it waits. */
+async function checkShorterPage(start){
+  for(const width of [390,1440]){
+    const s=await start(frontDay({storage:{lsxDeskScope:'town'}}),width),p=s.page;
+    try{
+      await p.waitForSelector('#deskRail button');
+      const seen=await p.evaluate(()=>{
+        const shown=q=>[...document.querySelectorAll(q)].filter(e=>e.offsetParent);
+        const y=q=>document.querySelector(q).getBoundingClientRect().top;
+        return {names:shown('h2').map(h=>h.textContent.trim()).filter(t=>/hour|your day|outlook$/i.test(t)),
+          order:['#alertsCard','#townTeaser','#currentCard .cc-temp','#dayAheadText','#deskHours','#glance','#radarCard'].map(y),
+          joined:document.querySelector('#glanceCard').contains(document.querySelector('#deskHours')),
+          painted:getComputedStyle(document.querySelector('#glanceCard')).animationName,
+          width:document.querySelector('#glanceCard').clientWidth,page:document.documentElement.clientWidth};
+      });
+      assert.deepEqual(seen.names.filter(t=>/hour/i.test(t)),['Next 24 hours','Hourly forecast'],'one name each at '+width);
+      assert(seen.joined);assert.equal(seen.painted,'none');assert.equal(seen.width,seen.page,'the section spans the page');
+      if(width===390)assert.deepEqual(seen.order,[...seen.order].sort((a,b)=>a-b),'phone order: alerts, hazard, temperature, change, next 24 hours, radar');
+      assert.match(await p.textContent('#dayAheadText'),/Dropping to \d+° by \d+pm/i);
+      for(const id of ['h24Card','deskHours','glanceCard']){
+        await p.evaluate(id=>{location.hash='';location.hash=id;},id);
+        assert(await p.locator('#'+id).isVisible(),'#'+id+' still opens');
+      }
+      // A header row is a real button that names its card and says whether it is open.
+      const row=p.locator('#obsCard h2 .context-toggle');
+      assert.equal(await row.evaluate(e=>e.tagName+' '+e.getAttribute('aria-expanded')),'BUTTON false');
+      assert.match(await row.textContent(),/Station Plot/);
+      assert(await p.locator('#stnmap').isHidden(),'no empty map until it is opened');
+      await row.focus();await p.keyboard.press('Enter');
+      assert.equal(await row.getAttribute('aria-expanded'),'true');
+      assert(await p.locator('#stnmap').isVisible());
+      assert.equal(await p.getByText(/^(Show|Hide) details$/).count(),0);
+      // Three quiet days fold to one honest line: it never says there will be no snow.
+      await p.waitForFunction(()=>/WPC/.test(document.querySelector('#winterCard .context-line')?.textContent||''));
+      assert.equal(await p.textContent('#winterCard .context-line'),'No significant snow or ice expected from WPC (4 inches or more)');
+      assert.equal(await p.getAttribute('#winterCard .context-toggle','aria-expanded'),'false');
+      // A gap or a failure opens the card again.
+      s.change(frontDay({offline:true}));
+      await p.evaluate(()=>Promise.all([loadWinter(),loadRainfall()]).catch(()=>{}));
+      for(const id of ['winterCard','rainCard'])assert.equal(await p.getAttribute('#'+id+' .context-toggle','aria-expanded'),'true',id+' never folds around a failure');
+      assert.deepEqual(s.errors,[]);
+      console.log('PASS shorter page '+width);
+    }finally{await s.context.close();}
+  }
+  const s=await start(frontDay({storage:{lsxDeskScope:'town'},cpcDown:['6:0']}),390),p=s.page;
+  try{
+    await p.waitForFunction(()=>document.querySelector('#cpc [data-gap]'));
+    assert.equal(await p.textContent('#cpc [data-gap]'),'Unavailable');
+    // The next check says Checking while it runs, and Unavailable only after it fails.
+    const during=await p.evaluate(()=>{const run=runFeed('cpc');window.cpcRun=run;return new Promise(r=>setTimeout(()=>r(document.querySelector('#cpc [data-gap]').textContent),0));});
+    assert.equal(during,'Checking\u2026');
+    await p.clock.runFor(2000);await p.evaluate(()=>cpcRun);
+    assert.equal(await p.textContent('#cpc [data-gap]'),'Unavailable');
+    s.change(frontDay());
+    await p.evaluate(()=>runFeed('cpc'));
+    assert.equal(await p.locator('#cpc [data-gap]').count(),0);
+    // A good value inside its valid period stays, with its time, and is not called current.
+    s.change(frontDay({cpcDown:['6:0']}));
+    await p.evaluate(()=>{window.cpcRun=runFeed('cpc');});await p.clock.runFor(2000);await p.evaluate(()=>cpcRun);
+    assert.match(await p.textContent('#cpc .kept-note'),/Some values are from the 12:58 PM CT check/);
+    assert.equal(await p.evaluate(()=>feedChecks.cpc.status),'partial');
+    assert(await p.locator('#cpcCard').isVisible(),'a card with a kept value does not fold as calm');
+    console.log('PASS checking, unavailable and kept values');
+  }finally{await s.context.close();}
+}
+
 async function checkDesk(start=open){
   await checkTownSummary(start);
   await checkFrontDay(start);
+  await checkShorterPage(start);
   await require('./area-outlook-tests')(start);
   await checkPartialAlerts(start);
   await checkOverlap(start);

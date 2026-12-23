@@ -165,7 +165,7 @@ function check(name, actual, expected) {
 
 /* Restored outlook fragments must include the new official source anchors. */
 check('compact hourly layout migration bumps the snapshot key',
-  /var SNAP_KEY="lsxSnap_v26"/.test(SRC), true);
+  /var SNAP_KEY="lsxSnap_v27"/.test(SRC), true);
 check('the previous v25 snapshot is explicitly discarded',
   /"lsxSnap_v25"\]\s*\.forEach\(function\(k\)\{ localStorage\.removeItem\(k\); \}\)/.test(SRC), true);
 const snapshotParts = new Function(lift(/^var FEEDS=\{[\s\S]*?^\};/m, 'FEEDS')+'\n'+
@@ -1925,6 +1925,13 @@ function riskHarness(getJSON, nowMs=Date.now()) {
     function esc(s){return String(s);}
     function forecastClock(t){return new Date(t).toISOString();}
     function timeAgo(){return 'recently';}
+    var POINT_RETRY_DELAY=0,lastGood={},FEEDS={risk:{age:60*60000}};
+    ${lift(/^function isAbort\(e\)\{.*\}$/m, 'isAbort()')}
+    ${lift(/^function spcDiscoveryRetryable\(err\)\{[\s\S]*?^\}/m, 'spcDiscoveryRetryable()')}
+    ${lift(/^function locationKey\(l\)\{.*\}$/m, 'locationKey()')}
+    ${lift(/^function outlookDay\(ms\)\{.*\}$/m, 'outlookDay()')}
+    ${lift(/^function keepLastGood\(key,values,now,usable\)\{[\s\S]*?^\}/m, 'keepLastGood()')}
+    ${lift(/^function keptNote\(at\)\{[\s\S]*?^\}/m, 'keptNote()')}
     ${lift(/^function pointQuery\(base,layer,fields,signal\)\{[\s\S]*?^\}/m, 'pointQuery()')}
     ${lift(/^function spcQuery\(layer,signal\)\{[\s\S]*?^\}/m, 'spcQuery()')}
     ${lift(/^function eroQuery\(layer,signal\)\{[\s\S]*?^\}/m, 'eroQuery()')}
@@ -1946,7 +1953,7 @@ function riskHarness(getJSON, nowMs=Date.now()) {
     function syncRiskBreakdown(){}
     ${lift(/^function loadSpc\(\)\{[\s\S]*?^\}/m, 'loadSpc()')}
     return {spcQuery,eroQuery,fireQuery,fireDay3Query,wssiQuery,spcRisk,eroRisk,fireRisk,
-      loadSpc,fetchSpcThreats,RISK_READY,els,getCallRisk:function(){return callRisk;}};
+      loadSpc,fetchSpcThreats,RISK_READY,els,keepLastGood,move:function(lat){current={name:'Quincy, IL',lat:lat,lon:-91.4};},setNow:function(t){nowMs=t;},getCallRisk:function(){return callRisk;}};
   `)(getJSON, els, nowMs);
 }
 
@@ -2077,7 +2084,7 @@ async function checkLiveFeedFailures() {
     ['Unavailable', 'Unavailable']);
   await risk.loadSpc();
   check('unverified metadata cannot paint a quiet risk matrix', risk.els.spc.innerHTML.includes('No Severe Risk'), false);
-  check('unverified metadata paints unavailable risk cells', (risk.els.spc.innerHTML.match(/Unavailable/g) || []).length, 9);
+  check('unverified metadata paints unavailable risk cells', (risk.els.spc.innerHTML.match(/data-gap="risk"[^>]*>Unavailable/g) || []).length, 9);
   check('unverified metadata cannot paint reassuring threat probabilities', risk.els.spcThreats.innerHTML.includes('<2%'), false);
   check('all six threat cells remain unavailable on metadata failure', (risk.els.spcThreats.innerHTML.match(/Unavailable/g)||[]).length, 6);
 
@@ -2085,6 +2092,57 @@ async function checkLiveFeedFailures() {
   risk.RISK_READY.spc = true;
   await risk.loadSpc();
   check('one failed day remains unknown while another valid day is zero', risk.getCallRisk().spc, [null, 0]);
+
+  // One dropped request is asked again before the cell gives up.
+  let asked = 0;
+  risk = riskHarness(() => ++asked === 1 ? Promise.reject(new Error('network down')) : Promise.resolve({features: []}));
+  check('a dropped point query is asked once more', [await risk.spcQuery(1), asked], [0, 2]);
+  asked = 0;
+  const slow = Object.assign(new Error('timed out'), {name: 'TimeoutError'});
+  risk = riskHarness(() => { asked++; return Promise.reject(slow); });
+  check('a timeout is not asked again', [await risk.spcQuery(1), asked], [null, 1]);
+  asked = 0;
+  risk = riskHarness(() => { asked++; return Promise.reject(Object.assign(new Error('no'), {status: 404})); });
+  check('a refusal is not asked again', [await risk.spcQuery(1), asked], [null, 1]);
+
+  // A failed re-check keeps an answer inside its valid period, with its time.
+  const t1 = Date.parse('2026-12-23T18:00:00Z');
+  let down = false;
+  risk = riskHarness(url => down && url.includes('spc/1/query') ? Promise.reject(new Error('down'))
+    : Promise.resolve({features: url.includes('spc/1/query') ? [{attributes: {dn: 3}}] : []}), t1);
+  Object.assign(risk.RISK_READY, {spc: true, ero: true, fire: true});
+  await risk.loadSpc();
+  check('a complete check has no note', risk.els.spc.innerHTML.includes('kept-note'), false);
+  down = true; risk.setNow(t1 + 30 * 60000);
+  await risk.loadSpc();
+  check('the last answer stays with its time', /Marginal[\s\S]*Some values are from the 12:00 PM CT check/.test(risk.els.spc.innerHTML), true);
+  check('a kept answer never drives advice', risk.getCallRisk().spc[0], null);
+  risk.setNow(t1 + 61 * 60000);
+  await risk.loadSpc();
+  check('an answer past its age is a gap again', /data-gap="risk"/.test(risk.els.spc.innerHTML) && !/kept-note/.test(risk.els.spc.innerHTML), true);
+  {
+    // One threat layer drops out: its cell keeps the last chance for the same outlook period.
+    const attrs = {valid: '202612231630', expire: '202612241200', issue: '202612231625'};
+    let hailDown = false;
+    const chance = riskHarness(url => {
+      const layer = Number(new URL(url, 'https://test.invalid/').pathname.split('/')[2]);
+      if (!url.includes('spc/')) return Promise.resolve({features: []});
+      if (layer === 5 && hailDown) return Promise.reject(new Error('down'));
+      return Promise.resolve(layer < 9 ? {features: [{attributes: {...attrs, dn: layer === 1 ? 3 : 5}}]} : {features: []});
+    }, t1);
+    Object.assign(chance.RISK_READY, {spc: true, threats: true, ero: true, fire: true});
+    const gapsIn = () => (chance.els.spcThreats.innerHTML.split('Day 2')[0].match(/data-gap/g) || []).length;
+    await chance.loadSpc(); check('all three Day 1 chances arrive', gapsIn(), 0);
+    hailDown = true; await chance.loadSpc();
+    check('a dropped chance keeps its last answer', [gapsIn(), /kept-note/.test(chance.els.spc.innerHTML)], [0, true]);
+    chance.setNow(t1 + 61 * 60000); await chance.loadSpc();
+    check('a kept chance expires with its feed', gapsIn(), 1);
+  }
+  const roll = Date.parse('2026-12-23T11:50:00Z');
+  risk.keepLastGood('risk', [2], roll);
+  check('nothing is kept across the 12Z rollover', risk.keepLastGood('risk', [null], roll + 15 * 60000), {values: [null], at: 0});
+  risk.keepLastGood('risk', [2], t1); risk.move(39.9);
+  check('nothing is kept for another town', risk.keepLastGood('risk', [null], t1 + 1000), {values: [null], at: 0});
 
   risk = riskHarness(url => Promise.resolve(url.includes('fire/7/query') ? {error: {code: 400}} : {features: []}));
   check('partial Day 3 fire outage cannot certify no fire risk', await risk.fireDay3Query(), null);
@@ -2382,8 +2440,8 @@ async function checkGridLoaderIsolation() {
   const ns=new Function(['var WEATHER_TZ="America/Chicago";',lift(/^var WEATHER_PARTS=.*$/m,'WEATHER_PARTS'),L('weatherParts'),
     lift(/^var WXSTORY_IMAGE=.*$/m,'WXSTORY_IMAGE'),lift(/^var RAIN_WINDOWS=\[[\s\S]*?^\];/m,'RAIN_WINDOWS'),lift(/^var RAIN_LAST_DAY=.*$/m,'RAIN_LAST_DAY'),L('weatherTime'),
     lift(/^var WINTER_DAYS=\[[\s\S]*?^\];/m,'WINTER_DAYS'),lift(/^var WINTER_THRESHOLDS=.*$/m,'WINTER_THRESHOLDS'),
-    ...['currentStories','rfcTime','rainfallFromIdentify','winterDemand','wpcTime','winterIssuanceOk','winterLayerCheck','winterGuidance','winterCategory'].map(L)].join('\n')
-    +';return {currentStories,rfcTime,rainfallFromIdentify,winterDemand,wpcTime,winterIssuanceOk,winterLayerCheck,winterGuidance,winterCategory};')();
+    ...['currentStories','rfcTime','rainfallFromIdentify','winterDemand','wpcTime','winterIssuanceOk','winterLayerCheck','winterGuidance','winterCategory','rainAmount','rainfallLine','winterLine','climateLine'].map(L)].join('\n')
+    +';var climate={fcHiLabel:""};return {rainfallLine,winterLine,climateLine,climate,currentStories,rfcTime,rainfallFromIdentify,winterDemand,wpcTime,winterIssuanceOk,winterLayerCheck,winterGuidance,winterCategory};')();
   const t0=Date.parse('2026-11-15T04:00:00Z'), S=t0/1000, H=3600000;
   const img=n=>'https://www.weather.gov/images/lsx/wxstory/Tab'+n+'FileL.png';
   const st=ns.currentStories([
@@ -2407,8 +2465,10 @@ async function checkGridLoaderIsolation() {
   const R=['nws_precip_last24hours_conus','nws_precip_last3days_conus','nws_precip_last7days_conus'];
   const good=ns.rainfallFromIdentify([fp(R[0],'11/15/2026 3:00:00 AM'),px(R[0],'0.12'),fp(R[1],'11/14/2026 12:00:00 PM'),px(R[1],'0'),fp(R[2],'11/14/2026 12:00:00 PM'),px(R[2],'1.5')],t0);
   check('rainfall: three verified windows, zero is a real zero',[good.known,good.windows.map(w=>w.inches).join('|')].join(),'3,0.12|0|1.5');
+  check('rainfall: the closed card says every amount',ns.rainfallLine(good),'0.12″ last 24 hours · 0.00″ last 3 days · 1.50″ last 7 days');
   const gaps=ns.rainfallFromIdentify([fp(R[0],'11/14/2026 10:00:00 PM'),px(R[0],'0.1'),fp(R[1],'11/14/2026 12:00:00 PM'),px(R[1],'NoData'),fp(R[2],'nonsense'),px(R[2],'2')],t0);
   check('rainfall: stale, NoData and undated windows are gaps, never 0.00"',[gaps.known,gaps.windows.map(w=>w.inches===null?'gap':w.inches).join('|')].join(),'0,gap|gap|gap');
+  check('rainfall: a gap has no closed line',[ns.rainfallLine(gaps),ns.rainfallLine(null)],['','']);
   check('rainfall: a missing value at the point is a gap',ns.rainfallFromIdentify([fp(R[0],'11/15/2026 3:00:00 AM')],t0).windows[0].inches,null);
   // Dec 23 2026: the rolling grid had no value here (-10000) while the daily analysis did.
   const D='nws_precip_1day_conus', storm=Date.parse('2026-12-23T18:10:00Z');
@@ -2418,6 +2478,13 @@ async function checkGridLoaderIsolation() {
   check('rainfall: a real rolling value is never replaced',ns.rainfallFromIdentify(stormDay.map((r,i)=>i===1?px(R[0],'0.2'):r),storm).windows[0].label,'Last 24 hours');
   check('rainfall: an old daily analysis cannot stand in',ns.rainfallFromIdentify(stormDay,storm+48*H).windows[0].inches,null);
   check('rainfall: a malformed response is not "no rain"',ns.rainfallFromIdentify({},t0),null);
+  {
+    const day=(snow,ice)=>({day:1,snow,ice,end:0}), dry=day([0,0,0],0), all=days=>({days,known:6,total:6});
+    check('winter: three quiet days read as one line',ns.winterLine(all([dry,dry,dry])),'No significant snow or ice expected from WPC (4 inches or more)');
+    check('winter: any category above 10%, or a gap, keeps the card open',[all([dry,dry,day([1,0,0],0)]),all([day([0,0,0],1),dry,dry]),{days:[dry,dry,day(null,0)],known:5,total:6},null].map(ns.winterLine),['','','','']);
+    check('climate: the closed card says high and low against normal',ns.climateLine({hi:58,lo:27,normHi:41,normLo:27}),'High 58°, 17° above normal · Low 27°, normal');
+    check('climate: a missing number has no closed line',ns.climateLine({hi:58,lo:27,normHi:41,normLo:null}),'');
+  }
   check('rainfall: negative or absurd values are rejected',ns.rainfallFromIdentify([fp(R[0],'11/15/2026 3:00:00 AM'),px(R[0],'-1')],t0).windows[0].inches,null);
 
   check('winter: cool season is November through March in Central time',['2026-11-01T12:00:00Z','2027-03-31T12:00:00Z','2026-10-31T12:00:00Z','2027-04-01T12:00:00Z'].map(d=>ns.winterDemand(Date.parse(d),null)).join(),'true,true,false,false');

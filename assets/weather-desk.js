@@ -23,20 +23,24 @@ var WeatherDesk=(function(){
   station.setAttribute("aria-label","Station details");
   station.onclick=()=>station.setAttribute("aria-expanded",String(card.classList.toggle("desk-expanded")));
 
-  // Keep the original anchor targets. The shorter forecast sits before the
-  // map on a phone, then spans both desktop columns below the forecast stage.
-  band.after(get("glanceCard"));
-  const shortPhone=matchMedia("(max-width: 600px) and (max-height: 780px)");
-  function placeHours(){
+  // One "Next 24 hours" section: the hourly strip, then the rows. The card and the strip keep
+  // their IDs, so saved links work. It sits before the map on a phone and under the stage on desktop.
+  const day=get("glanceCard"), tools=take("deskTools");
+  get("glanceTitle").textContent=get("dayAhead").querySelector("a").textContent="Next 24 hours";
+  get("glanceScope").replaceWith(tools);
+  get("glance").before(hours);
+  const more=document.createElement("div");
+  more.className="desk-more";
+  more.append(get("weatherTimeline"),get("glanceWhy"));
+  day.append(more);
+  function placeDay(){
     const focused=document.activeElement;
-    if(shortPhone.matches) card.append(hours);
-    else if(mobile.matches) card.after(hours);
-    else band.after(hours);
-    if(hours.contains(focused)) focused.focus({preventScroll:true});
+    if(mobile.matches) card.after(day);
+    else band.after(day);
+    if(day.contains(focused)) focused.focus({preventScroll:true});
   }
-  placeHours();
-  mobile.addEventListener("change",placeHours);
-  shortPhone.addEventListener("change",placeHours);
+  placeDay();
+  mobile.addEventListener("change",placeDay);
 
   // The warning control updates the text of its link on transitions.
   const icons=["alert","sun","target","stats","record","info"];
@@ -161,7 +165,7 @@ var WeatherDesk=(function(){
   function briefing(H,now){
     if(!dayAheadText(H,now)) return "";
     const last=H[5], change=last.t-H[0].t;
-    const trend=Math.abs(change)<4?"Around "+last.t: (change>0?"Warming to ":"Cooling to ")+last.t;
+    const trend=Math.abs(change)<4?"Around "+last.t: (change>0?"Warming to ":change<=-10?"Dropping to ":"Cooling to ")+last.t;
     const lead=trend+"° by "+hourWord(last.d,new Date(now));
     const details=[];
     const next=H.slice(0,6);
@@ -267,7 +271,7 @@ var WeatherDesk=(function(){
     root.dataset.townRadar="normal";
     stamp=source=selected=null;
     slots=[];
-    hours.hidden=true;
+    hours.hidden=tools.hidden=true;
     rail.replaceChildren();
     get("deskReading").textContent="";
     hourlyLink.setAttribute("href","#h24Card");
@@ -300,7 +304,7 @@ var WeatherDesk=(function(){
     root.dataset.townRadar=soon.some(h=>h.thund)?"warning":
       soon.some(h=>h.pop>=30||h.wint||/snow|rain|shower|drizzle/i.test(h.condition))?"wet":
       alertsClear&&soon.length===6&&soon.every((h,i)=>+h.d===start+i*hour&&h.pop!=null&&h.pop<20)?"quiet":"normal";
-    hours.hidden=!valid.length;
+    hours.hidden=tools.hidden=!valid.length;
     hourlyLink.setAttribute("href",hours.hidden?"#h24Card":"#deskHours");
     if(valid.length){paint(start,valid);compare();}
     else{
