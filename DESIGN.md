@@ -1246,6 +1246,8 @@ normal storm controls. Leaving the storm layout reapplies the saved choices.
 at noon and snow at 11 PM read as two rounds of rain above a row that said snow. "Another round"
 now needs the same kind of weather as the first. A later thunder or wintry round has its own row.
 Plain rain after a storm or snow round has no row of its own, so the first row names it as rain.
+Below 40% there is no round, and the row used to say "Rain possible" for any weather. It now names
+what the forecast says for the hours at 20% and up: rain, snow, rain or snow, or a wintry mix.
 
 **A red row is never behind a tap.** The phone collapse in `renderGlance()` keeps the rain answer
 and every `danger` row. Only the rest can sit behind "Show N more".
