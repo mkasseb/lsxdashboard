@@ -948,6 +948,21 @@ function notableHourlyEvents(hours,now,gusts){
   return Object.values(events);
 }
 
+/* What a low chance is a chance OF. Hours at 20% and up name the weather, and so do hours whose
+   chance is missing. Without a type in the forecast text the answer stays "Rain". */
+function possiblePrecip(hours){
+  var rain=false, snow=false, ice=false;
+  hours.forEach(function(h){
+    if(h.pop!=null&&h.pop<20) return;
+    var text=h.condition||"", icy=/freezing (rain|drizzle)|sleet|ice pellets|wintry|ice storm/i.test(text);
+    var snowy=/snow|flurr|blizzard/i.test(text)||h.wint&&!icy&&!/freezing/i.test(text);
+    if(icy) ice=true;
+    if(snowy) snow=true;
+    if(/rain|drizzle/i.test(text.replace(/freezing (rain|drizzle)/ig,""))||/shower/i.test(text)&&!snowy&&!icy) rain=true;
+  });
+  return ice?"Wintry mix":snow?(rain?"Rain or snow":"Snow"):"Rain";
+}
+
 function bottomLineHourlyCandidates(H,opts){
   opts=opts||{};
   var now=opts.now||new Date(), i, candidates=[];
@@ -991,10 +1006,12 @@ function bottomLineHourlyCandidates(H,opts){
     }
     if(wet0<0){
       var through=when(H[n-1].end||new Date(+H[n-1].d+3600000));
-      if(popMissing) push(40,"rain","precip","Rain","Rain chance incomplete",
-        popKnown?"Some hours have no rain-chance data; known peak chance "+maxPop+"%.":"No hourly rain chances were reported.",
+      var kind=possiblePrecip(H), onlyRain=kind==="Rain", kindIcon=onlyRain?"rain":"snow";
+      var kindLabel=onlyRain||kind==="Snow"?kind:"Precipitation", chanceOf=onlyRain?"rain":"precipitation";
+      if(popMissing) push(40,kindIcon,"precip",kindLabel,(onlyRain?"Rain":"Precipitation")+" chance incomplete",
+        popKnown?"Some hours have no "+chanceOf+"-chance data; known peak chance "+maxPop+"%.":"No hourly "+chanceOf+" chances were reported.",
         "Check the updated forecast before weather-sensitive plans.","neutral");
-      else if(maxPop>=20) push(40,"rain","precip","Rain","Rain possible",
+      else if(maxPop>=20) push(40,kindIcon,"precip",kindLabel,kind+" possible",
         "Peak chance "+maxPop+"% through "+through+".","","neutral");
       else push(40,"sun","precip","Rain","Dry today",
         "Chance under "+(maxPop<10?10:20)+"% through "+through+".","","neutral");
@@ -1017,7 +1034,7 @@ function bottomLineHourlyCandidates(H,opts){
       }
       var more=wet2>0?" · another round ~"+when(H[wet2].d):"";
       if(rainLater>0) more+=" · rain ~"+when(H[rainLater].d);
-      if(popMissing) more+=" · some rain chances unavailable";
+      if(popMissing) more+=" · some "+(hasWintry?"precipitation":"rain")+" chances unavailable";
       if(hasThunder&&hasWintry) push(96,"storm","precip","Storm & travel weather",
         "Thunderstorms with wintry precipitation",span+more,
         "Be ready to move inside and watch for slick roads.","danger",false,

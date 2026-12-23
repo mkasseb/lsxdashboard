@@ -117,6 +117,7 @@ const SUBJECT = new Function(`
   ${lift(/^function aqiInfo\(v\)\{[\s\S]*?^\}/m, 'aqiInfo()')}
   ${lift(/^function freezeSeason\(hist,todayKey\)\{[\s\S]*?^\}/m, 'freezeSeason()')}
   ${lift(/^function freezeIsNews\(t,season,at\)\{[\s\S]*?^\}/m, 'freezeIsNews()')}
+  ${lift(/^function possiblePrecip\(hours\)\{[\s\S]*?^\}/m, 'possiblePrecip()')}
   ${lift(/^function notableHourlyEvents\(hours,now,gusts\)\{[\s\S]*?^\}/m, 'notableHourlyEvents()')}
   ${lift(/^function bottomLineHourlyCandidates\(H,opts\)\{[\s\S]*?^\}/m, 'bottomLineHourlyCandidates()')}
   ${lift(/^function bottomLineWeekCandidates\(days,cutoff,hourly,season\)\{[\s\S]*?^\}/m, 'bottomLineWeekCandidates()')}
@@ -961,6 +962,22 @@ check('saved HTML cannot restore stale current readings, risk or briefing',
   H = hours(NOW, 12, i => ({pop: i === 3 ? 24 : 0}));
   check('24 percent is communicated as possible rain', topic(weather(H), 'precip').headline, 'Rain possible');
   H = hours(NOW, 12, i => ({pop: i === 3 ? 25 : 0}));
+  {
+    // Below 40% there is no wet block, but the row still names what the forecast says will fall.
+    const fall = pick => {const row = topic(weather(hours(NOW, 12, pick)), 'precip'); return [row.label, row.headline, row.icon];};
+    const at = (pop, condition) => ({pop, condition, wint: /snow|sleet|wintry|freezing|blizzard/i.test(condition)});
+    // December 23, 2026: rain showers at 15% to 17%, then snow showers up to 34%.
+    check('a 34 percent chance of snow is not called rain',
+      fall(i => i < 2 ? at(16, 'Slight Chance Rain Showers') : at(34, 'Chance Snow Showers')), ['Snow', 'Snow possible', 'snow']);
+    check('rain and snow hours are both named',
+      fall(i => i < 2 ? at(25, 'Chance Rain Showers') : at(34, 'Chance Snow Showers')), ['Precipitation', 'Rain or snow possible', 'snow']);
+    check('one hour can carry both', fall(() => at(30, 'Chance Rain And Snow')), ['Precipitation', 'Rain or snow possible', 'snow']);
+    check('freezing rain is not called rain', fall(() => at(30, 'Chance Freezing Rain')), ['Precipitation', 'Wintry mix possible', 'snow']);
+    check('rain showers stay rain', fall(() => at(30, 'Chance Rain Showers')), ['Rain', 'Rain possible', 'rain']);
+    check('snow with a missing hour does not mention rain',
+      fall(i => i === 2 ? {pop: null, condition: 'Snow Showers', wint: true} : at(30, 'Chance Snow Showers')),
+      ['Snow', 'Precipitation chance incomplete', 'snow']);
+  }
   check('25 percent gets an honest peak-chance qualifier', topic(weather(H), 'precip').detail.includes('Peak chance 25%'), true);
 
   for (const [feels, expected] of [[98, null], [99, 'High heat near 2pm'], [104, 'High heat near 2pm'], [105, 'Dangerous heat near 2pm']]) {
