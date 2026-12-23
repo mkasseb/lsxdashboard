@@ -25,7 +25,7 @@ var AreaDesk=WeatherDesk&&(function(){
   get("radarTime").before(radarStamp);
   const metroFit=take("metroFit"), echoNote=take("echoNote");
   radarStamp.append(get("radarTime"),metroFit,fit);
-  document.querySelector("#radarCard .radar-options").append(take("areaPlot"));
+  get("layerOver").append(take("areaPlot"));
   const plot=get("areaPlotMode"), plotStatus=take("areaPlotStatus");
   get("rsLegend").after(plotStatus);
   plotStatus.after(echoNote);
@@ -506,16 +506,20 @@ var AreaDesk=WeatherDesk&&(function(){
     const teaser=get("areaTeaser"), townTeaser=get("townTeaser");
     const count=ok?m.messages.length+" message"+(m.messages.length===1?"":"s"):"";
     teaser.querySelector("strong").textContent="NWS · "+count;
-    townTeaser.querySelector("b").textContent=(count||"Details")+" ↓";
-    const impact=/\b(?:rain|snow|ice|storms?|thunderstorms?|severe|hazardous|flooding|gusts?|drop|plunge|cold front|freezing|heat)\b/i;
+    townTeaser.querySelector("b").textContent=(ok&&m.messages.length>1?"All "+count:count||"Details")+" ↓";
     const first=ok?(m.messages.find(t=>/\btornado(?:es|s)?\b/i.test(t))||
-      m.messages.find(t=>impact.test(t)&&!/^no |\bno (?:rain|snow|storms)\b/i.test(t))||m.messages[0]):"";
+      m.messages.find(t=>NWS_IMPACT.test(t)&&!NWS_DENIED.test(t))||m.messages[0]):"";
     // The outlook decides whether the messages or a forecast change leads.
     ahead.paint(first);
     if(teaser.querySelector("span").textContent!==first) teaser.querySelector("span").textContent=first;
     const stale=m?.status==="stale"||(!ok&&m?.status==="ready");
     const fallback=!m?"Checking messages…":stale?"Regional messages are stale.":"Regional messages unavailable.";
-    townTeaser.querySelector("span").textContent=first||fallback;
+    // The region leads with NWS order. A town leads with the message about its own next 24 hours.
+    const hourly=ok&&feedState(feedChecks.hourly,now,FEEDS.hourly.age)==="ready"?bottomLineHours(forecastWindowHours(smart.hourlyAll,24,now)):[];
+    const townLead=ok?townLeadMessage(m.messages,hourly):fallback, townText=townTeaser.querySelector("span");
+    if(townText.textContent!==townLead) townText.textContent=townLead;
+    townTeaser.querySelector("strong").textContent="Regional · NWS St. Louis"+(ok?" · "+
+      (weatherParts(m.issuedAt).key===weatherParts(now).key?"":weatherTime(m.issuedAt,{weekday:"short"})+" ")+clock(m.issuedAt):"");
     const text=ok?'<ul>'+m.messages.map(s=>'<li>'+esc(s)+'</li>').join("")+'</ul>':
       '<p class="area-missing">'+(m?'Current messages unavailable. <a href="https://www.weather.gov/lsx/">Read the NWS outlook ↗</a>':'Checking the latest discussion…')+'</p>';
     if(box.dataset.markup!==text){
@@ -748,5 +752,5 @@ var AreaDesk=WeatherDesk&&(function(){
   }
   scope(initialScope(),false);
   const listed=event=>regionalAlerts.some(f=>f.properties.event===event);
-  return {locationSelected,regional,confirmed,listed,uncertain:()=>failed||incomplete,bulletinKey,focusAlert,warning:()=>warning,fitArea,attachMap,coverage,receiveAlerts,refresh,tick,renderAlerts};
+  return {locationSelected,regional,confirmed,listed,uncertain:()=>failed||incomplete,bulletinKey,focusAlert,warning:()=>warning,fitArea,attachMap,coverage,receiveAlerts,refresh,tick,renderAlerts,renderMessages};
 })();

@@ -1239,3 +1239,113 @@ Outlook row is hidden, its calm cards can stand on their own. Jump links, URL fr
 outlook buttons temporarily reveal hidden destinations without saving a preference change.
 Entering storm layout closes an open dialog, returns focus to alerts and restores the
 normal storm controls. Leaving the storm layout reapplies the saved choices.
+
+## December 2026: the town's own hazard leads
+
+**A round keeps its own name.** Your day used to call any later wet hour "another round", so rain
+at noon and snow at 11 PM read as two rounds of rain above a row that said snow. "Another round"
+now needs the same kind of weather as the first. A later thunder or wintry round has its own row.
+Plain rain after a storm or snow round has no row of its own, so the first row names it as rain.
+
+**A red row is never behind a tap.** The phone collapse in `renderGlance()` keeps the rain answer
+and every `danger` row. Only the rest can sit behind "Show N more".
+
+**The town picks its own regional message.** `townLeadMessage()` chooses which NWS Key Message
+`#townTeaser` quotes. NWS bullet order speaks for the whole office, and on December 23 it led Lake
+St. Louis with a fading storm risk in Illinois while snow was in the town's own forecast. The order
+is: a tornado message, a message whose hazard is in this town's next 24 hourly periods (snow, ice,
+storms, then a drop of 18°F within four hours), then the older impact-word rule. A message that
+calls its own threat low or decreased ranks below the others in its step. The words are always
+quoted exactly and never joined to the forecast. An overdue hourly feed gives no local match. The
+St. Louis area view keeps NWS order, because the whole region is its subject. Active alerts sit
+above all of this. `tools/fixtures/weather/lsx-front-2026-12-23.json` holds that day's real text.
+
+## December 2026: more radar layers, one table
+
+`RADAR_PRODUCTS` in `radar-map.js` is the only place that knows how radar products differ: which
+server carries each one, its layer name, legend, unit, note and title. The old code asked "is it
+velocity?" in five places, so every new product would have been drawn with the dBZ scale. The layer
+names were read from the KLSX and CONUS GetCapabilities on December 23.
+
+| Menu name | Layer | Source |
+| --- | --- | --- |
+| Reflectivity | `klsx_sr_bref`, `conus_bref_qcd` | Local or Regional |
+| Velocity | `klsx_sr_bvel` | Local |
+| Precipitation type | `conus_pcpn_typ` | Regional (MRMS) |
+| Storm-total rain | `klsx_bdsa` | Local |
+| One-hour rain | `klsx_boha` | Local |
+| What the radar sees | `klsx_bdhc` | Local |
+
+- **Choosing a product sets its source.** Local and Regional are a choice about reflectivity only, so
+  they hide for every other product, and reflectivity returns to the source it had. An unknown saved
+  product opens as Reflectivity (`radarViewFor()`).
+- **Keys use words, not NOAA's codes.** Both type legends print "WS". On the precipitation-type layer
+  it means warm stratiform rain, and on the hydrometeor layer it means wet snow. The swatch colors
+  are sampled from each server legend. The numeric products show the server's own scale image.
+- **Each note states the limit.** Precipitation type has no class for sleet or freezing rain. The
+  hydrometeor layer describes the beam's height, where snow is common above ground-level rain.
+- **One scan is not a loop.** With fewer than two frames the loop and slider stay hidden and the sweep
+  time remains.
+- **The desk's Layers menu has two groups.** "Show one" is a radio list built from the table. "On
+  top" holds Radar, Satellite and Stations. There is no switch for warnings, and the menu says so.
+  Fullscreen and the classic layout use the compact select for the same choice.
+
+## December 2026: one "Next 24 hours", and cards that close to a line
+
+**One section for the next day.** The desk had four places for the same hours. The hourly strip and
+the rain, wind and clothing rows now share `#glanceCard` under one name, "Next 24 hours". The
+Weather timeline stays because it carries sun times and forecast changes, but it is a closed row at
+the end of that section. `#h24Card` is the detailed chart and is called "Hourly forecast" at every
+width. `#deskHours`, `#glanceCard` and `#h24Card` are still link targets. The classic layout keeps
+Your day as it was.
+
+**Phone order.** Alerts, the leading hazard with its source and time, the temperature with the next
+big change and the reading's age, Next 24 hours, radar. `placeDay()` moves `#glanceCard`; on wide
+screens it sits under Now and radar. A 320 x 568 phone reaches the temperature and wind on its first
+screen; the change headline is the next thing below. The old special strip for short phones is gone.
+A fall of 10°F or more within six hours reads "Dropping to". The rules for "Sharp temperature drop"
+did not change.
+
+**The heading is the control.** A context card's heading row is one button with `aria-expanded` and a
+chevron. "Show details" is gone. A closed card can show one line under its heading, and its routine
+source link moves inside. The Full discussion link and every link in an alert stay visible.
+
+**When a card may close by itself.** Climate, Winter Guidance and Rainfall close only when every value
+is current and verified (`contextLine()` returns a sentence). A gap, a failure or an old reading keeps
+the card open. A reader's own choice wins until the page is reloaded, and a card never closes around
+keyboard focus. Station Plot starts closed because its map is empty until it loads. The closed winter
+line is "4+ inches of snow or ¼+ inch of ice unlikely on any of the next 3 days". It gives both
+amounts because WPC's lowest categories start at 4 inches of snow and a quarter inch of ice, each
+under a 10% chance per day. It must never say "no snow": smaller amounts can be in the forecast.
+
+**Checking, then unavailable.** `pointQuery()` asks once more after a dropped request, but not after a
+timeout. While a check runs, cells marked `data-gap` say "Checking…". They say "Unavailable" only when
+it fails.
+
+**The last good answer has a time.** `keepLastGood()` holds each value for its feed's own age limit, for
+one place, and never across 12Z, when the outlook days change. The card then says which check the value
+came from. A kept value is never verified: it cannot fold a card, count as an all-clear, or drive
+advice (`callRisk` still reads only the live answers).
+
+**One full list of key messages.** The top quotes only the lead message and links to "All 3 messages".
+The list itself lives in `#callCard`.
+
+## December 2026: one typeface, readable sizes, honest risk colours, a snow scene
+
+**The desk uses one family.** `--fm` is the Manrope stack inside `.desk`, with tabular figures where
+numbers sit in columns or change in place. The classic layout keeps IBM Plex Mono.
+
+**Nothing a visitor reads is under 12px**, chart labels included, at any width. The hourly chart drops
+wind labels that would touch; it does not shrink them. `weather-desk-tests.js` measures the drawn size,
+SVG scale included. Map attribution is the only exception.
+
+**An official colour is a swatch.** SPC paints Marginal green, and green means "fine" everywhere else on
+this page. Risk Outlook and the Outlook row now show the same small swatch from `spcRisk()`, `eroRisk()`
+or `fireRisk()`, beside the words and the level: "Marginal Risk 1/5". The tile itself no longer takes one
+warning colour for every level. Drought tiles follow the same rule.
+
+**Snow has its own scene.** The Arch drawing gains a cold sky, white ground and rooftops, and simple
+flakes, with separate day, dusk and night colours in both themes. Dusk is within 35 minutes of sunrise or
+sunset. `sceneFor()` follows the reading for 30 minutes, then this hour's forecast. A forecast draws rain,
+snow or storms only at 50% or more; below that it draws clouds. With neither source the scene stays plain.
+The scene is `aria-hidden`, holds still under reduced motion, and is never the only sign of a hazard.

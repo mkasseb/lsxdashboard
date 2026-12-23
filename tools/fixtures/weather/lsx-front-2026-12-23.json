@@ -1,0 +1,49 @@
+{
+ "note": "NWS St. Louis discussion (first section only) and the Lake St. Louis hourly forecast, both current at verifiedAt.",
+ "verifiedAt": "2026-12-23T18:58:00Z",
+ "location": "Lake St. Louis, MO",
+ "source": [
+  "https://api.weather.gov/products/bce235f5-ba12-4469-a395-a00f378e8cf1",
+  "https://api.weather.gov/gridpoints/LSX/74,81/forecast/hourly"
+ ],
+ "product": {
+  "id": "bce235f5-ba12-4469-a395-a00f378e8cf1",
+  "productCode": "AFD",
+  "issuingOffice": "KLSX",
+  "issuanceTime": "2026-12-23T17:58:00+00:00",
+  "productText": "\n000\nFXUS63 KLSX 231758\nAFDLSX\n\nArea Forecast Discussion\nNational Weather Service St Louis MO\n1158 AM CST Wed Dec 23 2026\n\n.KEY MESSAGES...\n\n-There remains a low threat for strong to severe thunderstorms \nbetween 12-4PM today across west-central and central Illinois, \nthough the threat has decreased from this time yesterday. All \nhazards are possible if a severe thunderstorm develops.\n\n-Banded snow will result in isolated areas of 1 mile visibility and \nup to 1 inch accumulations largely between 6PM-3AM, making travel \ndifficult while snow is falling.\n\n-Widely subfreezing highs on Thursday will give way to near normal \ntemperatures on Christmas Day and the remainder of the weekend.\n\n&&\n\n.SHORT TERM /THROUGH TONIGHT/...\nIssued at 1157 AM CST Wed Dec 23 2026\n\nThe cold front is approaching the Mississippi River, and conditions \nbehind the front are cooling fast with KCOU showing temperatures \ndropping about 10 degrees an hour.\n\n&&\n"
+ },
+ "hourlyIssued": "2026-12-23T18:25:47+00:00",
+ "hours": [
+  ["2026-12-23T12:00:00-06:00", 58, 44, "Chance Rain Showers", "15 mph"],
+  ["2026-12-23T13:00:00-06:00", 49, 45, "Chance Rain Showers", "18 mph"],
+  ["2026-12-23T14:00:00-06:00", 42, 32, "Chance Rain Showers", "21 mph"],
+  ["2026-12-23T15:00:00-06:00", 40, 19, "Slight Chance Rain Showers", "21 mph"],
+  ["2026-12-23T16:00:00-06:00", 38, 12, "Mostly Cloudy", "22 mph"],
+  ["2026-12-23T17:00:00-06:00", 35, 6, "Mostly Cloudy", "21 mph"],
+  ["2026-12-23T18:00:00-06:00", 32, 12, "Mostly Cloudy", "20 mph"],
+  ["2026-12-23T19:00:00-06:00", 31, 17, "Slight Chance Snow Showers", "20 mph"],
+  ["2026-12-23T20:00:00-06:00", 29, 25, "Chance Snow Showers", "18 mph"],
+  ["2026-12-23T21:00:00-06:00", 29, 33, "Chance Snow Showers", "17 mph"],
+  ["2026-12-23T22:00:00-06:00", 28, 37, "Chance Snow Showers", "17 mph"],
+  ["2026-12-23T23:00:00-06:00", 27, 40, "Chance Snow Showers", "16 mph"],
+  ["2026-12-24T00:00:00-06:00", 27, 34, "Chance Snow Showers", "16 mph"],
+  ["2026-12-24T01:00:00-06:00", 26, 28, "Chance Snow Showers", "16 mph"],
+  ["2026-12-24T02:00:00-06:00", 25, 25, "Chance Snow Showers", "16 mph"],
+  ["2026-12-24T03:00:00-06:00", 25, 22, "Slight Chance Snow Showers", "16 mph"],
+  ["2026-12-24T04:00:00-06:00", 24, 22, "Slight Chance Snow Showers", "15 mph"],
+  ["2026-12-24T05:00:00-06:00", 22, 23, "Slight Chance Snow Showers", "15 mph"],
+  ["2026-12-24T06:00:00-06:00", 22, 23, "Slight Chance Snow Showers", "15 mph"],
+  ["2026-12-24T07:00:00-06:00", 22, 18, "Slight Chance Snow Showers", "15 mph"],
+  ["2026-12-24T08:00:00-06:00", 22, 19, "Slight Chance Snow Showers", "15 mph"],
+  ["2026-12-24T09:00:00-06:00", 27, 15, "Slight Chance Snow Showers", "17 mph"],
+  ["2026-12-24T10:00:00-06:00", 28, 14, "Mostly Cloudy", "17 mph"],
+  ["2026-12-24T11:00:00-06:00", 29, 13, "Mostly Cloudy", "17 mph"],
+  ["2026-12-24T12:00:00-06:00", 30, 0, "Mostly Cloudy", "16 mph"],
+  ["2026-12-24T13:00:00-06:00", 32, 0, "Partly Sunny", "17 mph"],
+  ["2026-12-24T14:00:00-06:00", 32, 2, "Partly Sunny", "17 mph"],
+  ["2026-12-24T15:00:00-06:00", 32, 0, "Partly Sunny", "17 mph"],
+  ["2026-12-24T16:00:00-06:00", 33, 0, "Mostly Sunny", "17 mph"],
+  ["2026-12-24T17:00:00-06:00", 31, 0, "Mostly Sunny", "13 mph"]
+ ]
+}

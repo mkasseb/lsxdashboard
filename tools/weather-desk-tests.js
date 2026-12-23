@@ -81,9 +81,10 @@ async function checkPlanning(start){
   try{
     await p.waitForSelector('#areaSwitch');
     await p.evaluate(()=>setLocation({name:'Chesterfield, MO',station:'KSUS',lat:38.65,lon:-90.55,precision:'representative'},{save:true}));
-    await p.waitForSelector('#deskTiming');
+    await p.waitForFunction(()=>/below 30%/.test(deskTiming.textContent));
     assert(await p.isVisible('#currentCard'));
-    assert.match(await p.innerText('#deskTiming'),/below 30%/);
+    // The rain row in Next 24 hours says this, so the desk does not say it twice.
+    assert(await p.isHidden('#deskTiming'));assert(await p.isVisible('#glance [data-rain]'));
     assert.match(await p.innerText('#dayAheadText'),/Tomorrow’s high/);
     assert.equal(await p.evaluate(()=>document.documentElement.dataset.townRadar),'quiet');
     assert(await p.isHidden('#deskChanges'));
@@ -95,7 +96,7 @@ async function checkPlanning(start){
     assert(await p.isVisible('#deskChanges'));
     assert.match(await p.innerText('#deskChanges'),/5% → 80%[\s\S]*64° → 72°/);
     await p.evaluate(()=>setLocation({name:'St. Charles, MO',lat:38.78,lon:-90.48,precision:'representative'},{save:true}));
-    await p.waitForSelector('#deskTiming');
+    await p.waitForFunction(()=>deskTiming.textContent);
     assert(await p.isHidden('#deskChanges'));
     assert.deepEqual(s.errors,[]);
     console.log('PASS personalized town, briefing, rain timing and same-grid changes');
@@ -412,11 +413,12 @@ Synthetic weather discussion.
       await p.evaluate(()=>scrollTo({top:0,behavior:'instant'}));
       const layout=await p.evaluate(()=>{
         const rect=id=>document.querySelector(id).getBoundingClientRect();
-        return {bottom:innerWidth<=600?rect('#jumpNav').top:innerHeight,titleBottom:rect('#deskHoursTitle').bottom,
+        return {bottom:innerWidth<=600?rect('#jumpNav').top:innerHeight,change:rect('#dayAheadText strong').bottom,temp:rect('#current .cc-temp').bottom,
           wind:rect('.desk-wind').bottom,top:rect('#townTeaser').top,overflow:document.documentElement.scrollWidth-innerWidth};
       });
       assert(layout.overflow<=1&&layout.top>=0&&layout.wind<=layout.bottom&&
-        (width>600||layout.titleBottom<=layout.bottom),width+' '+JSON.stringify(layout));
+        // Order on a phone: hazard, temperature, next big change. The shortest phones reach the temperature.
+        layout.temp<=layout.bottom&&(width!==390||layout.change<=layout.bottom),width+' '+JSON.stringify(layout));
       assert(await p.locator('#townTeaser span').evaluate(e=>{
         const text=e.firstChild, at=text.data.indexOf('tornadoes'), range=document.createRange();
         range.setStart(text,at);range.setEnd(text,at+9);
@@ -447,8 +449,176 @@ Synthetic weather discussion.
   }finally{await session.context.close();}
 }
 
+/* December 23, 2026 at 12:58 PM: rain now, snow late tonight, and a fading storm risk in Illinois. */
+const front=require('./fixtures/weather/lsx-front-2026-12-23.json');
+const frontDay=(extra={})=>config('front day',{search:'',now:Date.parse(front.verifiedAt),afdProduct:front.product,
+  hours:front.hours.map(h=>h.slice(1)),temp:44,condition:'Mostly Cloudy',maps:true,...extra});
+async function checkFrontDay(start){
+  for(const width of [320,390,1440]){
+    const session=await start(frontDay({storage:{lsxDeskScope:'town'}}),width),p=session.page;
+    try{
+      await p.waitForSelector('#glance .glance-list li',{state:'attached'});
+      await p.waitForFunction(()=>/Banded snow/.test(document.querySelector('#townTeaser span').textContent));
+      assert.equal(await p.textContent('#townTeaser span'),'Banded snow will result in isolated areas of 1 mile visibility and up to 1 inch accumulations largely between 6PM-3AM, making travel difficult while snow is falling.','the NWS wording is exact');
+      assert.equal(await p.textContent('#townTeaser strong'),'Regional · NWS St. Louis · 11:58 AM');
+      assert.match(await p.textContent('#townTeaser b'),/3 messages/);
+      const rows=await p.locator('#glance .glance-list li').evaluateAll(list=>list.map(li=>({text:li.textContent,shown:!!li.offsetParent,danger:li.classList.contains('tone-danger')})));
+      const rain=rows.find(r=>/^Rain/.test(r.text));
+      assert.match(rain.text,/Chance of rain now–3pm/);
+      assert.doesNotMatch(rain.text,/11pm|another round/);
+      assert(rows.some(r=>/Wintry precipitation later/.test(r.text)&&r.shown),'the wintry row needs no tap at '+width);
+      assert(rows.every(r=>r.shown||!r.danger),'no red row is behind a tap');
+      const more=p.locator('#glance .glance-more');
+      if(await more.isVisible()){
+        const label=await more.textContent();
+        assert.equal(label,'Show '+rows.filter(r=>!r.shown).length+' more');
+        await more.click();
+        assert(await p.locator('#glance .glance-list li').evaluateAll(list=>list.every(li=>li.offsetParent)));
+        await more.click();
+        assert.equal(await more.textContent(),label,'closing restores the same count');
+      }
+      assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+      // The region keeps NWS order, where the Illinois storm risk leads.
+      assert.match(await p.locator('#areaTeaser span').textContent(),/^There remains a low threat/);
+      // Without a verified hourly forecast the town falls back to a message that is not fading.
+      await p.evaluate(()=>{feedChecks.hourly.successAt=Date.now()-FEEDS.hourly.age-1;freshnessCheck();});
+      assert.match(await p.textContent('#townTeaser span'),/^Banded snow/);
+      session.change(frontDay({alerts:[alert('Tornado Warning',Date.parse(front.verifiedAt))]}));
+      await p.evaluate(()=>loadAlerts());
+      assert(await p.evaluate(()=>document.querySelector('#alertsCard').getBoundingClientRect().bottom<=
+        document.querySelector('#townTeaser').getBoundingClientRect().top+1),'the active warning stays above the regional message');
+      assert.deepEqual(session.errors,[]);
+    }finally{await session.context.close();}
+  }
+  console.log('PASS front day: the town leads with its own snow, rain and snow rounds stay separate');
+}
+
+/* One "Next 24 hours" section, header-row disclosures, and what a cell says while it waits. */
+async function checkShorterPage(start){
+  for(const width of [390,1440]){
+    const s=await start(frontDay({storage:{lsxDeskScope:'town'}}),width),p=s.page;
+    try{
+      await p.waitForSelector('#deskRail button');
+      const seen=await p.evaluate(()=>{
+        const shown=q=>[...document.querySelectorAll(q)].filter(e=>e.offsetParent);
+        const y=q=>document.querySelector(q).getBoundingClientRect().top;
+        return {names:shown('h2').map(h=>h.textContent.trim()).filter(t=>/hour|your day|outlook$/i.test(t)),
+          order:['#alertsCard','#townTeaser','#currentCard .cc-temp','#dayAheadText','#deskHours','#glance','#radarCard'].map(y),
+          joined:document.querySelector('#glanceCard').contains(document.querySelector('#deskHours')),
+          painted:getComputedStyle(document.querySelector('#glanceCard')).animationName,
+          width:document.querySelector('#glanceCard').clientWidth,page:document.documentElement.clientWidth};
+      });
+      assert.deepEqual(seen.names.filter(t=>/hour/i.test(t)),['Next 24 hours','Hourly forecast'],'one name each at '+width);
+      assert(seen.joined);assert.equal(seen.painted,'none');assert.equal(seen.width,seen.page,'the section spans the page');
+      if(width===390)assert.deepEqual(seen.order,[...seen.order].sort((a,b)=>a-b),'phone order: alerts, hazard, temperature, change, next 24 hours, radar');
+      assert.match(await p.textContent('#dayAheadText'),/Dropping to \d+° by \d+pm/i);
+      for(const id of ['h24Card','deskHours','glanceCard']){
+        await p.evaluate(id=>{location.hash='';location.hash=id;},id);
+        assert(await p.locator('#'+id).isVisible(),'#'+id+' still opens');
+      }
+      // A header row is a real button that names its card and says whether it is open.
+      const row=p.locator('#obsCard h2 .context-toggle');
+      assert.equal(await row.evaluate(e=>e.tagName+' '+e.getAttribute('aria-expanded')),'BUTTON false');
+      assert.match(await row.textContent(),/Station Plot/);
+      assert(await p.locator('#stnmap').isHidden(),'no empty map until it is opened');
+      await row.focus();await p.keyboard.press('Enter');
+      assert.equal(await row.getAttribute('aria-expanded'),'true');
+      assert(await p.locator('#stnmap').isVisible());
+      assert.equal(await p.getByText(/^(Show|Hide) details$/).count(),0);
+      // Three quiet days fold to one honest line: it never says there will be no snow.
+      await p.waitForFunction(()=>/unlikely/.test(document.querySelector('#winterCard .context-line')?.textContent||''));
+      assert.equal(await p.textContent('#winterCard .context-line'),'4+ inches of snow or ¼+ inch of ice unlikely on any of the next 3 days');
+      assert.equal(await p.getAttribute('#winterCard .context-toggle','aria-expanded'),'false');
+      // A gap or a failure opens the card again.
+      s.change(frontDay({offline:true}));
+      await p.evaluate(()=>Promise.all([loadWinter(),loadRainfall()]).catch(()=>{}));
+      for(const id of ['winterCard','rainCard'])assert.equal(await p.getAttribute('#'+id+' .context-toggle','aria-expanded'),'true',id+' never folds around a failure');
+      assert.deepEqual(s.errors,[]);
+      console.log('PASS shorter page '+width);
+    }finally{await s.context.close();}
+  }
+  const s=await start(frontDay({storage:{lsxDeskScope:'town'},cpcDown:['6:0']}),390),p=s.page;
+  try{
+    await p.waitForFunction(()=>document.querySelector('#cpc [data-gap]'));
+    assert.equal(await p.textContent('#cpc [data-gap]'),'Unavailable');
+    // The next check says Checking while it runs, and Unavailable only after it fails.
+    const during=await p.evaluate(()=>{const run=runFeed('cpc');window.cpcRun=run;return new Promise(r=>setTimeout(()=>r(document.querySelector('#cpc [data-gap]').textContent),0));});
+    assert.equal(during,'Checking\u2026');
+    await p.clock.runFor(2000);await p.evaluate(()=>cpcRun);
+    assert.equal(await p.textContent('#cpc [data-gap]'),'Unavailable');
+    s.change(frontDay());
+    await p.evaluate(()=>runFeed('cpc'));
+    assert.equal(await p.locator('#cpc [data-gap]').count(),0);
+    // A good value inside its valid period stays, with its time, and is not called current.
+    s.change(frontDay({cpcDown:['6:0']}));
+    await p.evaluate(()=>{window.cpcRun=runFeed('cpc');});await p.clock.runFor(2000);await p.evaluate(()=>cpcRun);
+    assert.match(await p.textContent('#cpc .kept-note'),/Some values are from the 12:58 PM CT check/);
+    assert.equal(await p.evaluate(()=>feedChecks.cpc.status),'partial');
+    assert(await p.locator('#cpcCard').isVisible(),'a card with a kept value does not fold as calm');
+    console.log('PASS checking, unavailable and kept values');
+  }finally{await s.context.close();}
+}
+
+/* Scenery, type and official risk colours. */
+async function checkScene(start){
+  const lum=c=>{const v=c.match(/[\d.]+/g).slice(0,3).map(Number).map(x=>{x=/^color\(/.test(c)?x:x/255;return x<=.03928?x/12.92:((x+.055)/1.055)**2.4;});return .2126*v[0]+.7152*v[1]+.0722*v[2];};
+  const contrast=(a,b)=>{const [x,y]=[lum(a),lum(b)].sort((p,q)=>q-p);return (x+.05)/(y+.05);};
+  const s=await start(frontDay({storage:{lsxDeskScope:'town'},condition:'Light Snow',spcCategory:3}),390),p=s.page;
+  try{
+    await p.waitForFunction(()=>document.body.dataset.wx==='snow');
+    assert.equal(await p.getAttribute('#deskScene','aria-hidden'),'true');
+    assert(await p.locator('.desk-snow').isVisible());
+    assert.match(await p.innerText('#currentCard .cc-desc'),/Light Snow/,'words say what the picture shows');
+    for(const theme of ['light','dark'])for(const light of ['day','dusk','night']){
+      const c=await p.evaluate(([theme,light])=>{applyTheme(theme);document.body.dataset.light=light;
+        const probe=document.createElement('i');document.querySelector('#deskScene').append(probe);probe.style.color='var(--sky)';
+        const sky=getComputedStyle(probe).color;probe.remove();
+        return {sky,ink:['.cc-temp','.cc-desc','.cc-feels','.desk-age','.desk-wind'].map(q=>getComputedStyle(document.querySelector('#currentCard '+q)).color)};},[theme,light]);
+      for(const ink of c.ink)assert(contrast(c.sky,ink)>=4.5,theme+' '+light+' '+JSON.stringify(c));
+    }
+    await p.emulateMedia({reducedMotion:'reduce'});
+    assert.equal(await p.evaluate(()=>getComputedStyle(document.querySelector('.desk-flakes')).animationName),'none');
+    // The reading ages past its limit: this hour's forecast takes over the picture, and only the picture.
+    await p.evaluate(()=>{heroNow.observation.raw.properties.timestamp=new Date(Date.now()-54*60000).toISOString();freshnessCheck();});
+    assert.notEqual(await p.evaluate(()=>document.body.dataset.wx),'snow');
+    assert(await p.locator('.desk-snow').isHidden());
+    // One family of type in the desk; the official colour is a swatch beside words and a level.
+    assert.match(await p.evaluate(()=>getComputedStyle(document.querySelector('#stickyKind')||document.body).fontFamily),/^Manrope/);
+    assert.equal(await p.evaluate(()=>[...document.querySelectorAll('body *')].filter(e=>/Plex Mono/.test(getComputedStyle(e).fontFamily)).length),0);
+    await p.waitForFunction(()=>/Marginal storm risk 1\/5/.test(document.querySelector('#ol-risk')?.textContent||''));
+    const color=await p.evaluate(()=>['#ol-risk .risk-swatch','#spc .is-level .risk-swatch'].map(q=>getComputedStyle(document.querySelector(q)).backgroundColor));
+    assert.equal(color[0],color[1]);
+    assert.match(await p.locator('#spc .is-level').first().innerText(),/Marginal Risk 1\/5/);
+    assert.deepEqual(s.errors,[]);
+  }finally{await s.context.close();}
+  // Nothing a visitor reads is drawn smaller than 12px, whatever the width or the SVG scale.
+  await Promise.all([320,390,1440].flatMap(width=>['town','area'].map(async scope=>{
+    const s=await start(frontDay({storage:{lsxDeskScope:scope},aqi:130,uv:7,climateFixture:true,drought:0,spcCategory:3}),width),p=s.page;
+    try{
+      await p.waitForFunction(()=>document.querySelector('.h24-svg')&&document.querySelector('#hazards').children.length);
+      await p.evaluate(()=>{document.querySelectorAll('details').forEach(d=>d.open=true);document.querySelectorAll('.context-toggle[aria-expanded=false],#deskStation[aria-expanded=false]').forEach(b=>b.click());});
+      const small=await p.evaluate(()=>{const out=new Set(),walk=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+        for(let n;n=walk.nextNode();){const e=n.parentElement;if(!n.data.trim()||e.closest('script,style,.sr,.leaflet-control-attribution,.maplibregl-ctrl'))continue;
+          const r=document.createRange();r.selectNodeContents(n);if(r.getBoundingClientRect().width<2)continue;
+          const size=parseFloat(getComputedStyle(e).fontSize)*(e.closest('svg')&&e.getScreenCTM?Math.abs(e.getScreenCTM().a):1);
+          if(size<11.9)out.add(size.toFixed(1)+' '+(e.id||e.getAttribute('class')||e.tagName)+': '+n.data.trim().slice(0,20));}
+        return [...out];});
+      assert.deepEqual(small,[],'type under 12px at '+width+' '+scope);
+      // Larger type must not push one header control over another.
+      const gap=await p.evaluate(()=>{const r=document.createRange();r.selectNodeContents(document.querySelector('header .brand'));
+        const right=Math.max(...[...r.getClientRects()].map(q=>q.right));return document.querySelector('.header-right').getBoundingClientRect().left-right;});
+      assert(gap>=0,'the site name is not covered at '+width+' '+scope+': '+gap);
+      assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no sideways scroll at '+width+' '+scope);
+    }finally{await s.context.close();}
+  })));
+  console.log('PASS scenery, type size and risk colours');
+}
+
 async function checkDesk(start=open){
   await checkTownSummary(start);
+  await checkFrontDay(start);
+  await checkShorterPage(start);
+  await checkScene(start);
   await require('./area-outlook-tests')(start);
   await checkPartialAlerts(start);
   await checkOverlap(start);
@@ -572,8 +742,34 @@ async function checkDesk(start=open){
 
       await p.locator('#radar .leaflet-tile-loaded').first().waitFor();
       await p.click('#deskLayers summary');
-      await p.selectOption('#radarProduct','velocity');
+      // The menu: one product at a time, extras on top, and no switch for warnings.
+      assert.deepEqual(await p.locator('#layerPick label').allInnerTexts(),['Reflectivity','Velocity','Precipitation type','Storm-total rain','One-hour rain','What the radar sees']);
+      assert.deepEqual(await p.locator('#layerOver button').allInnerTexts(),['Radar','Satellite']);
+      assert(await p.isHidden('#radarProduct'),'the menu shows one control for the product');
+      assert(await p.locator('#deskLayers :is(summary,#layerPick label,button,select):visible').evaluateAll(list=>list.every(e=>e.getBoundingClientRect().height>=44)),'44px targets');
+      const menu=await p.locator('#deskLayers .radar-options').boundingBox();
+      assert(menu.x>=0&&menu.x+menu.width<=width,'the menu stays on screen at '+width);
+      await fits();
+      await p.focus('#layerPick input[value="reflectivity"]');
+      await p.keyboard.press('ArrowDown');
+      assert.equal(await p.evaluate(()=>radarView.product),'velocity');
+      assert(await p.evaluate(()=>deskLayers.open),'arrow keys leave the menu open');
+      assert(await p.isHidden('.radar-sources'));
       await p.keyboard.press('Escape');
+      assert.equal(await p.evaluate(()=>document.activeElement.parentElement.id),'deskLayers');
+      await p.click('#deskLayers summary');
+      await p.click('#layerPick label:has([value="type"])');
+      await p.waitForFunction(()=>!deskLayers.open);
+      assert.equal(await p.innerText('#skyTitle'),'Precipitation type');
+      assert.deepEqual(await p.evaluate(()=>JSON.parse(localStorage.lsxRadarView_v1)),{source:'regional',product:'type'});
+      await p.click('#deskLayers summary');
+      await p.click('#layerPick label:has([value="reflectivity"])');
+      assert.equal(await p.evaluate(()=>radarView.source),'klsx','reflectivity returns to the source it had');
+      assert.equal(await p.innerText('#skyTitle'),'Local radar');
+      await p.waitForFunction(()=>!deskLayers.open);
+      await p.click('#deskLayers summary');
+      await p.click('#layerPick label:has([value="velocity"])');
+      await p.waitForFunction(()=>!deskLayers.open);
       assert.equal(await p.evaluate(()=>radarView.product),'velocity');
       await p.click('#rsFull');
       assert(await p.isVisible('#radarProduct'));

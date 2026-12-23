@@ -118,10 +118,12 @@ async function main(){
     for(const id of ['cpcCard','droughtCard']){
      const toggle=p.locator('#'+id+' .context-toggle');
      assert.equal(await toggle.getAttribute('aria-expanded'),'true','Link did not collapse card');
+     // A browser may deliver the click just after the tap resolves. Wait for it; a lost tap still fails.
+     const becomes=value=>p.waitForFunction(([id,value])=>document.querySelector('#'+id+' .context-toggle').getAttribute('aria-expanded')===value,[id,value],{timeout:5000}).catch(()=>{throw new Error(id+' did not become aria-expanded='+value);});
      if(touch)await toggle.tap();else await toggle.press('Enter');
-     assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+     await becomes('false');
      if(touch)await toggle.tap();else await toggle.press('Space');
-     assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+     await becomes('true');
     }
     await p.locator('#riskHelp summary').click();
     await p.evaluate(()=>Promise.all([loadCpc(),loadHazards(),loadDrought(),loadSpc()]));
@@ -138,6 +140,11 @@ async function main(){
     await contracts(p);
     assert(await p.locator('#moreWeatherResources').evaluate(e=>e.open),'Extra resources survive outages');
     assert(await p.locator('#afdDiscussionLink').isVisible(),'Official discussion stays available during an outage');
+    // Answers read moments ago are still valid, so they stay and say when they were read.
+    for(const id of ['cpc','hazards'])assert.match(await p.locator('#'+id).innerText(),/Some values are from the .+ CT check/);
+    assert.equal(await p.locator('#cpc [data-gap],#hazards [data-gap]').count(),0);
+    // With nothing valid to fall back on, a failure says Unavailable.
+    await p.evaluate(()=>{lastGood={};return Promise.all([loadCpc(),loadHazards()]);});
     assert.equal(await p.locator('#cpc .cpc-pill').filter({hasText:'Unavailable'}).count(),4);
     assert.match(await p.locator('#hazards').innerText(),/Hazards data unavailable/);
     assert.deepEqual(s.errors,[]);

@@ -1002,9 +1002,21 @@ function bottomLineHourlyCandidates(H,opts){
       var span=(wetEnd>wet0)
         ?(wet0===0&&H[wet0].d<=now?"now":"~"+when(H[wet0].d))+"–"+when(H[wetEnd].d)
         :(wet0===0&&H[wet0].d<=now?"now":"from ~"+when(H[wet0].d));
-      var wet2=-1;
-      if(wetEnd>0){ for(i=wetEnd;i<n;i++){ if(H[i].pop>=40){ wet2=i; break; } } }
-      var more=(wet2>0)?" · another round ~"+when(H[wet2].d):"";
+      /* "Another round" promises the same weather as the first. A round that opens as thunder or
+         wintry weather gets its own row from the laterSeen loop below. Plain rain after a storm
+         or snow round has no row of its own, so it is named here. */
+      var wet2=-1, rainLater=-1, opened=null;
+      if(wetEnd>0) for(i=wetEnd;i<n&&wet2<0;i++){
+        if(H[i].pop!=null&&H[i].pop<30){ opened=null; continue; }
+        if(!opened) opened={thund:false,wint:false,judged:false};
+        opened.thund=opened.thund||!!H[i].thund; opened.wint=opened.wint||!!H[i].wint;
+        if(opened.judged||!(H[i].pop>=40)) continue;
+        opened.judged=true;
+        if(opened.thund===hasThunder&&opened.wint===hasWintry) wet2=i;
+        else if(rainLater<0&&!opened.thund&&!opened.wint) rainLater=i;
+      }
+      var more=wet2>0?" · another round ~"+when(H[wet2].d):"";
+      if(rainLater>0) more+=" · rain ~"+when(H[rainLater].d);
       if(popMissing) more+=" · some rain chances unavailable";
       if(hasThunder&&hasWintry) push(96,"storm","precip","Storm & travel weather",
         "Thunderstorms with wintry precipitation",span+more,
@@ -1663,6 +1675,45 @@ function afdKeyMessages(prod,office,now){
   if(messages.length>10||messages.some(function(s){return s.length<8||s.length>2500||/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(s);})) return bad('malformed');
   return {status:'ready',messages:messages,issuedAt:issued,sectionIssuedAt:sectionIssued,office:office,officeName:name[1].trim()};
 }
+// Words that make a Key Message a weather impact, and the all-clear phrasing that undoes them.
+var NWS_IMPACT=/\b(?:rain|snow|ice|storms?|thunderstorms?|severe|hazardous|flooding|gusts?|drop|plunge|cold front|freezing|heat)\b/i;
+var NWS_DENIED=/^no |\bno (?:rain|snow|storms)\b/i;
+/* The regional message shown above one town's reading. It only chooses which official sentence to
+   quote first; the wording is never changed or combined with the forecast. NWS bullet order alone
+   can lead with a storm risk three counties away while snow is forecast here, so a message whose
+   hazard is also in this town's hourly forecast goes first. `hours` are bottomLineHours() of the
+   next 24 hours, or [] when that feed cannot be verified, which leaves the plain NWS-order rule. */
+function townLeadMessage(messages,hours){
+  messages=messages||[]; hours=hours||[];
+  var tornado=messages.find(function(t){return /\btornado(?:es|s)?\b/i.test(t);});
+  if(tornado||!messages.length) return tornado||"";
+  var low=/\b(?:low|lower|limited|minimal|decreasing|diminishing) (?:threat|risk|chances?|potential|probability)\b|\b(?:threat|risk|chances?|potential|probability)\b[^.]{0,60}\b(?:has|have|is|are|been) (?:\w+ )?(?:decreas(?:ed|ing)|diminish(?:ed|ing)|lessen(?:ed|ing)|lowered|low|lower|limited|minimal)\b|\bnot expected\b/i;
+  function forecast(re){return hours.some(function(h){return re.test(h.condition||"");});}
+  // The same 18°F in four consecutive hours that Your day calls a sharp drop.
+  var drop=hours.some(function(h,i){
+    for(var k=i+1;k<hours.length&&hours[k].d-h.d<=4*3600000;k++){
+      if(hours[k].d-hours[k-1].d!==3600000) return false;
+      if(h.t!=null&&hours[k].t!=null&&h.t-hours[k].t>=18) return true;
+    }
+    return false;
+  });
+  // Weather that falls from the sky outranks a temperature change. Otherwise NWS order stands.
+  var here=[
+    [/\b(?:snow\w*|flurr\w+|blizzards?|wintry|winter)\b/i,forecast(/snow|flurr|blizzard|wintry/i)],
+    [/\b(?:ice|icy|icing|sleet|freezing (?:rain|drizzle)|wintry)\b/i,forecast(/sleet|ice|freezing (?:rain|drizzle)|wintry/i)],
+    [/\bthunder\w*|\bstorms?\b/i,forecast(/thunder|t-?storm/i)]
+  ].filter(function(x){return x[1];}).map(function(x){return x[0];});
+  var colder=/\b(?:cold front|colder|plung\w+|plummet\w*|subfreezing|wind chills?|sharp(?:ly)? (?:drop|fall)\w*|temperatures? (?:will )?(?:drop|fall)\w*|(?:dropping|falling) temperatures?)\b/i;
+  function falls(t){
+    // "Winter storm" and "ice storm" name snow and ice, not thunder.
+    var plain=t.replace(/\b(winter|ice|snow) storms?\b/gi,"$1");
+    return !NWS_DENIED.test(t)&&here.some(function(re){return re.test(plain);});
+  }
+  function cools(t){return !NWS_DENIED.test(t)&&drop&&colder.test(t);}
+  function notable(t){return NWS_IMPACT.test(t)&&!NWS_DENIED.test(t);}
+  var strong=messages.filter(function(t){return !low.test(t);});
+  return strong.find(falls)||strong.find(cools)||messages.find(falls)||strong.find(notable)||messages.find(notable)||messages[0];
+}
 function nwsLocalPeriod(data,check,now,maxCheckAge){
   if(feedState(check,now,maxCheckAge)!=='ready'||check.saved) return null;
   var issued=Date.parse(data&&data.properties&&(data.properties.updateTime||data.properties.updated||data.properties.generatedAt)||'');
@@ -1876,7 +1927,7 @@ function cpcParse(d){
 
 function cpcPill(kind,r){
   // kind: "t" temp, "p" precip
-  if(!r||!r.cat) return '<span class="cpc-pill" style="background:var(--inset);color:var(--muted)">Unavailable</span>';
+  if(!r||!r.cat) return '<span class="cpc-pill" data-gap="cpc" style="background:var(--inset);color:var(--muted)">Unavailable</span>';
   if(!/above|below|^[AB]$/i.test(r.cat)&&/normal|equal|^EC$|^N$/i.test(r.cat)){
     return '<span class="cpc-pill" style="background:var(--inset);color:var(--muted)">'+(/equal|^EC$/i.test(r.cat)?"Equal chances":"Near normal")+'</span>';
   }

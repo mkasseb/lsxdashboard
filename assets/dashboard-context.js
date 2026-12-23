@@ -9,38 +9,103 @@ function requestContext(key){
   if(key==="stations") job=Promise.all([job,requestMaps()]);
   return job;
 }
-/* The forecast discussion is the longest block on the page and repeats the reasoning behind Key
-   Messages beside it, so it starts folded. Its heading, the "Full discussion" link and any problem
-   line (feed-status lines sit outside .context-body) stay visible while it is folded. */
-var CONTEXT_START_COLLAPSED=["afdCard"];
+/* Every context card has one tappable header row: a real button inside its h2. A closed card keeps its
+   heading, one line and any problem line (feed-status lines sit outside .context-body).
+   The forecast discussion and the station map start closed: one repeats the reasoning behind Key
+   Messages, the other is a large map that loads nothing until it is opened.
+   Climate, rainfall and winter guidance follow the calm rule. Each closes to its own line only while
+   its check is complete and current; a gap, a failure or saved data opens it. A reader's own tap wins
+   for the rest of the visit. */
+var CONTEXT_START_COLLAPSED=["afdCard","obsCard"], CONTEXT_CHECKING="Checking\u2026";
+var contextChoice={};
+function contextFeedState(key){ return feedRequested(key)?feedState(feedChecks[key],Date.now(),FEEDS[key].age):"deferred"; }
+/* The line a closed card shows. "" means the card may not close. */
+function contextLine(id){
+  if(id==="obsCard") return "Live readings from "+STN_LIST.length+" airports in the region. Open to load the map.";
+  var key={climateCard:"climate",rainCard:"rainfall",winterCard:"winter"}[id];
+  if(!key) return "";
+  var state=contextFeedState(key);
+  if(state==="loading"||state==="deferred") return CONTEXT_CHECKING;
+  if(state!=="ready") return "";
+  if(id==="climateCard"){
+    // The records under the same heading are asked for later; waiting for them is not a gap.
+    if(["ready","loading","deferred"].indexOf(contextFeedState("context"))<0) return "";
+    return contextFeedState("daily")==="loading"?CONTEXT_CHECKING:climateLine(renderVsNormal._line);
+  }
+  return id==="rainCard"?rainfallLine(renderRainfall._shown):winterLine(renderWinter._shown);
+}
+function rainfallLine(r){
+  if(!r||r.known!==RAIN_WINDOWS.length) return "";
+  return r.windows.map(function(w){ return rainAmount(w.inches)+" "+w.label.replace(/^L/,"l"); }).join(" \u00b7 ");
+}
+function winterLine(g){
+  if(!g||g.known!==g.total) return "";
+  var quiet=g.days.every(function(d){ return d.ice===0&&d.snow.every(function(v){return v===0;}); });
+  return quiet?"4+ inches of snow or \u00bc+ inch of ice unlikely on any of the next 3 days":"";
+}
+function climateLine(x){
+  if(!x||[x.hi,x.lo,x.normHi,x.normLo].some(function(v){return v==null;})) return "";
+  function side(name,v,normal){
+    var d=Math.round(v-normal);
+    return name+" "+v+"\u00b0, "+(d?Math.abs(d)+"\u00b0 "+(d>0?"above":"below")+" normal":"normal");
+  }
+  return side(climate.fcHiLabel?"Tomorrow\u2019s high":"High",x.hi,x.normHi)+" \u00b7 "+side("Low",x.lo,x.normLo);
+}
+function contextOpen(card,on){
+  var body=card.querySelector('.context-body'), button=card.querySelector('.context-toggle');
+  if(!body||body.hidden===!on) return;
+  body.hidden=!on; button.setAttribute('aria-expanded',String(on));
+  if(on){
+    if(card.id==='obsCard'&&stnMap) setTimeout(function(){stnMap.invalidateSize();},0);
+  }
+  scheduleMasonry();
+}
+/* Runs on every freshness check and after each of the three cards paints. */
+function syncContextCards(){
+  ["obsCard","climateCard","rainCard","winterCard"].forEach(function(id){
+    var card=document.getElementById(id), line=card&&card.querySelector('.context-line'); if(!line) return;
+    var text=contextLine(id), body=card.querySelector('.context-body');
+    // Never close a card around the reader's focus.
+    if(id!=="obsCard"&&contextChoice[id]==null&&!(text&&body.contains(document.activeElement))) contextOpen(card,!text);
+    var shown=body.hidden?text:"";
+    if(line.textContent!==shown){ line.textContent=shown; scheduleMasonry(); }
+    line.hidden=!shown;
+  });
+}
 function initContextView(){
   // Context cards keep individual disclosures, the PR-3 sources included.
   var ids=["afdCard","obsCard","climateCard","droughtCard","cpcCard","storyCard","rainCard","winterCard"];
-  function expand(card,on){
-    var body=card.querySelector('.context-body'), button=card.querySelector('.context-toggle');
-    body.hidden=!on; button.setAttribute('aria-expanded',String(on));
-    button.textContent=on?'Hide details':'Show details';
-    if(on){
-      if(card.id==='obsCard') requestContext('stations');
-      if(card.id==='climateCard') requestContext('context');
-      if(card.id==='obsCard'&&stnMap) setTimeout(function(){stnMap.invalidateSize();},0);
-    }
-    scheduleMasonry();
+  function choose(card,on){
+    contextChoice[card.id]=on; contextOpen(card,on);
+    // Only a reader's tap asks for more. A card that opens itself around a gap waits to be approached.
+    if(on&&card.id==='obsCard') requestContext('stations');
+    if(on&&card.id==='climateCard') requestContext('context');
+    syncContextCards();
   }
   ids.forEach(function(id){
-    var card=document.getElementById(id), heading=card.querySelector('h2');
+    var card=document.getElementById(id), heading=card.querySelector('h2'), link=heading.querySelector('.link');
     var body=document.createElement('div');body.className='context-body';body.id=id+'Body';
     while(heading.nextSibling) body.appendChild(heading.nextSibling);
     var button=document.createElement('button');button.type='button';button.className='context-toggle';
-    button.setAttribute('aria-controls',body.id);button.setAttribute('aria-expanded','true');button.textContent='Hide details';
-    button.addEventListener('click',function(){expand(card,body.hidden);});
-    card.appendChild(button);card.appendChild(body);
-    if(CONTEXT_START_COLLAPSED.indexOf(id)>=0){body.hidden=true;button.setAttribute('aria-expanded','false');button.textContent='Show details';}
+    button.setAttribute('aria-controls',body.id);button.setAttribute('aria-expanded','true');
+    // The discussion's own link stays in its heading. Routine source links move into the opened card.
+    if(id!=='afdCard'&&link){
+      var source=document.createElement('p');source.className='context-source';source.appendChild(link);body.appendChild(source);
+    }
+    [].slice.call(heading.childNodes).forEach(function(node){ if(node!==link) button.appendChild(node); });
+    heading.insertBefore(button,heading.firstChild);
+    var line=document.createElement('p');line.className='context-line';line.id=id+'Line';line.hidden=true;
+    button.setAttribute('aria-describedby',line.id);
+    button.addEventListener('click',function(){choose(card,body.hidden);});
+    line.addEventListener('click',function(){choose(card,true);});
+    card.appendChild(line);card.appendChild(body);
+    if(CONTEXT_START_COLLAPSED.indexOf(id)>=0){body.hidden=true;button.setAttribute('aria-expanded','false');}
   });
+  syncContextCards();
   document.getElementById('jumpNav').addEventListener('click',function(e){
     var link=e.target.closest('a[href^="#"]');if(!link)return;
     var card=document.querySelector(link.getAttribute('href'));
-    if(card&&card.querySelector('.context-body')) expand(card,true);
+    if(card&&card.querySelector('.context-body')) choose(card,true);
     if(card&&card.id==='forecastCard') requestContext('context');
   });
   var cards={obsCard:'stations',climateCard:'context',forecastCard:'context'};
@@ -221,7 +286,11 @@ function outlookFeedState(feed){
 }
 function outlookCurrent(c){
   var s=outlookState[c.key]; if(!s) return null;
+  // Unavailable is a result. While the next check runs the cell says Checking.
+  if(s.state==="unavailable"&&feedChecking[c.feed]) return null;
   var f=outlookFeedState(c.feed);
+  if(s.kept&&f!=="stale") return {state:s.state==="calm"||s.state==="info"?"partial":s.state,value:s.value,
+    sub:"From the "+weatherTime(s.kept,{hour:"numeric",minute:"2-digit"})+" check",verified:false};
   if(f==="stale") return {state:"partial",value:s.value,sub:"Check overdue",verified:false};
   if(f==="saved") return {state:"partial",value:s.value,sub:"Saved · re-checking",verified:false};
   if(f==="unavailable") return {state:"unavailable",value:s.value,sub:"Check failed",verified:false};
@@ -257,6 +326,8 @@ function renderOutlook(){
     b.setAttribute("data-state",state);
     var v=s?s.value:"Checking…", sub=s?(s.sub||""):"";
     b.querySelector(".ol-v").textContent=v;
+    if(s&&s.color&&state==="elevated") b.querySelector(".ol-v").insertAdjacentHTML("afterbegin",riskSwatch(s.color));
+    b.classList.toggle("has-swatch",!!(s&&s.color&&state==="elevated"));
     b.querySelector(".ol-s").textContent=sub;
     var foldable=outlookCardFolds(c.card), open=!foldable||!!outlookOpened[c.card];
     var hidden=document.getElementById(c.card).closest("#contextPack.view-off,#contextPack > .view-off");
@@ -288,6 +359,9 @@ function outlookOpen(id){
   if(h){ if(!h.hasAttribute("tabindex")) h.setAttribute("tabindex","-1"); h.focus({preventScroll:true}); }
 }
 
+/* A summary built partly from the last good check carries that check's time and is never verified. */
+function outlookKept(summary,at){ if(at){ summary.kept=at; summary.verified=false; } return summary; }
+
 /* Pure summaries, one per feed, so the decision can be tested without a browser. */
 var OUTLOOK_DAYS=["today","tomorrow","day 3"];
 function outlookRiskSummary(r,threats){
@@ -300,14 +374,14 @@ function outlookRiskSummary(r,threats){
       var info=x[1];
       if(info.lvl>0){
         var score=info.lvl/x[2];
-        if(!best||score>best.score) best={score:score,text:info.t.replace(/ Risk$/,"")+" "+(x[0]==="fire"?"fire risk":x[0]==="storms"?"storm risk":"flood risk"),day:OUTLOOK_DAYS[i]};
+        if(!best||score>best.score) best={score:score,text:info.t.replace(/ Risk$/,"")+" "+(x[0]==="fire"?"fire risk":x[0]==="storms"?"storm risk":"flood risk"),day:OUTLOOK_DAYS[i],level:info.lvl+"/"+x[2],color:info.bg};
       }
     });
   }
   threats=threats||[];
   var probs=threats.some(function(day){return day&&day.values.some(function(v){return v>0;});});
   var complete=known===9&&threats.length===2&&threats.every(function(day){return day&&day.values.every(function(v){return v!=null;});});
-  if(best) return {state:"elevated",value:best.text,sub:"Highest "+best.day,verified:complete};
+  if(best) return {state:"elevated",value:best.text+" "+best.level,color:best.color,sub:"Highest "+best.day,verified:complete};
   if(probs) return {state:"elevated",value:"Low severe chances",sub:"Tornado, wind or hail above zero",verified:complete};
   var general=[0,1,2].some(function(i){return r[i]===2;});
   if(complete&&r.slice(0,9).every(function(v){return v===0;})) return {state:"calm",value:"Nothing elevated",sub:"Storms, flood & fire",verified:true};
@@ -344,9 +418,9 @@ function outlookCpcSummary(values){
 function outlookDroughtSummary(now,month,season){
   /* now: max DM (-1 none, null unknown); month/season: outlook label, "" none, null unknown. */
   var cat=now!=null&&now>=0?droughtCat(now):null;
-  if(cat) return {state:"elevated",value:cat.t,sub:"Drought Monitor now",verified:month!=null&&season!=null};
+  if(cat) return {state:"elevated",value:cat.t,color:cat.bg,sub:"Drought Monitor now",verified:month!=null&&season!=null};
   var o=month?["Month ahead",outlookCat(month)]:season?["Season",outlookCat(season)]:null;
-  if(o&&o[1]) return {state:"elevated",value:o[1].t,sub:o[0],verified:now!=null};
+  if(o&&o[1]) return {state:"elevated",value:o[1].t,color:o[1].bg,sub:o[0],verified:now!=null};
   if(now==null&&month==null&&season==null) return {state:"unavailable",value:"Unavailable",sub:"Drought Monitor & CPC",verified:false};
   if(now!=null&&month!=null&&season!=null) return {state:"calm",value:"No drought",sub:"None expected this season",verified:true};
   // An unanswered monitor query is not a negative: only a verified reading may say "no drought".
@@ -828,6 +902,7 @@ function renderStory(stories){
 function rainAmount(v){ return v==null?null:(v<0.005?"0.00":v.toFixed(2))+"″"; }
 function renderRainfall(r,retrying){
   var el=document.getElementById("rain"); if(!el) return;
+  renderRainfall._shown=r;
   var html;
   if(!r) html='<p class="empty">Observed rainfall is unavailable'+(retrying?" right now. Trying again shortly":"")+'. <a href="https://water.noaa.gov/" target="_blank" rel="noopener">NWPS precipitation ↗</a></p>';
   else html='<div class="rain-grid">'+r.windows.map(function(w){
@@ -836,10 +911,12 @@ function renderRainfall(r,retrying){
         :'<div class="v cc-gap">—</div><div class="s">'+esc(w.reason)+'</div>')+'</div>';
   }).join("")+'</div>';
   if(el.innerHTML!==html) el.innerHTML=html;
+  syncContextCards();
   if(typeof scheduleMasonry==="function") scheduleMasonry();
 }
 function renderWinter(g){
   var el=document.getElementById("winter"); if(!el) return;
+  renderWinter._shown=g;
   var html;
   if(!g) html='<p class="empty">WPC winter guidance is unavailable. <a href="https://www.wpc.ncep.noaa.gov/pwpf/wwd_accum_probs.php" target="_blank" rel="noopener">Open WPC ↗</a></p>';
   else html='<div class="winter-rows">'+g.days.map(function(d){
@@ -850,6 +927,7 @@ function renderWinter(g){
     return '<div class="winter-row"><span class="winter-day">'+esc(when)+'</span><span><b>Snow</b> '+esc(snow)+'</span><span><b>Ice</b> '+esc(ice)+'</span></div>';
   }).join("")+'</div>';
   if(el.innerHTML!==html) el.innerHTML=html;
+  syncContextCards();
   if(typeof scheduleMasonry==="function") scheduleMasonry();
 }
 /* Winter guidance is asked for only in season or with a WSSI impact; leaving both stops polling,

@@ -1,20 +1,59 @@
 /* ============ SKY MAP (NWS radar + GOES satellite + warning polygons) ============ */
 var rvMap=null, rvBase=null, rvMarker=null, nwsRadar=null, warnLayer=null, warnCase=null;
 var satLayer=null, baseLabels=null;
-var NWS_WMS="https://opengeo.ncep.noaa.gov/geoserver/conus/conus_bref_qcd/ows";
+var NWS_WMS="https://opengeo.ncep.noaa.gov/geoserver/conus/";
 var KLSX_WMS="https://opengeo.ncep.noaa.gov/geoserver/klsx/ows";
-var RADAR_VIEW_KEY="lsxRadarView_v1", radarView={source:"klsx",product:"reflectivity"};
+/* One row per product, and the only place that knows how products differ. `sources` lists the
+   servers that carry it, preferred one first. The layer names come from each server's own
+   GetCapabilities. `legend` is "ramp" for the server's numeric scale image, or a list of
+   [color, words] sampled from the server's legend. NOAA's codes are not shown: "WS" is warm steady
+   rain on the precipitation-type layer and wet snow on the hydrometeor layer. */
+var RADAR_PRODUCTS={
+  reflectivity:{name:"Reflectivity",legend:"ramp",unit:"Reflectivity · dBZ",plainUnit:"Precipitation intensity",note:"",
+    alt:"KLSX reflectivity scale in dBZ; higher values indicate stronger echoes",
+    sources:{klsx:{layer:"klsx_sr_bref",label:"KLSX reflectivity",title:"Local radar"},
+      regional:{layer:"conus_bref_qcd",label:"Regional reflectivity",title:"Regional radar"}}},
+  velocity:{name:"Velocity",legend:"ramp",unit:"Radial velocity · knots",
+    note:"Green: toward KLSX · Red: away. Wind along the radar beam, not surface wind.",
+    alt:"KLSX velocity scale: negative values toward the radar, positive values away, in knots",
+    sources:{klsx:{layer:"klsx_sr_bvel",label:"KLSX velocity",title:"KLSX velocity"}}},
+  type:{name:"Precipitation type",unit:"Precipitation type",
+    note:"An estimate from radar and temperatures. It has no category for sleet or freezing rain.",
+    legend:[["#0450a4","Steady rain"],["#6effff","Steady rain, 41°F or colder"],["#ff3232","Showers or storms"],
+      ["#00f900","Tropical steady rain"],["#009700","Tropical downpours"],["#960096","Hail"],["#c8c8c8","Snow"]],
+    sources:{regional:{layer:"conus_pcpn_typ",label:"Precipitation type",title:"Precipitation type"}}},
+  total:{name:"Storm-total rain",legend:"ramp",unit:"Rain since the storm began · inches",
+    note:"Radar estimate since this storm began, so it can cover hours or days. Rain gauges can differ.",
+    alt:"Storm-total precipitation scale from 0 to 15 inches",
+    sources:{klsx:{layer:"klsx_bdsa",label:"Storm-total rain",title:"Storm-total rain"}}},
+  hour:{name:"One-hour rain",legend:"ramp",unit:"Rain in one hour · inches",
+    note:"Radar estimate for the hour ending at the time shown. Rain gauges can differ.",
+    alt:"One-hour precipitation scale from 0 to 8 inches",
+    sources:{klsx:{layer:"klsx_boha",label:"One-hour rain",title:"One-hour rain"}}},
+  sees:{name:"What the radar sees",unit:"What the beam is hitting",
+    note:"The radar's best guess up at beam height. Snow up there can reach the ground as rain.",
+    legend:[["#00fb90","Rain"],["#00bb00","Heavy rain"],["#d0d060","Big drops"],["#ff0000","Hail"],["#a01414","Large hail"],
+      ["#ffff00","Giant hail"],["#d28484","Soft hail"],["#0090ff","Wet snow"],["#00ffff","Dry snow"],["#ffb0b0","Ice crystals"],
+      ["#9c9c9c","Birds or insects"],["#767676","Ground clutter"],["#e700ff","Unknown"],["#77007d","No usable signal"]],
+    sources:{klsx:{layer:"klsx_bdhc",label:"What the radar sees",title:"What the radar sees"}}}
+};
+/* A saved or requested view, made safe. An unknown product is Reflectivity, and a source that does
+   not carry the product gives way to one that does. */
+function radarViewFor(source,product){
+  if(!Object.hasOwn(RADAR_PRODUCTS,product)) product="reflectivity";
+  var sources=RADAR_PRODUCTS[product].sources;
+  return {source:Object.hasOwn(sources,source)?source:Object.keys(sources)[0],product:product};
+}
+var RADAR_VIEW_KEY="lsxRadarView_v1", radarView=radarViewFor("klsx","reflectivity");
 try{
   var savedRadarView=JSON.parse(localStorage.getItem(RADAR_VIEW_KEY)||"null");
-  if(savedRadarView){
-    radarView.source=savedRadarView.source==="regional"?"regional":"klsx";
-    radarView.product=radarView.source==="klsx"&&savedRadarView.product==="velocity"?"velocity":"reflectivity";
-  }
+  if(savedRadarView) radarView=radarViewFor(savedRadarView.source,savedRadarView.product);
 }catch(e){}
+// Local or Regional is a choice about reflectivity. Keep it while another product is on the map.
+var radarHomeSource=radarView.product==="reflectivity"?radarView.source:"klsx";
 function radarProduct(){
-  if(radarView.source==="regional") return {url:NWS_WMS,layer:"conus_bref_qcd",label:"Regional reflectivity"};
-  return {url:KLSX_WMS,layer:radarView.product==="velocity"?"klsx_sr_bvel":"klsx_sr_bref",
-    label:"KLSX "+(radarView.product==="velocity"?"velocity":"reflectivity")};
+  var p=RADAR_PRODUCTS[radarView.product], s=p.sources[radarView.source];
+  return {url:radarView.source==="regional"?NWS_WMS+s.layer+"/ows":KLSX_WMS,layer:s.layer,label:s.label,title:s.title};
 }
 function createRadarLayer(time){
   var p=radarProduct(), options={layers:p.layer,format:"image/png",transparent:true,
@@ -975,6 +1014,7 @@ try{
    warning polygons are its. */
 function syncSkyMeta(){
   if(typeof WeatherDesk!=="undefined"&&WeatherDesk) WeatherDesk.radarTitle();
+  else document.getElementById("skyTitle").textContent=skyOn.radar?radarProduct().title:skyOn.sat?"Satellite":"Map";
   var lk=document.getElementById("rsLink");
   if(lk) lk.innerHTML = skyOn.radar
     ? (radarView.source==="klsx"
@@ -986,7 +1026,8 @@ function syncSkyMeta(){
      caption goes from honest to actively misleading — crediting NOAA for reflectivity nobody
      received. A down layer says so where it used to advertise itself. */
   // A healthy radar needs no caption: the product picker, legend and sweep time already say it.
-  if(skyOn.radar&&radarDown()) bits.push('<b>'+esc(radarProduct().label)+' unavailable</b> — try '+(radarView.source==="klsx"?'Regional':'Local KLSX'));
+  if(skyOn.radar&&radarDown()) bits.push('<b>'+esc(radarProduct().label)+' unavailable</b> — try '
+    +(radarView.source==="klsx"?'Regional reflectivity':radarView.product==="reflectivity"?'Local KLSX':'Reflectivity'));
   /* A pinned satellite says WHICH moment it is showing. Left as the plain credit it would quietly
      claim to be current while displaying an hour-old cloud shield — the same lie the radar badge's
      stale state exists to prevent, arriving through the other layer. */
@@ -1062,41 +1103,50 @@ function loadRadarLegend(img,url,retry){
   }
 }
 function syncRadarProductUI(retryLegend){
-  var station=radarView.source==="klsx", velocity=station&&radarView.product==="velocity";
+  var product=RADAR_PRODUCTS[radarView.product], regional=radarView.source==="regional";
   document.querySelectorAll("[data-radar-source]").forEach(function(b){
     var on=b.getAttribute("data-radar-source")===radarView.source;
     b.classList.toggle("on",on);
     b.setAttribute("aria-pressed",on?"true":"false");
   });
+  // Local and Regional appear only where both servers carry the product.
+  var sources=document.querySelector(".radar-sources");
+  if(sources) sources.hidden=Object.keys(product.sources).length<2;
   var select=document.getElementById("radarProduct");
-  if(select){ select.value=radarView.product; select.disabled=!station; }
-  var regional=document.getElementById("regionalRadarScale"), local=document.getElementById("stationRadarScale");
-  if(regional) regional.hidden=station;
-  if(local) local.hidden=!station;
-  var title=document.getElementById("stationLegendTitle"), img=document.getElementById("stationLegendImage");
-  if(title){
-    title.textContent=velocity?"Radial velocity · knots":globalThis.WeatherDesk?"Precipitation intensity":"Reflectivity · dBZ";
-    if(globalThis.WeatherDesk) title.title=velocity?"Radial velocity · knots":"Reflectivity · dBZ";
+  if(select) select.value=radarView.product;
+  document.querySelectorAll('[name="radarLayer"]').forEach(function(b){ b.checked=b.value===radarView.product; });
+  // Exactly one key, always the drawn product's own. Regional reflectivity keeps its light/heavy/hail bar.
+  var words=Array.isArray(product.legend), bar=regional&&radarView.product==="reflectivity";
+  var scale=document.getElementById("regionalRadarScale"), image=document.getElementById("stationRadarScale"),
+      key=document.getElementById("radarWordKey"), title=document.getElementById("stationLegendTitle"),
+      img=document.getElementById("stationLegendImage");
+  if(scale) scale.hidden=!bar;
+  if(image) image.hidden=words||bar;
+  if(key){
+    key.hidden=!words;
+    var html=words?'<span class="rl-t">'+esc(product.unit)+'</span><ul>'+product.legend.map(function(row){
+      return '<li><i style="background:'+row[0]+'"></i>'+esc(row[1])+'</li>';
+    }).join("")+'</ul>':"";
+    if(key.dataset.product!==radarView.product){ key.innerHTML=html; key.dataset.product=radarView.product; }
   }
-  if(img&&station){
-    var url=KLSX_WMS+"?service=WMS&request=GetLegendGraphic&format=image/png&layer="+radarProduct().layer;
-    loadRadarLegend(img,url,!!retryLegend);
-    img.alt=velocity?"KLSX velocity scale: negative values toward the radar, positive values away, in knots"
-      :"KLSX reflectivity scale in dBZ; higher values indicate stronger echoes";
+  if(title&&!words&&!bar){
+    title.textContent=globalThis.WeatherDesk&&product.plainUnit||product.unit;
+    if(globalThis.WeatherDesk) title.title=product.unit;
+  }
+  if(img&&!words&&!bar){
+    loadRadarLegend(img,KLSX_WMS+"?service=WMS&request=GetLegendGraphic&format=image/png&layer="+radarProduct().layer,!!retryLegend);
+    img.alt=product.alt;
   }
   var note=document.getElementById("radarProductNote");
-  if(note){
-    note.hidden=!velocity;
-    note.textContent=velocity?"Green: toward KLSX · Red: away. Wind along the radar beam, not surface wind.":"";
-  }
+  if(note){ note.hidden=!product.note; note.textContent=product.note; }
 }
 function setRadarView(source,product){
-  if(source!=="klsx"&&source!=="regional") return;
-  product=source==="klsx"&&product==="velocity"?"velocity":"reflectivity";
-  if(source===radarView.source&&product===radarView.product) return;
+  var view=radarViewFor(source,product);
+  if(view.source===radarView.source&&view.product===radarView.product) return;
   // Keep the map, camera, satellite and warning layers; replace only the radar's entire pool.
   detachRadarLayers();
-  radarView={source:source,product:product};
+  radarView=view;
+  if(view.product==="reflectivity") radarHomeSource=view.source;
   try{ localStorage.setItem(RADAR_VIEW_KEY,JSON.stringify(radarView)); }catch(e){}
   if(rvMap){
     nwsRadar=createRadarLayer();
@@ -1106,6 +1156,11 @@ function setRadarView(source,product){
   syncRadarProductUI(true);
   syncRadarBadge();
   if(rvMap&&skyOn.radar) refreshRadarLayer();
+}
+// Naming a product means wanting to see it, so it also brings back a radar that was switched off.
+function chooseRadarProduct(product){
+  setRadarView(radarHomeSource,product);
+  if(!skyOn.radar) setSkyLayer("radar",true);
 }
 function applySkyLayers(first){
   syncSkyMeta();
@@ -1152,9 +1207,7 @@ document.addEventListener("click",function(e){
   var n=b.getAttribute("data-l");
   setSkyLayer(n,!skyOn[n]);
 });
-document.getElementById("radarProduct").addEventListener("change",function(e){
-  setRadarView(radarView.source,e.target.value);
-});
+document.getElementById("radarProduct").addEventListener("change",function(e){ chooseRadarProduct(e.target.value); });
 document.getElementById("radarLegendRetry").addEventListener("click",function(){syncRadarProductUI(true);});
 initRadarFullscreenControls();
 }

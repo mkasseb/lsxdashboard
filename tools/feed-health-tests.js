@@ -18,7 +18,7 @@ function payload(url,at=now){
  if(u.hostname.startsWith('air-quality'))return {current:{us_aqi:0,time:at/1000}};
  if(u.hostname==='api.open-meteo.com')return {hourly:{time:[at/1000],uv_index:[0]}};
  if(p.includes('/gauges/'))return {status:{observed:{primary:0,primaryUnit:'ft',validTime:stamp}}};
- if(p.includes('/geoserver/'))return '<WMS_Capabilities><Layer><Name>klsx_sr_bref</Name><Name>klsx_sr_bvel</Name><Dimension>'+stamp+'</Dimension></Layer></WMS_Capabilities>';
+ if(p.includes('/geoserver/'))return '<WMS_Capabilities><Layer>'+['klsx_sr_bref','klsx_sr_bvel','klsx_bdsa','klsx_boha','klsx_bdhc','conus_pcpn_typ'].map(n=>'<Layer><Name>'+n+'</Name><Dimension>'+stamp+'</Dimension></Layer>').join('')+'</Layer></WMS_Capabilities>';
  if(u.hostname==='tiles.openfreemap.org')return {version:8,sources:{},layers:[]};
  if(p.includes('SPC_wx'))return {layers:[1,2,3].map(d=>({name:'Day '+d+' Categorical Outlook'})).concat([1,2].flatMap(d=>['Tornado','Wind','Hail'].map(t=>({name:'Day '+d+' Probabilistic '+t+' Outlook'}))))};
  if(p.includes('wpc_qpf'))return {layers:[{name:'Day 1-7 (168 Hour)'}]};
@@ -49,11 +49,17 @@ function shiftDaily(days){
  return d;
 }
 (async()=>{
- const good=await run({fetchImpl:fake,now});assert(good.results.every(r=>r.status==='pass'),JSON.stringify(good));assert.equal(good.requests,16);assert(peak<=3);
+ const good=await run({fetchImpl:fake,now});assert(good.results.every(r=>r.status==='pass'),JSON.stringify(good));assert.equal(good.requests,17);assert(peak<=3);
  assert.equal(result(good,'daily').nativePeriods,18);assert.equal(result(good,'hourly').matchedHours,24);
  const today=await run({fetchImpl:withModels({day:shiftDaily(1),at:now+24*H}),now:now+24*H});
  assert.equal(result(today,'daily').status,'pass');assert.match(result(today,'hourly').error,/stale.*24 hours/);
  assert.equal(today.results.filter(r=>r.status==='fail').length,1,'Fresh daily and other feeds cannot hide yesterday\'s expired hourly cycle');
+ // One stalled product cannot hide behind the others' fresh scans.
+ const stalled=await run({fetchImpl:async url=>{
+  const data=payload(url);
+  return new Response(typeof data==='string'?data.replace(/(klsx_boha<\/Name><Dimension>)[^<]*/,'$1'+new Date(now-6*H).toISOString()):JSON.stringify(data));
+ },now});
+ assert.deepEqual(stalled.results.filter(r=>r.status==='fail').map(r=>[r.name,/klsx_boha/.test(r.error)]),[['KLSX radar products',true]]);
  const olderDaily=await run({fetchImpl:withModels({day:shiftDaily(-1)}),now});
  assert.match(result(olderDaily,'daily').error,/stale/);assert.equal(result(olderDaily,'hourly').status,'pass');
  const expiredBoundary=Date.parse(hourly.run)+24*H;

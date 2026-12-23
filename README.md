@@ -46,7 +46,7 @@ the other local cards.
 custom layout. **Cancel** and Escape discard edits. **Reset** followed by **Save view**
 restores the original layout. A shortcut to a hidden section opens it for the current visit.
 
-Alerts, Now, Your day and radar are always available. Elevated risks and river gauges can
+Alerts, Now, the next 24 hours and radar are always available. Elevated risks and river gauges can
 still move to the top. The storm layout takes priority until the episode ends or you choose
 the usual layout. No account is required.
 
@@ -196,7 +196,7 @@ validation and cached freshness calls, not whole-page load time. On one local No
 cached check. Selected payloads were 2,793/5,693 bytes; timings vary by machine and browser.
 
 `node tools/feed-health.js /tmp/feed-health.json` checks keyless live points, daily/hourly forecasts,
-KSUS observations, alerts, LSX discussion, AQI, UV, a river gauge, KLSX radar capabilities, map style,
+KSUS observations, alerts, LSX discussion, AQI, UV, a river gauge, KLSX and precipitation-type radar products, map style,
 SPC named layers, seven-day rainfall metadata and the deployed daily/hourly NBM JSON. NBM checks reuse
 the dashboard's validators at the supported Lake St. Louis point: native provenance, units, quartiles,
 coverage and the exact 24-hour source-age limit. Daily requires the published 18 native intervals;
@@ -241,7 +241,7 @@ All feeds are keyless. The sources have different attribution and reuse terms; s
 | Feed | Used for |
 |---|---|
 | `api.weather.gov` | Forecast, 24–72-hour views, grid event precipitation totals + gusts, station obs, active alerts, AFD + mesoscale discussion text, county zones |
-| `opengeo.ncep.noaa.gov` (WMS) | KLSX super-resolution base reflectivity/velocity (default local view), regional reflectivity mosaic, per-product scan times and station legends |
+| `opengeo.ncep.noaa.gov` (WMS) | KLSX super-resolution base reflectivity/velocity (default local view), storm-total and one-hour rain, hydrometeor classes; regional reflectivity mosaic and precipitation type; per-product scan times and station legends |
 | `mapservices.weather.noaa.gov` | SPC convective outlooks and separate tornado/wind/hail probabilities; fire outlooks and mesoscale discussion polygons; watch county fills; WPC excessive rainfall, winter storm severity, QPF and probabilistic snow/ice (days 1–3, in season or with a WSSI impact); River Forecast Center QPE observed rainfall (24 hours, 3 and 7 days); CPC 6–10/8–14 day, hazards, and drought outlooks |
 | `www.weather.gov` | NWS St. Louis Weather Story: the office's graphicast XML (titles, captions, valid times) and its graphics |
 | `services5.arcgis.com` | Current U.S. Drought Monitor classification |
@@ -292,27 +292,31 @@ The full design rationale — what each decision replaced, and why — lives in
   banner shows the first NWS instruction paragraph. The storm bar shows the time remaining,
   how the location matched and a direct link to radar. Check the warning polygon for your
   address when using a representative town point.
-- **Weather timeline.** Open the timeline in Your day for forecast changes and sun times in Central Time.
+- **Weather timeline.** Open the timeline in Next 24 hours for forecast changes and sun times in Central Time.
   The list identifies missing coverage. Hourly and daily model ranges explain how far apart
   the middle half of the temperature estimates are and flag ranges that span freezing.
 - **The page is ordered by what a visitor came for.** Alerts and active mesoscale discussions,
   a short forecast when six consecutive hours and alert coverage are verified,
-  then Now (with Your day's one-line takeaway beside the temperature) and Your day beside radar, then hourly beside the seven-day forecast, then
+  then Now beside radar, then one Next 24 hours section (the hourly strip, then rain, wind and what to wear), then hourly beside the seven-day forecast, then
   NWS Key Messages beside the forecast discussion, then local context. Phones read the same order
-  in one column. Plain CSS grid places these bands; only the context pack is packed by script.
+  in one column, with the Next 24 hours above radar. Plain CSS grid places these bands; only the context pack is packed by script.
 - **Calm context stays small.** When every river gauge is verified below action stage with no
   forecast reaching it, the gauges collapse to one line with the rows one tap away. A gauge at
   action stage or worse, or an elevated storm/flood/fire outlook, moves its card up to "Worth a
-  look today" under radar until it calms down. Outages and loading states never count as calm.
+  look today" under radar until it calms down. Outages and loading states never count as calm. Climate vs Normal,
+  Winter Guidance and Observed Rainfall follow the same rule: each closes to one line, and its heading row opens it.
+- **A cell says Checking until its check fails.** Dropped outlook requests are tried once more. A good answer still
+  inside its valid period stays on the card with the time it was read, and never counts as a current check.
 - **Radar shares the first screen.** Its desktop viewport is a fixed height independent of
   everything else (400px through 1240px, 440px above); mobile keeps its existing sizing and
   fullscreen fills the viewport. On phones and tablets a verified calm forecast (no precipitation
   in the next six hours) shrinks it to 16:9 / 2:1; the storm layout zooms it to county scale. The same map and explored camera survive resizing;
   radar and satellite stack on one Leaflet map; the loop targets a 60-minute span, not a sweep
   count; and a dead tile layer is detected per layer so it can never read as clear skies.
-  Local KLSX defaults to super-resolution reflectivity; a product selector offers radial velocity
-  in knots, with NOAA's own product legend and a direction explanation. Regional retains the
-  multi-radar mosaic. The source/product preference is saved separately from layer visibility;
+  Local KLSX defaults to super-resolution reflectivity; the Layers menu also offers
+  radial velocity, precipitation type, storm-total rain, one-hour rain and what the radar sees
+  (hydrometeor classes). Each has its own key and a one-line note about its limits. Regional
+  retains the multi-radar mosaic. The source/product preference is saved separately from layer visibility;
   switching discards the old radar pool and ignores late metadata while preserving the map,
   explored camera, satellite and warning shapes. A station outage is labeled and leaves Regional
   available explicitly. `tools/radar-product-tests.js` covers these transitions and failures.
@@ -481,7 +485,7 @@ advice is never labeled NWS Key Messages. Local active warnings remain above the
 and take precedence; the regional bullets keep their geographic qualifiers.
 
 The lower **NWS Forecast Details** card retains short-term/synopsis reasoning without repeating the
-hero bullets. It starts folded behind **Show details**; its heading and **Full discussion** link stay visible. Multi-paragraph details show the first paragraph with a native **Read more** / **Show less**
+hero bullets. It starts folded behind its own heading row; the heading and **Full discussion** link stay visible. Multi-paragraph details show the first paragraph with a native **Read more** / **Show less**
 disclosure for the rest; single-paragraph details stay fully visible. An unchanged refresh preserves
 the disclosure's open state and keyboard focus. NWS Key Messages and its fallback remain independent of native daily/hourly NBM quartiles.
 The former optional P10/P90 threshold commentary has been removed; quartiles do not inherit those tail heuristics. Stable disclosures preserve keyboard focus and open state; unchanged live-status

@@ -17,6 +17,8 @@ async function main(){
   try{
    await p.evaluate(t=>applyTheme(t),theme);await p.evaluate(()=>Promise.all([requestContext('stations'),requestContext('context')]));
    await p.waitForFunction(()=>rvMap&&stnMap&&stnLayer&&stnLayer.getLayers().length===STN_LIST.length);await p.clock.runFor(1600);
+   // The story graphic is lazy: have it before measuring, or it can land between a repack and a measure.
+   await p.evaluate(()=>Promise.all([...document.querySelectorAll('.story-item img')].map(i=>{i.loading='eager';return i.decode().catch(()=>{});})));
    const original=await p.evaluate(()=>({days:JSON.stringify(smart.days),gauges:document.querySelectorAll('#rivers .river-row').length}));
    await p.evaluate(()=>{window.gapMaps={radar:rvMap,station:stnMap};stnMap.panBy([30,20],{animate:false});});
    const stationCamera=await p.evaluate(()=>({zoom:stnMap.getZoom(),center:stnMap.getCenter()}));

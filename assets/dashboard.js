@@ -31,6 +31,7 @@ function syncSourceRow(key,state,text,listed){
 }
 function freshnessCheck(){
   globalThis.AreaDesk?.tick();
+  syncScene();
   // The hourly response may arrive after the grid fails, or age out independently.
   if(forecastGrid?.status==="unavailable") renderPrecipEvents();
   if(typeof renderForecastRecords==="function") renderForecastRecords();
@@ -39,6 +40,7 @@ function freshnessCheck(){
     var cfg=FEEDS[k]; if(cfg.tracked===false) return;
     total++;
     var c=feedChecks[k], state=feedRequested(k)?feedState(c,now,cfg.age):"deferred";
+    if(state==="unavailable"&&feedChecking[k]) state="loading";
     counts[state]++;
     var text=cfg.label+": ";
     if(state==="ready"||state==="partial") text+=(state==="partial"?"Some data unavailable · ":"")+"checked "+weatherTime(c.successAt,{hour:"numeric",minute:"2-digit"})+" CT";
@@ -84,7 +86,8 @@ function freshnessCheck(){
   if(check){
     var ok=feedState(reading,now,FEEDS.current.age)==="ready";
     var checked=ok?"Station checked "+weatherTime(reading.successAt,{hour:"numeric",minute:"2-digit"})+" CT":"";
-    if(check.textContent!==checked) check.textContent=checked;
+    // Phones show "Station 12:58 PM CT": at a readable size the whole line would cover the name.
+    if(check.textContent!==checked) check.innerHTML=checked.replace("checked ",'<span class="check-word">checked </span>');
   }
   if(btn) btn.title=notice;   // Visible action and check time name the button. The title describes feed health.
   var footer=document.getElementById("lastUpdate");
@@ -95,6 +98,7 @@ function freshnessCheck(){
   if(typeof syncActiveMode==="function"&&!freshnessCheck._inActive){ freshnessCheck._inActive=true; try{ syncActiveMode(); }finally{ freshnessCheck._inActive=false; } }
   if(typeof syncRadarCalm==="function") syncRadarCalm();   // after the storm layout, which wins
   if(typeof syncStoryClock==="function") syncStoryClock();   // Weather Story graphics start and end on time
+  if(typeof syncContextCards==="function") syncContextCards();
   syncTimeline(now);
   if(renderTheCall._comfortAllowed!=null&&(renderTheCall._comfortAllowed!==briefingComfortAllowed()
     ||renderGlance._stamp!==glanceStamp(now))) renderTheCall(true);
@@ -172,6 +176,31 @@ function wxGroup(desc,day){
   if(t.indexOf("fog")>=0||t.indexOf("haze")>=0||t.indexOf("smoke")>=0||t.indexOf("mist")>=0)return "fog";
   if(t.indexOf("overcast")>=0||t.indexOf("cloudy")>=0&&t.indexOf("partly")<0)return "cloud";
   return day?"sun":"night";
+}
+
+/* The scenery is decoration. It follows the reading only while that is fresh, then this hour's
+   forecast. A forecast draws rain, snow or storms only when they are at least as likely as not. */
+var SCENE_FRESH=30*60000;
+function sceneFor(reading,hour,sun,now){
+  var day=sun&&sun.rise&&sun.set?now>=+sun.rise&&now<=+sun.set:null, near=35*60000;
+  var light=day===null?"day":Math.min(Math.abs(now-sun.rise),Math.abs(now-sun.set))<=near?"dusk":day?"day":"night";
+  var wx="";
+  if(reading&&reading.desc&&now-reading.at<=SCENE_FRESH) wx=wxGroup(reading.desc,day!==false);
+  else if(hour&&hour.shortForecast){
+    wx=wxGroup(hour.shortForecast,day!==false);
+    var pop=hour.probabilityOfPrecipitation&&hour.probabilityOfPrecipitation.value;
+    if(["rain","snow","storm"].indexOf(wx)>=0&&!(pop>=50)) wx="cloud";
+  }
+  return {wx:wx,light:light};
+}
+function syncScene(){
+  var now=Date.now(), o=heroNow.observation, p=o&&o.raw&&o.raw.properties, hour=null;
+  if(feedState(feedChecks.hourly,now,FEEDS.hourly.age)==="ready") hour=forecastWindowHours(smart.hourlyAll||[],1,now)[0];
+  var scene=sceneFor(p?{desc:p.textDescription,at:Date.parse(p.timestamp)}:null,hour,sunTimes(current.lat,current.lon,new Date(now)),now);
+  document.body.setAttribute("data-light",scene.light);
+  if(scene.wx) document.body.setAttribute("data-wx",scene.wx);
+  // A saved page keeps its scene until the first check answers.
+  else if(["loading","saved"].indexOf(feedState(feedChecks.current,now,FEEDS.current.age))<0) document.body.removeAttribute("data-wx");
 }
 
 /* ONE temperature→hue ramp (cold blue → hot red), shared by everything that colours a temperature,
@@ -406,7 +435,7 @@ function renderHourly24(hrs){
   // Labels normally sit directly under their ticks. Inset just the edge labels to keep them
   // inside the chart; longer ranges and tighter time windows may need to skip a tick.
   function rowLabel(x,txt,maxWidth){
-    var width=Math.min(maxWidth,txt.length*6.2);
+    var width=Math.min(maxWidth,txt.length*7);
     return {x:Math.min(W-3-width/2,Math.max(3+width/2,x)),width:width};
   }
   for(i=0;i<n;i++){
@@ -417,7 +446,7 @@ function renderHourly24(hrs){
       var dx=(X(i)+X(dayEnd-1))/2;
       var dateLabel=new Date(hrs[i].startTime).toLocaleDateString("en-US",{timeZone:"America/Chicago",weekday:"short"});
       if((dayEnd-i)*slot>=45) dateLabel+=" "+wall.day;
-      dates+='<text x="'+dx.toFixed(1)+'" y="13" text-anchor="middle" font-size="11" font-weight="700" fill="var(--muted)">'
+      dates+='<text x="'+dx.toFixed(1)+'" y="13" text-anchor="middle" font-size="12" font-weight="700" fill="var(--muted)">'
         +esc(dateLabel)+'</text>';
       if(i>0) dates+='<line x1="'+X(i).toFixed(1)+'" x2="'+X(i).toFixed(1)+'" y1="21" y2="'+barBase+'" stroke="var(--border)" stroke-dasharray="3 4"/>';
       lastDate=dateKey;
@@ -779,6 +808,7 @@ function exposureColor(color){
 function renderCurrentUnavailable(message){
   heroNow.temp=null; heroNow.observation=null;
   document.body.removeAttribute("data-wx");
+  syncScene();
   document.getElementById("current").innerHTML='<div class="empty" role="status"><b>Current observation unavailable.</b> '+message+'</div>'
     +'<div class="cc-take" id="ccTake"></div>'
     +currentExposure()+'<div class="stn">UV &amp; modeled air quality: Open-Meteo (CAMS) · measured AQI: <a href="https://gispub.epa.gov/airnow/" target="_blank" rel="noopener">AirNow ↗</a></div>';
@@ -1241,11 +1271,12 @@ function eroRisk(rank){
   return {t:r.t,lvl:rank,bg:r.bg,muted:r.muted};
 }
 
+/* The issuing centre's own colour is a small swatch, here and in the Outlook row. SPC paints Marginal
+   green, so the colour alone would read as "fine": the words and the level carry the meaning. */
+function riskSwatch(color){ return '<i class="risk-swatch" style="background:'+color+'"></i>'; }
 function riskPill(info,denom){
-  var fg=info.muted?"var(--muted)":textOn(info.bg);
-  var bg=info.muted?"var(--inset)":info.bg;
-  var txt=info.t+(info.lvl>0?" \u00b7 "+info.lvl+"/"+denom:"");
-  return '<span class="spc-pill" style="background:'+bg+';color:'+fg+'">'+txt+'</span>';
+  var txt=info.t+(info.lvl>0?" "+info.lvl+"/"+denom:"");
+  return '<span class="spc-pill'+(info.muted?" is-muted":info.lvl>0?" is-level":"")+'"'+(info.lvl===null?' data-gap="risk"':'')+'>'+(info.muted?"":riskSwatch(info.bg))+txt+'</span>';
 }
 
 
@@ -1270,7 +1301,7 @@ function renderSpcThreats(days){
     html+='<div class="spc-threat-row"><span class="spc-day">Day '+(i+1)+'</span>';
     kinds.forEach(function(kind,k){
       var prob=day?day.values[k]:null;
-      html+='<span class="spc-threat-value '+(prob>0?'elevated':'quiet')+'">'+esc(day&&day.none&&day.none[k]?"Not issued":spcThreatText(prob,kind))+'</span>';
+      html+='<span class="spc-threat-value '+(prob>0?'elevated':'quiet')+'"'+(prob==null?' data-gap="risk"':'')+'>'+esc(day&&day.none&&day.none[k]?"Not issued":spcThreatText(prob,kind))+'</span>';
     });
     html+='</div>';
     if(day) periods.push('<div class="spc-threat-period">Day '+(i+1)+': '+esc(forecastClock(day.period.start))
@@ -1605,7 +1636,9 @@ var uv={now:null, peak:null, daily:{}};
 function renderUvNow(){
   var el=document.getElementById("ccUv"); if(!el) return;
   var r=(uv.now!=null)?Math.round(uv.now):null;
-  var p=uv.peak, pr=p?Math.round(p.v):null;
+  var p=uv.peak, old=null;
+  if(!p&&r==null&&uvKept&&uvKept.place===locationKey(current)&&Date.now()-uvKept.at<=FEEDS.uv.age){ old=uvKept; p=old.peak; }
+  var pr=p?Math.round(p.v):null;
   // After dark UV is 0 for everyone; saying so is noise. Keep the tile only if there is either a
   // live reading worth having or a peak still ahead worth planning around.
   if((r==null||r<1)&&!(pr!=null&&pr>=3&&p.t>Date.now())){ el.innerHTML=""; return; }
@@ -1627,6 +1660,7 @@ function renderUvNow(){
     // rather than trailing after a label with nothing under it.
     val=pr+' <span class="ex-cat">peak</span>';
     sub.push(when);
+    if(old) sub.push('from the '+shortT(old.at)+' check');
   }
   el.innerHTML='<div class="k"><span class="ex-dot" style="background:'+lv.c+'"></span>UV</div>'
     +'<div class="v" style="color:'+exposureColor(lv.c)+'">'+val+'</div>'
@@ -1902,12 +1936,14 @@ function renderGlance(H,hourlyReady,candidates,opts){
       if(rain&&rows.indexOf(rain)<0) rows.unshift(rain);
       var hasLater=rows.length>0&&rows[rows.length-1].horizon==="week";
       if(wear&&!warning) rows.splice(Math.min(rows.length-(hasLater?1:0),2),0,wear);
-      /* On phones the rain answer stays visible. Hiding a single row would cost a button of
-         the same height, so collapse only starts at two hidden rows. Wider screens show all. */
-      var keep=rain?rows.indexOf(rain):0, extra=rows.length-1;
-      if(extra<2){ keep=-1; extra=0; }
+      /* On phones the rain answer stays visible, and so does every red row: a hazard is never
+         behind a tap. Hiding a single row would cost a button of the same height, so collapse
+         only starts at two hidden rows. Wider screens show all. */
+      var keep=rows.map(function(c,i){ return c===(rain||rows[0])||c.tone==="danger"; });
+      var extra=keep.filter(function(k){ return !k; }).length;
+      if(extra<2){ keep.fill(true); extra=0; }
       if(rows.length) html+='<ul class="glance-list" id="glanceList">'+rows.map(function(c,i){
-        return '<li class="tone-'+esc(c.tone||"neutral")+(i===keep||keep<0?' glance-keep':'')+'">'+glanceIcon(c.icon)
+        return '<li class="tone-'+esc(c.tone||"neutral")+(keep[i]?' glance-keep':'')+'"'+(c===rain?' data-rain':'')+'>'+glanceIcon(c.icon)
           +'<span class="glance-row-label">'+esc(c.label)+'</span>'
           +'<span class="glance-row-text"><strong>'+esc(c.headline)+'</strong>'
           +(c.detail?' <span>'+esc(c.detail)+'</span>':'')+'</span></li>';
@@ -1918,6 +1954,7 @@ function renderGlance(H,hourlyReady,candidates,opts){
   }
   renderGlance._leadHtml=leadHtml; paintNowTakeaway();
   if(typeof WeatherDesk!=="undefined"&&WeatherDesk) WeatherDesk.sync();
+  globalThis.AreaDesk?.renderMessages(); // the town's lead message depends on these hours
   paintAlertsChip(statusEl,feedState(feedChecks.alerts,now,FEEDS.alerts.age)!=="ready");
   box.classList.toggle("glance-open",!!renderGlance._open);
   if(renderGlance._slot!==box||renderGlance._html!==html){
@@ -1934,7 +1971,7 @@ function renderGlance(H,hourlyReady,candidates,opts){
       renderGlance._open=!renderGlance._open;
       box.classList.toggle("glance-open",renderGlance._open);
       btn.setAttribute("aria-expanded",renderGlance._open?"true":"false");
-      var n=box.querySelectorAll(".glance-list li").length-1;
+      var n=box.querySelectorAll(".glance-list li:not(.glance-keep)").length;
       btn.textContent=renderGlance._open?"Show less":"Show "+n+" more";
     });
   }
@@ -2442,8 +2479,11 @@ var _mObs=null, _mObsOpts={childList:true,subtree:true,characterData:true,attrib
       var sizes=new ResizeObserver(scheduleMasonry);
       [].forEach.call(m.children,function(card){if(card.classList.contains("card"))sizes.observe(card);});
     }
-    // re-pack whenever a child image finishes loading
-    [].slice.call(m.querySelectorAll("img")).forEach(function(img){ img.addEventListener("load",scheduleMasonry); img.addEventListener("error",scheduleMasonry); });
+    // Re-pack as soon as a card's image has its size, including images that arrive with a feed.
+    // Load does not bubble, so listen on the way down; map tiles never change a card's height.
+    ["load","error"].forEach(function(type){
+      m.addEventListener(type,function(e){ if(e.target.tagName==="IMG"&&!e.target.closest(".leaflet-container")) layoutMasonry(); },true);
+    });
     // re-pack when card contents change (data loads in)
     // Pack feed/disclosure growth in the mutation checkpoint. Deferring to another frame
     // leaves absolutely positioned cards overlapping briefly and can send pointerdown

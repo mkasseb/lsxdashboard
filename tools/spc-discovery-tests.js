@@ -29,8 +29,8 @@ function declaration(name){
 }
 const subject=[
   require('./source').assets['/assets/weather-contracts.js'].content,
-  ...['SPC_URL','ERO_URL','FIRE_URL','WSSI_URL','MCD_URL','WWA_URL','RISK_LAYERS','SPC_THREAT_LAYERS','RISK_READY','SPC_DISCOVERY_DELAYS','_spcDiscovery','_spcDisposed','_riskLayersP','_spcLoad','locSeq','locAbort','MAP_SLOTS'].map(declaration),
-  ...['mapRequestWaits','requestWeather','sendWeather','requestJSON','getJSON','isAbort','locGuard','locSignal','spcDiscoveryAbort','spcDiscoveryRetryable','readSpcLayers','waitSpcDiscovery','discoverSpcLayers','pauseSpcDiscovery','resumeSpcDiscovery','disposeSpcDiscovery','restoreSpcDiscovery','resolveRiskLayers','loadSpc','pointQuery','spcQuery','eroQuery','fireQuery','fireDay3Query','wssiQuery','fetchSpcThreats','spcUtcTime','spcOutlookPeriod','spcThreatProductCurrent','spcThreatProbability','spcRisk','eroRisk','fireRisk','riskPill'].map(lift)
+  ...['SPC_URL','ERO_URL','FIRE_URL','WSSI_URL','MCD_URL','WWA_URL','RISK_LAYERS','SPC_THREAT_LAYERS','RISK_READY','SPC_DISCOVERY_DELAYS','_spcDiscovery','_spcDisposed','_riskLayersP','_spcLoad','POINT_RETRY_DELAY','lastGood','locSeq','locAbort','MAP_SLOTS'].map(declaration),
+  ...['riskSwatch','locationKey','outlookDay','keepLastGood','keptNote','mapRequestWaits','requestWeather','sendWeather','requestJSON','getJSON','isAbort','locGuard','locSignal','spcDiscoveryAbort','spcDiscoveryRetryable','readSpcLayers','waitSpcDiscovery','discoverSpcLayers','pauseSpcDiscovery','resumeSpcDiscovery','disposeSpcDiscovery','restoreSpcDiscovery','resolveRiskLayers','loadSpc','pointQuery','spcQuery','eroQuery','fireQuery','fireDay3Query','wssiQuery','fetchSpcThreats','spcUtcTime','spcOutlookPeriod','spcThreatProductCurrent','spcThreatProbability','spcRisk','eroRisk','fireRisk','riskPill'].map(lift)
 ].join('\n');
 function deferred(){let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return {promise,resolve,reject};}
 async function flush(){for(let i=0;i<60;i++)await Promise.resolve();}
@@ -40,7 +40,7 @@ function harness(metadataReply=()=>response(spc),queryReply=null,otherReply=null
   const context={AbortController,DOMException,Promise,Error,Number,Array,Object,isFinite,Date:class extends Date {static now(){return now;}},
     setTimeout(fn,delay){const id=++next;timers.set(id,{fn,at:now+delay});return id;},
     clearTimeout(id){timers.delete(id);},
-    current:{name:'Lake St. Louis, MO',lat:38.8,lon:-90.79},smart:{},callRisk:null,
+    current:{name:'Lake St. Louis, MO',lat:38.8,lon:-90.79},smart:{},callRisk:null,FEEDS:{risk:{age:60*60000}},
     document:{hidden:false,getElementById(id){return elements[id]||(elements[id]={innerHTML:'',textContent:''});}},
     ic:()=>'',textOn:()=>'',renderSpcThreats:days=>paints.push(days),syncRiskBreakdown:()=>{},feedUpdate:(...args)=>updates.push(args),
     stampSched:keys=>restores.push(keys),runFeed:()=>Promise.resolve().then(()=>context.loadSpc())
@@ -90,8 +90,8 @@ async function test(name,run){await run();passed++;console.log('ok    '+name);}
     assert.equal(h.metadataCalls(),1);assert.equal(pointRequests(h).length,0);
     await h.advance(1999);assert.equal(h.metadataCalls(),1);
     await h.advance(1);await a;assert.equal(h.metadataCalls(),2);
-    assert.deepEqual(h.paints.at(-1).map(d=>Array.from(d.values)),[[0,0,0],[0,0,0]]);
-    assert.deepEqual(h.paints.at(-1).map(d=>Array.from(d.none)),[[false,false,true],[false,false,true]]);
+    assert.deepEqual(Array.from(h.paints.at(-1)).map(d=>Array.from(d.values)),[[0,0,0],[0,0,0]]);
+    assert.deepEqual(Array.from(h.paints.at(-1)).map(d=>Array.from(d.none)),[[false,false,true],[false,false,true]]);
     assert.equal(h.context.callRisk.spc[0],0);assert.equal(h.updates.at(-1)[1],'ready');
     assert.equal(h.requests.filter(r=>!r.url.pathname.includes('/query')&&!r.url.pathname.includes('/SPC_wx_outlks/')).length,5);
     assert.equal(h.timers.size,0);await h.advance(120000);assert.equal(h.metadataCalls(),2);

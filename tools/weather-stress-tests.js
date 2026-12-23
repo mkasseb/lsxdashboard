@@ -45,6 +45,8 @@ function feeds(c, id='0') {
   });
   if(c.transition)periods.forEach((p,i)=>{p.temperature=29+Math.min(i,6);p.shortForecast=i<3?'Sleet And Freezing Rain':i<6?'Rain And Snow':'Rain';});
   if(c.delayedRain)periods.forEach((p,i)=>{p.probabilityOfPrecipitation.value=i>=6&&i<12?80:0;p.shortForecast=i>=6&&i<12?'Rain':'Sunny';});
+  // [temperature, chance, wording, wind] for the first hours, starting with the current one.
+  if(c.hours)c.hours.forEach(([temperature,value,shortForecast,windSpeed],i)=>Object.assign(periods[i],{temperature,shortForecast,windSpeed:windSpeed||c.wind,probabilityOfPrecipitation:{unitCode:'wmoUnit:percent',value}}));
   if(c.missingHourly) { periods[4].temperature=null; periods[10].probabilityOfPrecipitation.value=null; }
   const daily=Array.from({length:14},(_,i)=>{
     const p=clone(periods[i*12]);p.name=i===0?'Today':i%2?'Tonight':'Thursday';p.detailedForecast='Scenario '+c.name;p.endTime=stamp(start+(i+1)*12*H);return p;
@@ -123,7 +125,7 @@ async function open(c, width=390) {
   });
   if(c.storage)await page.addInitScript(storage=>Object.entries(storage).forEach(([key,value])=>localStorage.setItem(key,typeof value==='string'?value:JSON.stringify(value))),c.storage);
   if(c.geo)await page.addInitScript(geo=>Object.defineProperty(navigator,'geolocation',{value:{getCurrentPosition:success=>queueMicrotask(()=>success({coords:{latitude:geo.lat,longitude:geo.lon,accuracy:25}}))}}),c.geo);
-  if(c.snapshot)await page.addInitScript(snapshot=>localStorage.setItem('lsxSnap_v26',snapshot),c.snapshot);
+  if(c.snapshot)await page.addInitScript(snapshot=>localStorage.setItem('lsxSnap_v27',snapshot),c.snapshot);
   const errors=[],requests=[],delayedMapScripts=[],heldPoints=[],heldSpcProducts=[],heldCpc=[],heldStory=[],heldRain=[],heldWinter=[];
   let rainRequests=0;
   const heldSpc=[];
@@ -165,9 +167,9 @@ async function open(c, width=390) {
       if(/GetCapabilities|DescribeDomains/i.test(u.href)&&c.mapTimeHang)return;
       if(u.hostname==='tiles.openfreemap.org')return reply(c.mapStyleDown?{}:{version:8,sources:{},layers:[{id:'background',type:'background',paint:{'background-color':'#18202d'}}]},c.mapStyleDown?503:200);
       if(u.hostname==='opengeo.ncep.noaa.gov'||u.hostname==='gibs.earthdata.nasa.gov'){
-        if(/GetLegendGraphic/i.test(u.href))return c.radarLegendDown?route.abort():route.fulfill({contentType:'image/png',body:fs.readFileSync(path.join(__dirname,'fixtures/weather/klsx-'+(u.searchParams.get('layer')==='klsx_sr_bvel'?'velocity':'reflectivity')+'-legend.png'))});
+        if(/GetLegendGraphic/i.test(u.href))return c.radarLegendDown?route.abort():route.fulfill({contentType:'image/png',body:fs.readFileSync(path.join(__dirname,'fixtures/weather/klsx-'+({klsx_sr_bvel:'velocity',klsx_bdsa:'storm-total',klsx_boha:'one-hour'}[u.searchParams.get('layer')]||'reflectivity')+'-legend.png'))});
         if(/GetCapabilities/i.test(u.href)){
-          const names=u.pathname.includes('/klsx/')?['klsx_bdhc','klsx_sr_bref','klsx_sr_bvel']:['conus_bref_qcd'];
+          const names=u.pathname.includes('/klsx/')?['klsx_bdhc','klsx_bdsa','klsx_boha','klsx_sr_bref','klsx_sr_bvel']:['conus_bref_qcd','conus_pcpn_typ'];
           const times=Array.from({length:31},(_,i)=>new Date(c.now-(60-i*2)*60000).toISOString()).join(',');
           return route.fulfill({contentType:'text/xml',body:c.radarCapabilities||'<WMS_Capabilities xmlns="http://www.opengis.net/wms"><Capability><Layer>'+names.map(name=>'<Layer><Name>'+name+'</Name><Dimension name="time">'+times+'</Dimension></Layer>').join('')+'</Layer></Capability></WMS_Capabilities>'});
         }
@@ -652,8 +654,10 @@ async function main() {
       await toggle.click();
       session.change(config('missing probability',{threatDown:[7]}));
       await page.evaluate(()=>loadSpc());
-      assert(await page.locator('#riskProbabilityNote').isVisible());
+      assert.match(await page.locator('#riskProbabilityNote').innerText(),/from an earlier check/);
       assert(await page.locator('#spcThreats').isHidden());
+      await page.evaluate(()=>{lastGood={};return loadSpc();});
+      assert.match(await page.locator('#riskProbabilityNote').innerText(),/are unavailable/);
       session.change(config('general storms',{spcCategory:2}));
       await page.evaluate(()=>loadSpc());
       assert(await page.locator('#riskQuiet').isHidden());
@@ -669,6 +673,8 @@ async function main() {
       await page.route(/SPC_wx_outlks\/MapServer\/17\/query\?/,route=>route.fulfill({status:503,json:{}}));
       await page.evaluate(()=>loadSpc());
       assert(await page.locator('#riskQuiet').isHidden());
+      await expectText(page,'#spc',/Some values are from the .+ CT check/);
+      await page.evaluate(()=>{lastGood={};return loadSpc();});
       await expectText(page,'#spc',/Unavailable/);
       assert.equal(await riskHome(),'masonry','A missing category is never a promotion');
       assert(await page.locator('#attention').isHidden());
@@ -1333,11 +1339,12 @@ async function main() {
       assert.equal(await page.locator('.map-diagnostics').count(),0,'No diagnostics panel without ?debug');
       // The station plot never shows an empty box before its map starts.
       assert.equal(await page.evaluate(()=>stnMap),null);
-      await expectText(page,'#stnmap',/loads when you scroll here/i);
-      // Keyboard activation: focus must follow the loader to the station map, never to <body>.
-      await page.locator('#stnmap [data-load-stations]').focus();await page.keyboard.press('Enter');
+      assert(await page.locator('#stnmap').isHidden());
+      await expectText(page,'#obsCard .context-line',/Open to load the map/);
+      // Keyboard activation: focus stays on the heading row that opened the map, never on <body>.
+      await page.locator('#obsCard .context-toggle').focus();await page.keyboard.press('Enter');
       await page.waitForFunction(()=>stnMap&&document.querySelector('#stnmap .leaflet-map-pane'));
-      assert.equal(await page.evaluate(()=>document.activeElement.id),'stnmap','Focus lands on the station map that replaced the button');
+      assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('aria-controls')),'obsCardBody','Focus stays on the row that opened the map');
     },390);
     await run('desktop keeps search open and diagnostics behind ?debug',config('desktop header',{maps:true,search:'?debug'}),async({page})=>{
       assert(await page.locator('#locSearch').isVisible(),'Desktop shows search without a tap');
@@ -2210,7 +2217,7 @@ async function main() {
       for(const id of ['droughtCard','cpcCard'])if(await page.locator('#'+id).evaluate(e=>e.hidden)){
         await page.locator('#outlookCells [aria-controls="'+id+'"]').first().tap();assert(await page.locator('#'+id).isVisible(),id+' opens from its outlook cell on touch');
       }
-      // The forecast discussion starts folded; every other context card starts open.
+      // The discussion and station plot start folded. Climate has gaps in this fixture, so it stays open.
       const afdToggle=page.locator('#afdCard .context-toggle');
       assert.equal(await afdToggle.getAttribute('aria-expanded'),'false');assert(await page.locator('#afdCardBody').isHidden(),'Forecast discussion starts folded');
       assert(await page.locator('#afdDiscussionLink').isVisible(),'Full discussion link stays visible while folded');
@@ -2218,6 +2225,8 @@ async function main() {
       for(const id of ['afdCard','obsCard','climateCard','droughtCard','cpcCard']){
         const toggle=page.locator('#'+id+' .context-toggle'),body=page.locator('#'+id+'Body');
         assert.equal(await toggle.getAttribute('aria-controls'),id+'Body');
+        // The station plot starts closed: its map is an empty box until someone asks for it.
+        if(id==='obsCard'){assert.equal(await toggle.getAttribute('aria-expanded'),'false');await toggle.tap();}
         assert.equal(await toggle.getAttribute('aria-expanded'),'true');
         await toggle.tap();assert(await body.isHidden(),id+' must collapse after a touch tap');assert.equal(await toggle.getAttribute('aria-expanded'),'false');
         await toggle.tap();assert(await body.isVisible());assert.equal(await toggle.getAttribute('aria-expanded'),'true');
@@ -2420,7 +2429,11 @@ async function main() {
         !['loading','saved'].includes(feedState(feedChecks[feed],Date.now(),FEEDS[feed].age))));
       for(const id of ['afdCard','obsCard','climateCard','droughtCard','cpcCard']){
         // The discussion starts folded by design; its saved content is one tap away.
-        if(id==='afdCard'){assert.equal(await page.locator('#afdCard .context-toggle').getAttribute('aria-expanded'),'false');await page.locator('#afdCard .context-toggle').click();}
+        // So does the station plot, whose map loads on request, and Climate when every number is in.
+        const toggle=page.locator('#'+id+' .context-toggle');
+        if(id==='afdCard'||id==='obsCard')assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+        if(id==='climateCard'&&await toggle.getAttribute('aria-expanded')==='false')assert.match(await page.locator('#climateCard .context-line').innerText(),/High \d+°/);
+        if(await toggle.getAttribute('aria-expanded')==='false')await toggle.click();
         assert.equal(await page.locator('#'+id+' .context-toggle').getAttribute('aria-expanded'),'true');
         // A verified calm outlook card folds behind its outlook cell; prove the cell is the way back in.
         if(await page.locator('#'+id).evaluate(e=>e.hidden)){
@@ -2436,6 +2449,8 @@ async function main() {
       assert.equal(await page.evaluate(()=>deferredFeeds.context),false);
       assert(!requests.some(u=>u.includes('/stations/KSTL/observations')));
       await page.locator('#obsCard').scrollIntoViewIfNeeded();
+      assert.equal(await page.evaluate(()=>deferredFeeds.stations),false,'a closed station plot loads nothing');
+      await page.locator('#obsCard .context-toggle').click();
       await page.waitForFunction(()=>stnMap&&deferredFeeds.stations&&feedChecks.stations.status==='ready'&&stnLayer.getLayers().length===STN_LIST.length);
       await page.evaluate(()=>requestContext('context'));
       assert.equal(await page.evaluate(()=>deferredFeeds.context),true);
