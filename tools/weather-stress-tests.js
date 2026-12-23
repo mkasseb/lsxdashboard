@@ -45,6 +45,8 @@ function feeds(c, id='0') {
   });
   if(c.transition)periods.forEach((p,i)=>{p.temperature=29+Math.min(i,6);p.shortForecast=i<3?'Sleet And Freezing Rain':i<6?'Rain And Snow':'Rain';});
   if(c.delayedRain)periods.forEach((p,i)=>{p.probabilityOfPrecipitation.value=i>=6&&i<12?80:0;p.shortForecast=i>=6&&i<12?'Rain':'Sunny';});
+  // [temperature, chance, wording, wind] for the first hours, starting with the current one.
+  if(c.hours)c.hours.forEach(([temperature,value,shortForecast,windSpeed],i)=>Object.assign(periods[i],{temperature,shortForecast,windSpeed:windSpeed||c.wind,probabilityOfPrecipitation:{unitCode:'wmoUnit:percent',value}}));
   if(c.missingHourly) { periods[4].temperature=null; periods[10].probabilityOfPrecipitation.value=null; }
   const daily=Array.from({length:14},(_,i)=>{
     const p=clone(periods[i*12]);p.name=i===0?'Today':i%2?'Tonight':'Thursday';p.detailedForecast='Scenario '+c.name;p.endTime=stamp(start+(i+1)*12*H);return p;

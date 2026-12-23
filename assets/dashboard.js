@@ -1902,12 +1902,14 @@ function renderGlance(H,hourlyReady,candidates,opts){
       if(rain&&rows.indexOf(rain)<0) rows.unshift(rain);
       var hasLater=rows.length>0&&rows[rows.length-1].horizon==="week";
       if(wear&&!warning) rows.splice(Math.min(rows.length-(hasLater?1:0),2),0,wear);
-      /* On phones the rain answer stays visible. Hiding a single row would cost a button of
-         the same height, so collapse only starts at two hidden rows. Wider screens show all. */
-      var keep=rain?rows.indexOf(rain):0, extra=rows.length-1;
-      if(extra<2){ keep=-1; extra=0; }
+      /* On phones the rain answer stays visible, and so does every red row: a hazard is never
+         behind a tap. Hiding a single row would cost a button of the same height, so collapse
+         only starts at two hidden rows. Wider screens show all. */
+      var keep=rows.map(function(c,i){ return c===(rain||rows[0])||c.tone==="danger"; });
+      var extra=keep.filter(function(k){ return !k; }).length;
+      if(extra<2){ keep.fill(true); extra=0; }
       if(rows.length) html+='<ul class="glance-list" id="glanceList">'+rows.map(function(c,i){
-        return '<li class="tone-'+esc(c.tone||"neutral")+(i===keep||keep<0?' glance-keep':'')+'">'+glanceIcon(c.icon)
+        return '<li class="tone-'+esc(c.tone||"neutral")+(keep[i]?' glance-keep':'')+'">'+glanceIcon(c.icon)
           +'<span class="glance-row-label">'+esc(c.label)+'</span>'
           +'<span class="glance-row-text"><strong>'+esc(c.headline)+'</strong>'
           +(c.detail?' <span>'+esc(c.detail)+'</span>':'')+'</span></li>';
@@ -1918,6 +1920,7 @@ function renderGlance(H,hourlyReady,candidates,opts){
   }
   renderGlance._leadHtml=leadHtml; paintNowTakeaway();
   if(typeof WeatherDesk!=="undefined"&&WeatherDesk) WeatherDesk.sync();
+  globalThis.AreaDesk?.renderMessages(); // the town's lead message depends on these hours
   paintAlertsChip(statusEl,feedState(feedChecks.alerts,now,FEEDS.alerts.age)!=="ready");
   box.classList.toggle("glance-open",!!renderGlance._open);
   if(renderGlance._slot!==box||renderGlance._html!==html){
@@ -1934,7 +1937,7 @@ function renderGlance(H,hourlyReady,candidates,opts){
       renderGlance._open=!renderGlance._open;
       box.classList.toggle("glance-open",renderGlance._open);
       btn.setAttribute("aria-expanded",renderGlance._open?"true":"false");
-      var n=box.querySelectorAll(".glance-list li").length-1;
+      var n=box.querySelectorAll(".glance-list li:not(.glance-keep)").length;
       btn.textContent=renderGlance._open?"Show less":"Show "+n+" more";
     });
   }

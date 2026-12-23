@@ -939,6 +939,25 @@ check('saved HTML cannot restore stale current readings, risk or briefing',
   H = hours(NOW, 12, i => ({pop: i === 2 || i === 7 ? 50 : (i === 3 ? 20 : 0)}));
   check('a second wet round is disclosed instead of merged into the first',
     topic(weather(H), 'precip').detail.includes('another round ~7pm'), true);
+  {
+    // Hours 0 to 2 are the first round and hours 8 to 9 the later one. Each kind names itself.
+    const rounds = (first, later) => hours(NOW, 12, i => i < 3 ? {pop: 60, ...first} : i === 8 || i === 9 ? {pop: 60, ...later} : {});
+    const rain = {}, snow = {wint: true}, storm = {thund: true};
+    const rainRow = H => topic(weather(H), 'precip').detail;
+    check('a later snow round is never another round of rain', rainRow(rounds(rain, snow)), 'now–3pm');
+    check('the later snow round keeps its own row', topic(weather(rounds(rain, snow)), 'winter').detail, 'From ~8pm.');
+    check('a later thunder round is never another round of rain', rainRow(rounds(rain, storm)), 'now–3pm');
+    check('the later thunder round keeps its own row', topic(weather(rounds(rain, storm)), 'storm').detail, 'From ~8pm.');
+    check('snow then snow is another round', rainRow(rounds(snow, snow)), 'now–3pm · another round ~8pm');
+    check('rain after a snow round is named, not called another round', rainRow(rounds(snow, rain)), 'now–3pm · rain ~8pm');
+    check('rain after a storm round is named, not called another round', rainRow(rounds(storm, rain)), 'now–3pm · rain ~8pm');
+    // A snow round between two rain rounds does not hide the second rain round.
+    const three = hours(NOW, 14, i => i < 2 ? {pop: 60} : i === 5 ? {pop: 60, wint: true} : i === 9 ? {pop: 60} : {});
+    check('a real second rain round is still found after a snow round', rainRow(three), 'now–2pm · another round ~9pm');
+    // Snow that turns to rain in the same round belongs to the wintry row.
+    const mixed = hours(NOW, 12, i => i < 2 ? {pop: 60} : i === 6 ? {pop: 35, wint: true} : i === 7 ? {pop: 60} : {});
+    check('a round that opens as snow is not another round of rain', rainRow(mixed), 'now–2pm');
+  }
   H = hours(NOW, 12, i => ({pop: i === 3 ? 24 : 0}));
   check('24 percent is communicated as possible rain', topic(weather(H), 'precip').headline, 'Rain possible');
   H = hours(NOW, 12, i => ({pop: i === 3 ? 25 : 0}));

@@ -1239,3 +1239,23 @@ Outlook row is hidden, its calm cards can stand on their own. Jump links, URL fr
 outlook buttons temporarily reveal hidden destinations without saving a preference change.
 Entering storm layout closes an open dialog, returns focus to alerts and restores the
 normal storm controls. Leaving the storm layout reapplies the saved choices.
+
+## December 2026: the town's own hazard leads
+
+**A round keeps its own name.** Your day used to call any later wet hour "another round", so rain
+at noon and snow at 11 PM read as two rounds of rain above a row that said snow. "Another round"
+now needs the same kind of weather as the first. A later thunder or wintry round has its own row.
+Plain rain after a storm or snow round has no row of its own, so the first row names it as rain.
+
+**A red row is never behind a tap.** The phone collapse in `renderGlance()` keeps the rain answer
+and every `danger` row. Only the rest can sit behind "Show N more".
+
+**The town picks its own regional message.** `townLeadMessage()` chooses which NWS Key Message
+`#townTeaser` quotes. NWS bullet order speaks for the whole office, and on December 23 it led Lake
+St. Louis with a fading storm risk in Illinois while snow was in the town's own forecast. The order
+is: a tornado message, a message whose hazard is in this town's next 24 hourly periods (snow, ice,
+storms, then a drop of 18°F within four hours), then the older impact-word rule. A message that
+calls its own threat low or decreased ranks below the others in its step. The words are always
+quoted exactly and never joined to the forecast. An overdue hourly feed gives no local match. The
+St. Louis area view keeps NWS order, because the whole region is its subject. Active alerts sit
+above all of this. `tools/fixtures/weather/lsx-front-2026-12-23.json` holds that day's real text.

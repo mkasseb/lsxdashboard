@@ -447,8 +447,53 @@ Synthetic weather discussion.
   }finally{await session.context.close();}
 }
 
+/* December 23, 2026 at 12:58 PM: rain now, snow late tonight, and a fading storm risk in Illinois. */
+const front=require('./fixtures/weather/lsx-front-2026-12-23.json');
+const frontDay=(extra={})=>config('front day',{search:'',now:Date.parse(front.verifiedAt),afdProduct:front.product,
+  hours:front.hours.map(h=>h.slice(1)),temp:44,condition:'Mostly Cloudy',maps:true,...extra});
+async function checkFrontDay(start){
+  for(const width of [320,390,1440]){
+    const session=await start(frontDay({storage:{lsxDeskScope:'town'}}),width),p=session.page;
+    try{
+      await p.waitForSelector('#glance .glance-list li',{state:'attached'});
+      await p.waitForFunction(()=>/Banded snow/.test(document.querySelector('#townTeaser span').textContent));
+      assert.equal(await p.textContent('#townTeaser span'),'Banded snow will result in isolated areas of 1 mile visibility and up to 1 inch accumulations largely between 6PM-3AM, making travel difficult while snow is falling.','the NWS wording is exact');
+      assert.equal(await p.textContent('#townTeaser strong'),'Regional · NWS St. Louis · 11:58 AM');
+      assert.match(await p.textContent('#townTeaser b'),/3 messages/);
+      const rows=await p.locator('#glance .glance-list li').evaluateAll(list=>list.map(li=>({text:li.textContent,shown:!!li.offsetParent,danger:li.classList.contains('tone-danger')})));
+      const rain=rows.find(r=>/^Rain/.test(r.text));
+      assert.match(rain.text,/Chance of rain now–3pm/);
+      assert.doesNotMatch(rain.text,/11pm|another round/);
+      assert(rows.some(r=>/Wintry precipitation later/.test(r.text)&&r.shown),'the wintry row needs no tap at '+width);
+      assert(rows.every(r=>r.shown||!r.danger),'no red row is behind a tap');
+      const more=p.locator('#glance .glance-more');
+      if(await more.isVisible()){
+        const label=await more.textContent();
+        assert.equal(label,'Show '+rows.filter(r=>!r.shown).length+' more');
+        await more.click();
+        assert(await p.locator('#glance .glance-list li').evaluateAll(list=>list.every(li=>li.offsetParent)));
+        await more.click();
+        assert.equal(await more.textContent(),label,'closing restores the same count');
+      }
+      assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+      // The region keeps NWS order, where the Illinois storm risk leads.
+      assert.match(await p.locator('#areaTeaser span').textContent(),/^There remains a low threat/);
+      // Without a verified hourly forecast the town falls back to a message that is not fading.
+      await p.evaluate(()=>{feedChecks.hourly.successAt=Date.now()-FEEDS.hourly.age-1;freshnessCheck();});
+      assert.match(await p.textContent('#townTeaser span'),/^Banded snow/);
+      session.change(frontDay({alerts:[alert('Tornado Warning',Date.parse(front.verifiedAt))]}));
+      await p.evaluate(()=>loadAlerts());
+      assert(await p.evaluate(()=>document.querySelector('#alertsCard').getBoundingClientRect().bottom<=
+        document.querySelector('#townTeaser').getBoundingClientRect().top+1),'the active warning stays above the regional message');
+      assert.deepEqual(session.errors,[]);
+    }finally{await session.context.close();}
+  }
+  console.log('PASS front day: the town leads with its own snow, rain and snow rounds stay separate');
+}
+
 async function checkDesk(start=open){
   await checkTownSummary(start);
+  await checkFrontDay(start);
   await require('./area-outlook-tests')(start);
   await checkPartialAlerts(start);
   await checkOverlap(start);

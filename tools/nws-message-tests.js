@@ -2,7 +2,7 @@
 'use strict';
 // Offline parsing/freshness contracts, including authentic carried-forward LSX messages.
 const fs=require('node:fs'),assert=require('node:assert/strict');
-const {afdKeyMessages,nwsTextTime,nwsLocalPeriod}=new Function(fs.readFileSync('assets/weather-contracts.js','utf8')+fs.readFileSync('assets/weather-core.js','utf8')+';return {afdKeyMessages,nwsTextTime,nwsLocalPeriod};')();
+const {afdKeyMessages,nwsTextTime,nwsLocalPeriod,townLeadMessage,bottomLineHours}=new Function(fs.readFileSync('assets/weather-contracts.js','utf8')+fs.readFileSync('assets/weather-core.js','utf8')+';return {afdKeyMessages,nwsTextTime,nwsLocalPeriod,townLeadMessage,bottomLineHours};')();
 const recorded=require('./fixtures/weather/nws-afd-recorded.json'),now=Date.parse(recorded.verifiedAt),H=3600000;
 const expected=[
  'Near-record warmth and predominantly dry weather is forecast into early next week.',
@@ -54,4 +54,38 @@ assert.equal(nwsLocalPeriod(data,check,now,H).period.detailedForecast,'Mostly cl
 for(const change of [{status:'unavailable'},{saved:true},{status:'partial'},{successAt:now-H-1},{successAt:now+1}])assert.equal(nwsLocalPeriod(data,{...check,...change},now,H),null);
 for(const issued of ['unknown',new Date(now-13*H).toISOString(),new Date(now+H).toISOString()])assert.equal(nwsLocalPeriod({properties:{...data.properties,updateTime:issued}},check,now,H),null);
 assert.equal(nwsLocalPeriod(data,check,now+H,H),null,'Expired local period withheld');
+{
+  // December 23, 2026: the storm risk was in Illinois and fading while snow was forecast in Lake St. Louis.
+  const front=require('./fixtures/weather/lsx-front-2026-12-23.json');
+  const day=afdKeyMessages(front.product,'LSX',Date.parse(front.verifiedAt));
+  assert.equal(day.status,'ready');
+  const [storms,snow,cold]=day.messages;
+  assert.match(storms,/threat has decreased/);assert.match(snow,/1 mile visibility/);
+  const period=([startTime,temperature,value,shortForecast,windSpeed])=>({startTime,endTime:new Date(Date.parse(startTime)+H).toISOString(),temperature,probabilityOfPrecipitation:{value},shortForecast,windSpeed});
+  const forecast=bottomLineHours(front.hours.slice(0,24).map(period));
+  const lead=(messages,hours)=>townLeadMessage(messages,hours);
+  assert.equal(lead(day.messages,forecast),snow,'the hazard in this town\'s forecast leads');
+  assert.equal(lead([cold,storms,snow],forecast),snow,'snow outranks a temperature change');
+  assert.equal(lead([storms,'Much colder air arrives behind a cold front this afternoon.'],forecast),'Much colder air arrives behind a cold front this afternoon.','a sharp local drop matches a colder message');
+  const hours=(condition,edit)=>Array.from({length:24},(_,i)=>({d:new Date(now+i*H),t:50,condition,...edit?.(i)}));
+  assert.equal(lead(day.messages,hours('Mostly Cloudy')),snow,'a fading threat ranks below another impact');
+  const strong='Severe thunderstorms remain possible this afternoon with all hazards possible.';
+  assert.equal(lead([snow,strong],hours('Chance T-storms')),strong,'thunder in the forecast matches a storm message');
+  assert.equal(lead([strong,'Freezing rain may glaze bridges tonight.'],hours('Freezing Rain Likely')),'Freezing rain may glaze bridges tonight.');
+  assert.equal(lead(['A winter storm may bring heavy accumulations.',strong],hours('Thunderstorms')),strong,'a winter storm is not a thunderstorm');
+  const tornado='Tornadoes are possible in southeast Illinois.';
+  assert.equal(lead([snow,tornado],forecast),tornado,'a tornado message stays first');
+  assert.equal(lead(['No snow is expected here.',strong],hours('Snow')),strong,'an all-clear never leads as the hazard');
+  // Without a usable hourly forecast the earlier NWS-order rule applies.
+  const dry='Dry weather is expected into Friday.';
+  assert.equal(lead([dry,strong,snow],[]),strong);
+  assert.equal(lead([dry,'Mild afternoons continue.'],[]),dry);
+  assert.equal(lead([],forecast),'');
+  assert.equal(lead([storms],[]),storms,'a lone low threat is still quoted');
+  // A missing hour cannot prove a sharp drop.
+  const gap=hours('Cloudy',i=>({t:i?30:50})).filter((h,i)=>i!==1);
+  const front2='Much colder air arrives behind the front.';
+  assert.equal(lead([strong,front2],gap),strong);
+  assert.equal(lead([strong,front2],hours('Cloudy',i=>({t:i?30:50}))),front2);
+}
 console.log('PASS authentic carried-forward messages; section/product clocks; bullet formats and order; missing, malformed, stale and office mismatch; current local forecast fallback');
