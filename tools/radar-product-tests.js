@@ -136,6 +136,8 @@ const settings=extra=>config('KLSX products',{now,maps:true,productionCsp:true,r
    await e.locator('#radarProduct').selectOption('total');await ready(e,'klsx_bdsa');assert.equal(await e.evaluate(()=>skyOn.radar),true);
    // Tiles that fail say so. A blank map must not pass for clear skies.
    await e.route('**/geoserver/**',async route=>/GetMap/i.test(route.request().url())?route.abort():route.fallback());
+   // Start a new page: tiles this one already loaded would come from memory and hide the outage.
+   await e.reload();await e.waitForFunction(()=>rvMap&&radarFrames.length>1&&radarDown());
    for(const [id,label] of [['type',/Precipitation type unavailable.*Reflectivity/],['sees',/What the radar sees unavailable.*Regional/]]){
     await e.locator('#radarProduct').selectOption(id);await e.waitForFunction(()=>!radarFallback&&radarFrames.length>1&&radarDown());
     assert.match(await e.locator('#radarTime').innerText(),/unavailable/);assert.match(await e.locator('#rsCap').innerText(),label);
