@@ -9,7 +9,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -87,11 +87,47 @@ class PublishTests(unittest.TestCase):
         self.assertEqual(self.publish()['status'],'deferred');self.assertEqual(self.head(),head)
         self.now=self.now.replace(hour=18,minute=0);self.write()
         self.assertEqual(self.publish()['status'],'published');self.assertNotEqual(self.head(),head)
-    def test_sibling_recovery_waits_for_next_budget_window(self):
-        self.fail('hourly');self.publish();head=self.head();self.now+=timedelta(minutes=5);self.write()
-        self.assertEqual(self.publish()['status'],'deferred');self.assertEqual(self.head(),head)
-        self.now=self.now.replace(hour=18,minute=0);self.write();result=self.publish()
-        self.assertEqual(result['products']['daily']['status'],'unchanged');self.assertEqual(result['products']['hourly']['status'],'changed')
+    def manifest(self): return json.loads(m.daily.read_at(self.remote,'main',m.MANIFEST))
+    def test_failed_product_alone_can_publish_once_more_in_its_window(self):
+        for failed,sibling in (('hourly','daily'),('daily','hourly')):
+            with self.subTest(failed=failed):
+                self.setUp();self.fail(failed);self.publish();head=self.head()
+                self.assertEqual(self.manifest()['owed'],failed)
+                seeded=m.seed(self.repo,Path(self.tmp.name)/'seed',head,now=self.now)
+                self.assertEqual((seeded['recoverProduct'],seeded['nextPublicationWindow']),(failed,'2026-10-09T18:00:00+00:00'))
+                # Both products are new, but only the one that failed may use the second publication.
+                self.now+=timedelta(minutes=5);self.revise();result=self.publish()
+                self.assertEqual(result['status'],'published');self.assertEqual(result['products'][failed]['status'],'changed')
+                self.assertEqual(result['products'][sibling]['status'],'deferred')
+                changed=set(git(self.remote,'diff','--name-only',head,'main').stdout.decode().splitlines())
+                self.assertEqual(changed,{*m.PRODUCTS[failed].PATHS,m.MANIFEST})
+                self.assertIsNone(self.manifest()['owed']);head=self.head()
+                self.now+=timedelta(minutes=5);self.revise()
+                self.assertEqual(self.publish()['status'],'deferred');self.assertEqual(self.head(),head,'no third publication')
+                self.now=self.now.replace(hour=18,minute=0);self.revise();result=self.publish()
+                self.assertEqual({x['status'] for x in result['products'].values()},{'changed'})
+    def test_recovery_run_skips_the_sibling_without_calling_it_a_failure(self):
+        self.fail('hourly');self.publish();self.now+=timedelta(minutes=5);self.revise()
+        (self.directory/'nbm-status.json').write_text('{"status":"skipped","changed":false}')
+        result=self.publish();self.assertEqual(result['status'],'published');self.assertFalse(result['degraded'])
+        self.assertEqual(result['products']['daily'],{'status':'skipped'})
+    def test_recovery_that_crosses_into_a_new_window_leaves_room_for_the_sibling(self):
+        self.fail('hourly');self.publish();self.now=self.now.replace(hour=18,minute=0);self.revise()
+        (self.directory/'nbm-status.json').write_text('{"status":"skipped","changed":false}')
+        self.assertEqual(self.publish()['status'],'published');self.assertEqual(self.manifest()['owed'],'daily')
+    def test_failed_recovery_keeps_the_window_and_the_old_bytes(self):
+        self.fail('hourly');self.publish();head=self.head();self.now+=timedelta(minutes=5)
+        (self.directory/'nbm-status.json').write_text('{"status":"skipped","changed":false}')
+        self.assertEqual(self.publish()['status'],'failed');self.assertEqual(self.head(),head);self.assertEqual(self.manifest()['owed'],'hourly')
+    def test_access_denial_is_not_owed_another_try_in_the_window(self):
+        (self.directory/'nbm-hourly-status.json').write_text('{"status":"failed","changed":false,"accessDenied":true}')
+        self.assertTrue(self.publish()['degraded']);self.assertIsNone(self.manifest()['owed'])
+        self.now+=timedelta(minutes=5);self.write();self.assertEqual(self.publish()['status'],'deferred')
+    def test_manifest_from_before_recovery_still_closes_its_window(self):
+        self.publish();git(self.repo,'fetch','origin','main');git(self.repo,'reset','--hard','FETCH_HEAD')
+        old=dict(self.manifest(),schema=1);del old['owed'];self.app_update(m.MANIFEST,json.dumps(old))
+        self.assertEqual(m.budget(self.repo,self.head(),self.now),('2026-10-09T18:00:00+00:00',None))
+        self.assertEqual(m.budget(self.repo,self.head(),self.now+timedelta(hours=6)),(None,None))
     def test_bad_receipt_cannot_contribute_bytes(self):
         (self.directory/'nbm-hourly-receipt.json').write_text('{}');result=self.publish()
         self.assertEqual(result['products']['hourly']['status'],'failed');self.assertEqual(result['status'],'published')
@@ -119,7 +155,7 @@ class PublishTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'code changed'):self.publish()
     def test_invalid_future_and_removed_budget_fail_closed(self):
         self.publish();git(self.repo,'fetch','origin','main');git(self.repo,'reset','--hard','FETCH_HEAD')
-        for content in ('{}',json.dumps(dict(schema=1,preparedAt='2099-01-01T00:00:00Z',windowStart='2099-01-01T00:00:00Z'))):
+        for content in ('{}',json.dumps(dict(self.manifest(),owed='app.txt')),json.dumps(dict(self.manifest(),schema=1)),json.dumps(dict(schema=1,preparedAt='2099-01-01T00:00:00Z',windowStart='2099-01-01T00:00:00Z'))):
             self.app_update(m.MANIFEST,content)
             with self.assertRaises(ValueError):m.budget(self.repo,self.head(),self.now)
         git(self.repo,'rm',m.MANIFEST);git(self.repo,'commit','-m','accidental deletion');git(self.repo,'push','origin','main')
@@ -142,7 +178,8 @@ class PublishTests(unittest.TestCase):
 
 class RunnerAndCadenceTests(unittest.TestCase):
     def test_clock_movement_revisions_and_staggered_arrivals_never_exceed_budget(self):
-        for days in (30,31):
+        # One publication a window when both products work; two when one fails in every window.
+        for days,owed,cap in ((30,None,4),(31,None,4),(30,'hourly',8),(31,'hourly',8)):
             published=0;manifest=None;start=datetime(2026,10,1,tzinfo=timezone.utc)
             # A changed source/revision every hour is the worst case. Failures and noops
             # can only reduce these commits; horizon/time movement alone never changes a payload.
@@ -152,15 +189,15 @@ class RunnerAndCadenceTests(unittest.TestCase):
                     g.return_value.stdout=b'false' if manifest is None else b''
                     if manifest is None:
                         g.side_effect=[type('R',(),{'stdout':b'false'})(),type('R',(),{'stdout':b''})()]
-                    blocked=m.budget(None,None,now)
-                if not blocked:
-                    published+=1;manifest=json.dumps(dict(schema=1,preparedAt=now.isoformat(),windowStart=m.publication_window(now).isoformat())).encode()
-            self.assertEqual(published,days*4)
+                    blocked,recover=m.budget(None,None,now)
+                if not blocked or recover:
+                    published+=1;manifest=json.dumps(dict(schema=2,owed=None if blocked else owed,preparedAt=now.isoformat(),windowStart=m.publication_window(now).isoformat())).encode()
+            self.assertEqual(published,days*cap)
     def test_bucket_boundary_is_not_a_six_hour_minimum_spacing(self):
         now=datetime(2026,10,8,17,59,tzinfo=timezone.utc)
         raw=json.dumps(dict(schema=1,preparedAt=now.isoformat(),windowStart=m.publication_window(now).isoformat())).encode()
         with patch.object(m.daily,'read_at',return_value=raw):
-            self.assertIsNotNone(m.budget(None,None,now));self.assertIsNone(m.budget(None,None,now+timedelta(minutes=1)))
+            self.assertIsNotNone(m.budget(None,None,now)[0]);self.assertIsNone(m.budget(None,None,now+timedelta(minutes=1))[0])
     def test_failure_and_timeout_are_isolated_with_explicit_unknown_resource_use(self):
         for failed in ('daily','hourly'):
             with tempfile.TemporaryDirectory()as t:
@@ -171,7 +208,8 @@ class RunnerAndCadenceTests(unittest.TestCase):
                     if name==failed:raise subprocess.TimeoutExpired(args,630)
                     (d/r.PRODUCTS[name][1]).write_text(json.dumps(dict(status='unchanged',changed=False,requests=3,downloadBytes=42)))
                     return type('Result',(),{'returncode':0})()
-                out=r.refresh(d,execute);self.assertEqual(out['status'],'partial');self.assertEqual(calls,['daily','hourly'])
+                wait=Mock();out=r.refresh(d,execute,wait);self.assertEqual(out['status'],'partial')
+                self.assertEqual(calls,['daily','hourly']+(['hourly'] if failed=='hourly' else []));self.assertEqual(wait.call_count,failed=='hourly')
                 self.assertTrue(out['products'][failed]['resourceUsageIncomplete']);self.assertTrue(out['resourceUsageIncomplete']);self.assertEqual(out['requests'],3)
     def test_failed_producer_preserves_resource_counters(self):
         with tempfile.TemporaryDirectory()as t:
@@ -180,7 +218,40 @@ class RunnerAndCadenceTests(unittest.TestCase):
                 name='hourly' if 'hourly' in args[1] else 'daily'
                 (d/r.PRODUCTS[name][1]).write_text(json.dumps(dict(status='failed',requests=100,downloadBytes=999)))
                 return type('Result',(),{'returncode':1})()
-            out=r.refresh(d,execute);self.assertEqual(out['status'],'failed');self.assertEqual(out['requests'],200)
+            out=r.refresh(d,execute,Mock());self.assertEqual(out['status'],'failed');self.assertEqual(out['requests'],300,'both hourly attempts count')
+    def produce(self,directory,hourly):
+        """Run the refresh with these hourly results in order; returns the report, products run and waits."""
+        calls,wait,results=[],Mock(),iter(hourly)
+        def execute(args,**kw):
+            name='hourly' if 'hourly' in args[1] else 'daily';calls.append(name)
+            status=next(results) if name=='hourly' else dict(status='ready',changed=True,requests=1)
+            (directory/r.PRODUCTS[name][1]).write_text(json.dumps(status))
+            return type('Result',(),{'returncode':int(status['status']=='failed')})()
+        return r.refresh(directory,execute,wait),calls,wait
+    def test_failed_hourly_is_tried_once_more_in_the_same_run(self):
+        # The two recorded failures: a bare 302 after 42 requests, and a slow NOMADS that used the whole budget.
+        good=dict(status='ready',changed=True,requests=146,downloadBytes=6)
+        for error,requests in (('HTTPError: HTTP Error 302',42),('RuntimeError: hourly refresh failed; inspect lastOperation',121)):
+            bad=dict(status='failed',error=error,accessDenied=False,requests=requests,downloadBytes=5)
+            with self.subTest(error=error),tempfile.TemporaryDirectory()as t:
+                out,calls,wait=self.produce(Path(t),[bad,good])
+                self.assertEqual((out['status'],calls),('ready',['daily','hourly','hourly']));wait.assert_called_once_with(r.RETRY_WAIT)
+                self.assertEqual((out['requests'],out['downloadBytes']),(1+requests+146,11))
+                self.assertEqual(out['products']['hourly']['previousAttempt'],bad)
+                self.assertEqual(json.loads((Path(t)/'nbm-hourly-status.json').read_text()),good,'the publisher reads the good attempt')
+            with tempfile.TemporaryDirectory()as t:
+                out,calls,wait=self.produce(Path(t),[bad,bad]);self.assertEqual((out['status'],calls.count('hourly')),('partial',2))
+        self.assertGreater(r.RETRY_WAIT,60,'NOAA counts requests by the minute')
+    def test_access_denial_is_never_retried(self):
+        with tempfile.TemporaryDirectory()as t:
+            out,calls,wait=self.produce(Path(t),[dict(status='failed',accessDenied=True)])
+            self.assertEqual((out['status'],calls),('partial',['daily','hourly']));wait.assert_not_called()
+    def test_recovery_runs_only_the_owed_product(self):
+        with tempfile.TemporaryDirectory()as t:
+            d=Path(t);(d/'nbm-seed-status.json').write_text(json.dumps(dict(nextPublicationWindow='2026-10-09T18:00:00+00:00',recoverProduct='hourly')))
+            out,calls,_=self.produce(d,[dict(status='ready',changed=True)])
+            self.assertEqual((out['status'],calls,list(out['products'])),('ready',['hourly'],['hourly']))
+            self.assertEqual(json.loads((d/'nbm-status.json').read_text())['status'],'skipped')
     def test_closed_budget_window_makes_no_noaa_requests_or_timestamp_changes(self):
         with tempfile.TemporaryDirectory()as t:
             d=Path(t);raw=b'last good';(d/'nbm-hourly.json').write_bytes(raw)
@@ -217,7 +288,11 @@ class RunnerAndCadenceTests(unittest.TestCase):
                             actual[job]=eval(expression.replace('&&',' and ').replace('||',' or '),{'__builtins__':{}})
                         enabled=ref=='refs/heads/main' and flag!='false'
                         self.assertEqual(actual,{'extract':event=='workflow_dispatch' or enabled,'publish':enabled and usable=='true','verify':enabled and event=='workflow_dispatch' and usable=='true'})
-        self.assertIn('timeout-minutes: 25',w);self.assertIn('steps.refresh.outputs.publishable',w)
+        minutes=int(re.search(r'timeout-minutes: (\d+)',w).group(1))
+        self.assertGreater(minutes*60,(len(r.PRODUCTS)+sum(r.RETRIES.values()))*r.TIMEOUT+r.RETRY_WAIT+180,'room for every attempt and setup')
+        # The publisher refuses a status older than 30 minutes, and daily finishes before both hourly attempts.
+        self.assertLess(2*r.TIMEOUT+r.RETRY_WAIT,1800-300)
+        self.assertIn("steps.refresh.outputs.publishable",w)
         self.assertIn('nbm-combined-publish.py --directory',w);self.assertEqual(w.count('contents: write'),1)
         hourly=(ROOT/'.github/workflows/nbm-hourly-refresh.yml').read_text();self.assertNotIn('  schedule:',hourly)
 
