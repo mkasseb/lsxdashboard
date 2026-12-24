@@ -2338,7 +2338,9 @@ header #refresh{padding-block:3px;line-height:1.25;text-align:left}
 }
 @media(max-width:800px){
   header{grid-template-columns:1fr auto}
-  header:not(.loc-open) .locbar,header:not(.loc-open) .location-tools{display:none}
+  /* Never hide the part being typed in: a window that narrows can lay out before the script adds
+     .loc-open, and a hidden input drops focus to <body>. */
+  header:not(.loc-open) :is(.locbar,.location-tools):not(:focus-within){display:none}
   header .header-right{grid-column:2}
   header .locbar,header .location-tools{grid-column:1/-1}
   header .locbar{margin-top:8px}
