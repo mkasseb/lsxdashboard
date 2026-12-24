@@ -32,11 +32,28 @@ function contextLine(id){
     if(["ready","loading","deferred"].indexOf(contextFeedState("context"))<0) return "";
     return contextFeedState("daily")==="loading"?CONTEXT_CHECKING:climateLine(renderVsNormal._line);
   }
-  return id==="rainCard"?rainfallLine(renderRainfall._shown):winterLine(renderWinter._shown);
+  return id==="rainCard"?rainfallLine(renderRainfall._shown,Date.now()):winterLine(renderWinter._shown);
 }
-function rainfallLine(r){
+/* "6 AM", with the weekday once that day is over in Central time. */
+function rainEnd(t,nowMs){
+  return weatherTime(t,Object.assign({hour:"numeric"},weatherParts(t).key===weatherParts(nowMs).key?{}:{weekday:"short"}));
+}
+/* The 24-hour figure is a separate, faster estimate that can end hours after the daily totals, so it
+   can read higher than they do. Compare what the reader sees, and never call it newer when it is not. */
+function rainfallNote(r){
+  var day=r&&r.windows[0];
+  return day&&day.inches!=null&&r.windows.slice(1).some(function(w){
+    return w.inches!=null&&day.through>w.through&&Number(day.inches.toFixed(2))>Number(w.inches.toFixed(2));
+  })?"The 24-hour figure is newer than the 3- and 7-day totals.":"";
+}
+/* Each amount is said with the time its window ended: they do not all end together. */
+function rainfallLine(r,nowMs){
   if(!r||r.known!==RAIN_WINDOWS.length) return "";
-  return r.windows.map(function(w){ return rainAmount(w.inches)+" "+w.label.replace(/^L/,"l"); }).join(" \u00b7 ");
+  var day=r.windows[0], d3=r.windows[1], d7=r.windows[2], note=rainfallNote(r);
+  function ended(w){ return " (to "+rainEnd(w.through,nowMs)+")"; }
+  return rainAmount(day.inches)+" "+day.label.replace(/^L/,"l")+(day.note?"":ended(day))
+    +" \u00b7 "+rainAmount(d3.inches)+" 3 days"+(d3.through===d7.through?"":ended(d3))
+    +", "+rainAmount(d7.inches)+" 7 days"+ended(d7)+(note?"\n"+note:"");
 }
 function winterLine(g){
   if(!g||g.known!==g.total) return "";
@@ -107,6 +124,10 @@ function initContextView(){
     var card=document.querySelector(link.getAttribute('href'));
     if(card&&card.querySelector('.context-body')) choose(card,true);
     if(card&&card.id==='forecastCard') requestContext('context');
+  });
+  // Open the card first, so the browser has a visible graphic to go to.
+  document.getElementById('olStory').addEventListener('click',function(e){
+    if(e.target.closest('a')) choose(document.getElementById('storyCard'),true);
   });
   var cards={obsCard:'stations',climateCard:'context',forecastCard:'context'};
   if(!('IntersectionObserver' in window)){
@@ -871,8 +892,13 @@ function winterGuidance(hits,meta,nowMs,verified){
 function winterCategory(dn){ return ["Below 10%","Slight (10–39%)","Moderate (40–69%)","High (70–100%)"][dn]||"Unknown"; }
 
 /* ---- Rendering for the Weather Story, observed rainfall and winter guidance ---- */
-function storyHtml(s){
-  return '<figure class="story-item"><img src="'+esc(s.image)+'" alt="NWS St. Louis Weather Story: '+esc(s.title)+'" loading="lazy" decoding="async">'
+/* The outlook link names the graphic that ends first: the office's order can put a later day ahead of
+   today's. A tie keeps that order. */
+function storyForLink(stories){
+  return (stories||[]).reduce(function(best,s){return best&&best.end<=s.end?best:s;},null);
+}
+function storyHtml(s,i){
+  return '<figure class="story-item" id="story-'+i+'"><img src="'+esc(s.image)+'" alt="NWS St. Louis Weather Story: '+esc(s.title)+'" loading="lazy" decoding="async">'
     +'<figcaption><strong>'+esc(s.title)+'</strong>'+(s.description?' '+esc(s.description):'')
     +'<span class="story-valid">Valid until '+esc(weatherTime(s.end,{weekday:"short",hour:"numeric",minute:"2-digit"}))+' CT</span></figcaption></figure>';
 }
@@ -884,7 +910,6 @@ function syncStoryClock(){
 }
 function renderStory(stories){
   var el=document.getElementById("story"), link=document.getElementById("olStory");
-  renderStory._current=stories&&stories.length?stories[0]:null;
   if(el){
     var html=stories==null
       ?'<p class="empty">The Weather Story could not be read. <a href="https://www.weather.gov/lsx/weatherstory" target="_blank" rel="noopener">Open it at NWS St. Louis ↗</a></p>'
@@ -893,9 +918,9 @@ function renderStory(stories){
     if(el.innerHTML!==html) el.innerHTML=html;
   }
   if(link){
-    var cur=renderStory._current;
+    var cur=storyForLink(stories);
     link.hidden=!cur;
-    var a=link.querySelector("a"); if(a&&cur) a.textContent=cur.title;
+    var a=link.querySelector("a"); if(a&&cur){ a.textContent=cur.title; a.setAttribute("href","#story-"+stories.indexOf(cur)); }
   }
   if(typeof scheduleMasonry==="function") scheduleMasonry();
 }
@@ -909,7 +934,7 @@ function renderRainfall(r,retrying){
     return '<div class="rain-item"><div class="k">'+esc(w.label)+'</div>'
       +(w.inches!=null?'<div class="v">'+rainAmount(w.inches)+'</div><div class="s">'+(w.note?esc(w.note):'through '+esc(weatherTime(w.through,{weekday:"short",hour:"numeric"}))+' CT')+'</div>'
         :'<div class="v cc-gap">—</div><div class="s">'+esc(w.reason)+'</div>')+'</div>';
-  }).join("")+'</div>';
+  }).join("")+'</div>'+(rainfallNote(r)?'<p class="rain-note">'+rainfallNote(r)+'</p>':'');
   if(el.innerHTML!==html) el.innerHTML=html;
   syncContextCards();
   if(typeof scheduleMasonry==="function") scheduleMasonry();

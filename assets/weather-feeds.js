@@ -283,7 +283,7 @@ function loadCurrent(){
     var press=values.pressure==null?null:values.pressure.toFixed(2), vis=rounded(values.visibility);
     var hiObs=rounded(values.heatIndex), wcObs=rounded(values.windChill);
     var feels=(hiObs!=null)?hiObs:((wcObs!=null)?wcObs:feelsLikeF(temp,rh,windMph));
-    var desc=p.textDescription||"—", now=new Date();
+    var desc=p.textDescription||"", now=new Date();
     // Real sunrise/sunset for the icon's day/night variant (polar-edge fallback: 7am–7pm)
     var st=sunTimes(current.lat,current.lon,now);
     var day=(st.rise&&st.set)?(now>=st.rise&&now<=st.set):(weatherParts(now).hour>=7&&weatherParts(now).hour<19);
@@ -302,8 +302,9 @@ function loadCurrent(){
     var noGust=windMph!=null&&p.windGust?.value===null;
     var windText=windMph==null?"Unavailable":windMph===0?"Calm":(windDir?windDir+" ":"")+windMph+" mph";
     var gustText=gust!=null&&gust>0?"Gusts "+gust+" mph":noGust||gust===0?"No gusts reported":"Gusts unavailable";
-    el.innerHTML='<div class="cc-main"><div class="cc-icon">'+wxImg(desc,day,64)+'</div><div>'
-      +'<div class="cc-temp">'+(temp!=null?temp+"°":"—")+'</div><div class="cc-desc">'+esc(desc)+'</div>'
+    // Some reports carry no sky condition. Then neither words nor a picture may suggest one.
+    el.innerHTML='<div class="cc-main"><div class="cc-icon">'+(desc?wxImg(desc,day,64):'')+'</div><div>'
+      +'<div class="cc-temp">'+(temp!=null?temp+"°":"—")+'</div>'+(desc?'<div class="cc-desc">'+esc(desc)+'</div>':'')
       +(feels!=null&&temp!=null?'<div class="cc-feels'+(feels-temp>=3?" is-hot":(temp-feels>=3?" is-cold":""))+'">Feels like '+feels+'°</div>':'')
       +(globalThis.WeatherDesk?'<div class="desk-age">Read <span id="deskObserved">'+timeAgo(p.timestamp)+'</span></div><div class="desk-wind">Wind '+windText+' <span>'+gustText+'</span></div>':'')
       +'</div><div class="cc-take" id="ccTake"></div></div>'

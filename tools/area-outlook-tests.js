@@ -103,6 +103,11 @@ module.exports=async function checkOutlook(start){
       assert.match(await q.innerText('#areaRiskDays'),/Wednesday[\s\S]*Slight[\s\S]*Thursday[\s\S]*Marginal[\s\S]*Friday/);
       assert.deepEqual(overnight.errors,[]);
     }finally{await overnight.context.close();}
+    // Each daytime update is out before it takes effect. The new Day 1 must lead at once.
+    await update({areaSpc:{...none,1:[outside,slight].map(x=>({...x,pending:true}))}});
+    assert.match(await hero.innerText(),/Severe storms possible today · parts of south-central Illinois/);
+    assert.match(await days.first().innerText(),/Day 1[\s\S]*Slight 2\/5/);
+    assert.doesNotMatch(await hero.innerText(),/Incomplete data/);
     // Wind chill is undefined in calm air. Bitter cold must not read as above 20°.
     await update({areaSpc:none,deskSites:sites.map(x=>({...x,ahead:{calmCold:true}}))});
     assert.doesNotMatch(await timing.innerText(),/Above 20°/);

@@ -56,5 +56,9 @@ const yes=v=>()=>Promise.resolve(v),no=e=>()=>Promise.reject(Object.assign(new E
     ['Light Rain','Thunderstorms and Heavy Rain','Thunderstorms','Thunderstorms in Vicinity','Freezing Rain','Light Snow and Fog/Mist','Light Rain Showers','Blowing Snow','Fog','Showers in Vicinity']);
   assert.equal(say('XX','CLR'),'','an unknown code must not read as a clear sky');
   assert.deepEqual(['CLR','FEW','SCT','BKN','VV'].map(x=>say(null,x)),['Clear','Mostly Clear','Partly Cloudy','Mostly Cloudy','Cloudy']);assert.equal(say(null,null),'');
+  // KFYG on Dec 24 2026: "KFYG 241655Z AUTO 23008G15KT 190V250 10SM 00/M10 A2990 RMK AO2" has no sky group.
+  o=h.c.metarObservation(row({station:'FYG',utc_valid:'2026-12-23T17:55:00Z',tmpf:32,dwpf:14,wxcodes:null,skyc1:null,skyc2:null,skyc3:null,skyc4:null}),'KFYG');
+  v=h.c.WeatherContracts.observation(o,now,null,true);
+  assert.deepEqual([o.properties.textDescription,v.temperature],['',32],'a report with no sky data keeps its temperature and says nothing about the sky');
   console.log('PASS stalled and failed NWS reports use the newer METAR; older, malformed, slow or missing backups never replace a report');
 })().catch(e=>{console.error(e);process.exitCode=1;});

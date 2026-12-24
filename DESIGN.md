@@ -1117,20 +1117,26 @@ so a fixed image URL can be a week old. `currentStories()` keeps only graphics v
 office's order, so an expired fog graphic never sits on a sunny afternoon. An entry with an unreadable
 time, a missing title or an image outside `www.weather.gov/images/lsx/wxstory/` is counted, not
 dropped. Any such entry makes the feed partial; nothing readable makes it unavailable, never "no
-story". The feed is office-wide, so it is not location-scoped. `www.weather.gov` is in both
+story". The outlook row links the current graphic that ends first, not the first in the office's order,
+which can put a later day ahead of today (`storyForLink()`). The link opens the card if it is closed and
+lands on that graphic. The feed is office-wide, so it is not location-scoped. `www.weather.gov` is in both
 connect-src (the XML) and img-src (the graphics).
 
 **Observed rainfall.** From the NWS River Forecast Centers' QPE (`obs/rfc_qpe` on the existing
 `mapservices` origin): a gauge-corrected multi-sensor analysis (radar, gauges, satellite) at about
 4 km. One identify request answers the 24-hour, 3-day and 7-day windows at the point. Each window
 carries its own reference time: 24 hours is refreshed hourly; 3 and 7 days once a day, ending 12Z
-(6 AM CST). The card prints each window's "through" time. `rainfallFromIdentify()` accepts a window
+(6 AM CST). The card prints each window's "through" time, open or closed. `rainfallFromIdentify()` accepts a window
 only with a finite, non-negative value and a reference time inside its age limit (4 hours; 36 for the
 daily windows). A missing, NoData, undated or stale window is a gap with its reason, never 0.00″. The
 alternatives were weaker. MRMS QPE is radar-only and has no 7-day window. IEM's IEMRE daily series is
 calendar days, not rolling windows, and its hourly series is partly filled from IFS forecasts.
 When the rolling 24-hour grid has no value at the point, the latest daily analysis (24 hours ending 12Z)
 stands in, labelled with its own end time.
+The windows can disagree: on December 23 the card read 0.07″ for 24 hours and 0.04″ for 3 days. The
+24-hour figure is a separate, faster estimate that ends hours later. When it is larger than a longer
+window and also newer, the open and closed card say "The 24-hour figure is newer than the 3- and 7-day
+totals" (`rainfallNote()`). No official number is changed, added up or hidden to make them agree.
 The service can take 7 to 20 seconds on a storm day, so this feed gets 45 seconds and a page refresh stops
 waiting for it after 6. It can also stall, then answer in about a second. Because the
 feed is hourly, a network or server failure is retried in the background after 5 and 30 seconds
@@ -1371,3 +1377,15 @@ bullet into a 10:59 PM bulletin, so the 18-hour limit had restarted.
   Both lists keep them under the words "Earlier · stated time has passed", in muted text that meets AA.
   When every message is past the teasers hide, with no failure text.
 - **Every render checks the clock**, so an open page updates without a new bulletin.
+
+## December 2026: an outlook counts from its issue time, and a missing sky stays missing
+
+**A new Day 1 is used as soon as it is issued.** SPC posts each daytime update before it takes effect
+(the 1630Z outlook of December 24 came out at 1553Z). `spcOutlookPeriod()` used to reject it until its
+start time, so the new Day 1 severe risk read "Unavailable" just as SPC updated it. It now accepts an
+issued Day 1 that starts within 90 minutes. Every other check stands: issue time, end time and the
+12 UTC day.
+
+**No sky condition means no sky condition.** Some airports send a report with no sky group. The hero then
+leaves out the line and the picture. It never shows a dash, "Clear" or a forecast in their place, because
+the fallback icon is a partly cloudy sky nobody reported.
