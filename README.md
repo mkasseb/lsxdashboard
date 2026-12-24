@@ -373,9 +373,9 @@ in [`DESIGN.md`](DESIGN.md#adding-a-card-adding-a-loader).
 
 The seven-day and 24-hour forecasts can show an optional **NBM model range** (native NOAA P25–P75) beside
 the official NWS values. It never changes an NWS forecast, headline or warning. `/?nbm=0` turns it off.
-A scheduled job checks hourly and publishes one data commit in each six-hour window, or two when one of
-its two products failed the first time. Setting the repository variable `NBM_REFRESH_ENABLED` to `false`
-stops it.
+A scheduled job publishes one data commit in each six-hour window, or two when one of its two products failed
+the first time. A small Cloudflare timer, set up by hand, starts it, with GitHub's own schedule as the backup.
+Setting the repository variable `NBM_REFRESH_ENABLED` to `false` stops it.
 
 See [NBM matching, extraction, publication and limits](docs/nbm.md).
 
