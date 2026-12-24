@@ -59,13 +59,13 @@ published cycle may then be used within the same source-age limit. Transient net
 bounded; access denials and invalid GRIB metadata/order fail closed. An explicit `--run YYYYMMDDHH`
 is available for current-cycle validation, not historical data masquerading as live data.
 
-`.github/workflows/nbm-refresh.yml` checks hourly at minute 17 UTC and also accepts manual
-workflow dispatch. Publication is restricted to `main`. Hourly checks accommodate delayed QMD
+`.github/workflows/nbm-refresh.yml` is started by a Cloudflare timer ([setup](#the-outside-scheduler)), with
+GitHub's own hourly schedule at minute 17 UTC as the backup, and also accepts manual workflow dispatch. Publication is restricted to `main`. Hourly checks accommodate delayed QMD
 publication; only changed validated cycles or revisions make a data commit and trigger Pages.
 Manual main-branch runs additionally verify the public data hash/receipt and rendered mobile/desktop
 card over normal TLS, including nearest-cell values and native interval labels. Verification polls
 Pages for at most five minutes and fails if the expected data is not served; it does not bypass TLS.
-This browser job does not run on hourly polls.
+This browser job does not run on scheduled runs, from either scheduler.
 The extraction job uses read-only access and retains artifacts/status for three days; the separate
 publisher uses only the approved job-scoped built-in token write permission.
 
@@ -356,8 +356,46 @@ The release-approved cron checks hourly at minute 17 on `main`, unless the repos
 opt-out. An unset variable enables this reviewed release configuration; branch dispatches remain
 read-only rehearsals. Variable administration is not available to the release integration, so
 activation is an ordinary reviewed code change rather than a new credential or permission. The existing
-job-scoped `contents: write` permission is unchanged; there are no new secrets, tokens or services.
+job-scoped `contents: write` permission is unchanged, and the workflow itself uses no secrets.
 The hourly-only workflow remains manual and read-only, with no second schedule.
+
+### The outside scheduler
+
+GitHub's `schedule` is best effort. Asked for 24 runs a day, it started between 1 and 5 a day from
+November 30 to December 24, with 17 gaps over 12 hours and the longest 26.5 hours. A range is withheld at 24 hours of
+cycle age, so a long gap takes it off the page. A small Cloudflare Worker, [`tools/nbm-scheduler-worker.mjs`](../tools/nbm-scheduler-worker.mjs),
+now starts the same workflow through GitHub's API. GitHub's schedule stays as the backup.
+
+**When it runs.** From December 18 to 24, NOAA finished posting the 00Z, 06Z and 12Z cycles 7.4 to 7.9 hours after
+their run time, and 18Z after 7.6 to 8.7 hours. The first start in each publication window comes after that. A start during the
+upload could publish one product, use up the window and leave the other waiting six hours. The later starts
+recover a failed run, and cost about a minute when the window is already used.
+
+| Publication window (UTC) | Cycle it picks up | Starts (UTC) |
+|---|---|---|
+| 00–06 | 18Z, the day before | 03:10, 04:10, 05:10 |
+| 06–12 | 00Z | 08:10, 09:10, 10:10, 11:10 |
+| 12–18 | 06Z | 14:10, 15:10, 16:10, 17:10 |
+| 18–24 | 12Z | 20:10, 21:10, 22:10, 23:10 |
+
+These starts set the workflow's `scheduled` input. They follow the same rules as GitHub's schedule: `main` only,
+stopped by `NBM_REFRESH_ENABLED=false`, no live browser check, and the same limit on data commits.
+
+**Setup, once.** The Worker is not deployed with the site.
+
+1. On GitHub, open Settings → Developer settings → Personal access tokens → Fine-grained tokens. Create a token
+   with access to **only** `lsxdashboard` and one repository permission, **Actions: Read and write**. It can start,
+   cancel and re-run workflows. It cannot change code.
+2. In the Cloudflare dashboard, create a Worker named `nbm-scheduler` from the "Hello World" starter. Replace its
+   code with the whole of `tools/nbm-scheduler-worker.mjs` and deploy.
+3. In the Worker's settings, add a **Secret** named `GITHUB_TOKEN` holding the token. Never put it in the
+   code or in this repository.
+4. Add a **Cron Trigger**: `10 3-5,8-11,14-17,20-23 * * *`. Cloudflare reads it as UTC.
+5. After the next start time, check that GitHub's Actions tab shows an "NBM combined refresh" run started by
+   `workflow_dispatch`.
+
+Put the token's expiry date on a calendar. Once it expires, every start fails with a 401 in the Worker's cron history and
+only GitHub's own schedule is left. To stop the outside scheduler alone, delete the Cron Trigger.
 
 Each eligible check starts from committed daily/hourly pairs and the publication budget on a
 freshly fetched `main`. Each producer has independent bounds and a 630-second process deadline.
@@ -442,8 +480,8 @@ fresh validation; deferred candidates are not blindly published later. A fixed f
 payload is aligned to the rolling view in the browser, so moving the clock or requested horizon
 never rewrites the payload. A no-op preserves the original retrieval timestamp and receipt.
 A late product or revision can wait nearly six hours after another product uses its window. So can a
-failed one when GitHub starts no second check in that window: the schedule is hourly, but on December 22–24
-GitHub started about one run per window. The retry inside the run matters most for that reason. This can cause an unavailable interval during upstream disruption: old data is
+failed one when nothing starts a second check in that window. GitHub alone started about one run per window on
+December 22–24, which is why the outside scheduler starts three or four. This can cause an unavailable interval during upstream disruption: old data is
 still withheld at 24 hours of **source-cycle age**. The cap deliberately trades fastest possible
 recovery for a predictable data-commit budget; the approved release retains that tradeoff.
 

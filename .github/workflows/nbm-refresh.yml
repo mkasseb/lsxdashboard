@@ -3,7 +3,14 @@ name: NBM combined refresh
 # Release activation is reviewed in code: main runs unless explicitly opted out.
 # Set NBM_REFRESH_ENABLED=false to stop scheduled extraction and all publication.
 on:
+  # tools/nbm-scheduler-worker.mjs starts most runs, from Cloudflare, with scheduled set.
   workflow_dispatch:
+    inputs:
+      scheduled:
+        description: Leave this off. The outside scheduler sets it, to skip the live browser check.
+        type: boolean
+        default: false
+  # The backup. GitHub skips most of these.
   schedule:
     - cron: '17 * * * *'
 
@@ -16,7 +23,7 @@ concurrency:
 
 jobs:
   extract:
-    if: ${{ github.event_name == 'workflow_dispatch' || (github.ref == 'refs/heads/main' && vars.NBM_REFRESH_ENABLED != 'false') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && !inputs.scheduled) || (github.ref == 'refs/heads/main' && vars.NBM_REFRESH_ENABLED != 'false') }}
     outputs:
       publishable: ${{ steps.refresh.outputs.publishable }}
     runs-on: ubuntu-latest
@@ -102,8 +109,8 @@ jobs:
           if-no-files-found: warn
 
   verify:
-    # Real-site browser checks run on manual rollout checks, not every hourly poll.
-    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && vars.NBM_REFRESH_ENABLED != 'false' && needs.publish.outputs.verifiable == 'true' }}
+    # Real-site browser checks run on manual rollout checks, not on scheduled runs.
+    if: ${{ github.event_name == 'workflow_dispatch' && !inputs.scheduled && github.ref == 'refs/heads/main' && vars.NBM_REFRESH_ENABLED != 'false' && needs.publish.outputs.verifiable == 'true' }}
     needs: publish
     runs-on: ubuntu-latest
     timeout-minutes: 12

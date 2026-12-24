@@ -278,10 +278,11 @@ class RunnerAndCadenceTests(unittest.TestCase):
         import re
         expressions={name:re.search(r'  '+name+r':\n(?:[^\n]*\n)*?    if: \$\{\{ (.*?) \}\}',w).group(1) for name in ('extract','publish','verify')}
         for ref in ('refs/heads/main','refs/heads/codex/nbm-hourly-range'):
-            for event in ('schedule','workflow_dispatch'):
+            # 'outside' is a dispatch from the Cloudflare timer: it must follow every rule a schedule does.
+            for event in ('schedule','workflow_dispatch','outside'):
                 for flag in ('','true','false'):
                     for usable in ('true','false'):
-                        values={'github.ref':ref,'github.event_name':event,'vars.NBM_REFRESH_ENABLED':flag,'needs.extract.outputs.publishable':usable,'needs.publish.outputs.verifiable':usable}
+                        values={'github.ref':ref,'github.event_name':'workflow_dispatch' if event=='outside' else event,'!inputs.scheduled':event!='outside','vars.NBM_REFRESH_ENABLED':flag,'needs.extract.outputs.publishable':usable,'needs.publish.outputs.verifiable':usable}
                         actual={}
                         for job,expression in expressions.items():
                             for key,value in values.items():expression=expression.replace(key,repr(value))
