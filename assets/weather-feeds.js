@@ -1769,11 +1769,33 @@ function loadStationPlot(){
   }).catch(function(){ if(seq===stationRequestSeq) feedUpdate("stations","unavailable"); });
 }
 
-var afdRequestSeq=0;
+var afdRequestSeq=0, afdProducts={};   // issued bulletins do not change, so earlier ones are read once
 function loadAFD(){
   var guard=locGuard(), seq=++afdRequestSeq, signal=locSignal(), office='LSX';
   function fresh(){return guard()&&seq===afdRequestSeq;}
   function read(url){return requestJSON(url,{headers:LD,cache:'no-cache'},signal);}
+  function productURL(p){
+    var url=p['@id']||(API+'/products/'+p.id);
+    return /^https:\/\/api\.weather\.gov\/products\/[a-f0-9-]+$/i.test(url)?url:'';
+  }
+  var latestURL='', older=[];
+  function keep(url,prod){if(prod&&typeof prod.productText==='string') afdProducts[url]=prod;}
+  /* Find when each message's wording first appeared, one earlier bulletin at a time and only while
+     a message still needs it. The messages are already on screen. A failed read leaves the message
+     where it is, and the next refresh tries again. */
+  function dateMessages(m){
+    older.forEach(function(row){if(row.product===undefined&&afdProducts[row.url]) row.product=afdProducts[row.url];});
+    var found=nwsMessageEnds(m,older), row=older[found.need];
+    m.ends=found.ends;
+    if(!row) return;
+    (row.url?read(row.url):Promise.resolve(null)).catch(function(){return null;}).then(function(prod){
+      keep(row.url,prod);
+      if(!fresh()||nwsMessages!==m) return;
+      row.product=prod||null;
+      dateMessages(m);
+      renderNwsMessages(); globalThis.AreaDesk?.renderMessages();
+    });
+  }
   // This is an LSX dashboard: regional guidance always comes from NWS St. Louis. Location
   // guards still prevent a late request from repopulating a newly selected town's card.
   return read(API+'/products/types/AFD/locations/LSX').then(function(list){
@@ -1783,13 +1805,18 @@ function loadAFD(){
     var products=g.filter(function(p){return p&&p.productCode==='AFD'&&p.issuingOffice==='K'+office&&isFinite(Date.parse(p.issuanceTime));})
       .sort(function(a,b){return Date.parse(b.issuanceTime)-Date.parse(a.issuanceTime);});
     if(!products.length) throw new Error('No discussion');
-    var latest=products[0], url=latest['@id']||(API+'/products/'+latest.id);
-    if(!/^https:\/\/api\.weather\.gov\/products\/[a-f0-9-]+$/i.test(url)) throw new Error('Invalid discussion URL');
-    return read(url);
+    latestURL=productURL(products[0]);
+    if(!latestURL) throw new Error('Invalid discussion URL');
+    older=products.slice(1,1+NWS_HISTORY_PRODUCTS).map(function(p){return {url:productURL(p),issuedAt:Date.parse(p.issuanceTime)};});
+    var listed=[latestURL].concat(older.map(function(row){return row.url;}));
+    Object.keys(afdProducts).forEach(function(url){if(listed.indexOf(url)<0) delete afdProducts[url];});
+    return read(latestURL);
   }).then(function(prod){
     if(!fresh()) return;
     nwsMessages=afdKeyMessages(prod,office,Date.now());
     nwsMessages.generation=locSeq;
+    keep(latestURL,prod);
+    if(nwsMessages.status==='ready') dateMessages(nwsMessages);
     feedUpdate('afd',nwsMessages.status==='ready'?'ready':'unavailable',prod&&prod.issuanceTime);
     // Keep detailed forecaster reasoning below the forecast, without repeating the hero bullets.
     var text=prod&&prod.productText||'', sec=nwsMessages.status==='ready'?extractAFD(text.replace(/^[ \t]*\.KEY[ \t]+MESSAGES(?:\.{3}|…)[\s\S]*?(?=^[ \t]*(?:&&|\.[A-Z]|\$\$))/im,'')):null;

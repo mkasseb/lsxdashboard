@@ -1692,6 +1692,130 @@ function afdKeyMessages(prod,office,now){
   if(messages.length>10||messages.some(function(s){return s.length<8||s.length>2500||/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(s);})) return bad('malformed');
   return {status:'ready',messages:messages,issuedAt:issued,sectionIssuedAt:sectionIssued,office:office,officeName:name[1].trim()};
 }
+/* When a Key Message's own stated window is over. Forecasters carry bullets forward unchanged, so
+   the bulletin's age cannot say this. Anything unclear returns null, which keeps the message on
+   top: hiding a live hazard is worse than showing an old one. Every choice below that could go two
+   ways takes the later end. */
+function centralTime(year,month,day,minutes){
+  // Wall-clock time to an instant. The repeated autumn hour uses its second pass, and a spring
+  // time that does not exist moves an hour later.
+  var wall=Date.UTC(year,month,day,0,minutes);
+  function matches(t){var p=weatherParts(t);return Date.UTC(p.year,p.month,p.day,p.hour,new Date(t).getUTCMinutes())===wall;}
+  var standard=wall+6*3600000, daylight=wall+5*3600000;
+  return !matches(standard)&&matches(daylight)?daylight:standard;
+}
+var NWS_DAY=/\b(?:(today|tonight)|this (morning|afternoon|evening)|(tomorrow|sunday|monday|tuesday|wednesday|thursday|friday|saturday)(?: (morning|afternoon|evening|night))?)\b/g;
+var NWS_CLOCK='(noon|midnight|(\\d{1,2})(?::([0-5]\\d))?(?:\\s*([ap])\\.?m\\b\\.?)?)(?:\\s*c[sd]?t\\b)?';
+var NWS_RANGE=new RegExp('(^|[^\\w.:/-])((?:between|from)\\s+)?'+NWS_CLOCK+'\\s*(-|\\bto\\b|\\buntil\\b|\\btill\\b|\\band\\b)\\s*'+NWS_CLOCK,'g');
+// What is left once the ranges and clear day words are taken out. Any of these leaves the end open.
+var NWS_OPEN=new RegExp('\\d\\s*[ap]\\.?m\\b|\\d{3,4}z\\b|\\b(?:[ekmp][sd]t|utc|gmt)\\b'
+  +'|\\b(?:into|through|thru|throughout|beyond|until|till|after|afterwards?|thereafter|before|past|later|then|again|once|next|following|onwards?|ongoing|daily|each|every)\\b'
+  +'|\\b(?:start|begin|began|onset|commenc|continu|linger|persist|refreez|subsequent|week|holiday|christmas|new year)\\w*'
+  +'|\\b(?:mornings?|afternoons?|evenings?|nights?|overnight|days?|hours?|noon|midday|midnight|dawn|daybreak|dusk|sunrise|sunset|commutes?|rush)\\b'
+  +'|\\b(?:sun|mon|tues?|wed|thu(?:rs?)?|fri|sat)\\b|\\b\\d{1,2}\\/\\d{1,2}\\b'
+  +'|\\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.? \\d');
+// "Snow develops between 6-9PM" says when a hazard starts, not when it ends.
+var NWS_ONSET=/\b(?:develop|arriv|form|initiat|reach|mov|spread|enter|approach|chang|transition|turn|switch|becom)\w*[^.;]{0,60}$/;
+function nwsMessageTimes(text){
+  var s=String(text||"").toLowerCase().replace(/[–—]/g,"-"), rest=s, ranges=[], days=[], m;
+  function take(at,end){rest=rest.slice(0,at)+" ".repeat(end-at)+rest.slice(end);}
+  function sentence(at){return s.slice(0,at).split(/[.;!?]\s/).length;}
+  function twelve(word,hour,min){return word==="noon"||word==="midnight"?0:+hour%12*60+(+min||0);}
+  NWS_RANGE.lastIndex=NWS_DAY.lastIndex=0;
+  while(m=NWS_RANGE.exec(s)){
+    var a=m[3], b=m[8], endHalf=b==="noon"?"p":b==="midnight"?"a":m[11];
+    // "1-2 inches" has no AM or PM. "And" joins two times only after "between".
+    if(!endHalf||m[7]==="and"&&!/^between/.test(m[2]||"")){NWS_RANGE.lastIndex=m.index+m[1].length+1;continue;}
+    if([m[4],m[9]].some(function(h){return h&&(+h<1||+h>12);})) return null;
+    var start=twelve(a,m[4],m[5]), end=twelve(b,m[9],m[10]);
+    // "12-4PM" shares PM, "11-2PM" and "9-3AM" cannot.
+    var startHalf=a==="noon"?"p":a==="midnight"?"a":m[6]||(start<end?endHalf:endHalf==="p"?"a":"p");
+    if(startHalf==="p") start+=720;
+    if(endHalf==="p") end+=720;
+    if(start===end||NWS_ONSET.test(s.slice(0,m.index+m[1].length))) return null;
+    var at=m.index+m[1].length, stop=NWS_RANGE.lastIndex;
+    ranges.push({at:at,stop:stop,sentence:sentence(at),start:start,end:end<start?end+1440:end});
+    take(at,stop);
+  }
+  if(!ranges.length) return null;
+  while(m=NWS_DAY.exec(s)){
+    var word=m[1]||(m[2]?"today":m[3]);
+    days.push({at:m.index,stop:NWS_DAY.lastIndex,sentence:sentence(m.index),word:word==="tonight"?"today":word,
+      part:word==="tonight"?"night":m[2]||m[4]||""});
+    take(m.index,NWS_DAY.lastIndex);
+  }
+  return NWS_OPEN.test(rest)?null:{ranges:ranges,days:days,text:s};
+}
+function nwsTimesEnd(times,anchor){
+  if(!times||!isFinite(anchor)||anchor<=0) return null;
+  var from=weatherParts(anchor), today=new Date(Date.UTC(from.year,from.month,from.day)).getUTCDay();
+  var names=["sunday","monday","tuesday","wednesday","thursday","friday","saturday"];
+  function on(offset,minutes){return centralTime(from.year,from.month,from.day+offset,minutes);}
+  function dayOffset(day){return day.word==="today"?0:day.word==="tomorrow"?1:(names.indexOf(day.word)-today+7)%7;}
+  // A weekday whose window ended before the words appeared may mean next week, so it is unclear.
+  function checked(day,end){return names.indexOf(day.word)>=0&&end<=anchor?null:end;}
+  function rangeOn(range,day){
+    // "2-5AM tonight" is after midnight.
+    var next=/evening|night/.test(day.part)&&range.start<720?1:0;
+    return checked(day,on(dayOffset(day)+next,range.end));
+  }
+  function wholeDay(day){return checked(day,on(dayOffset(day),{morning:720,afternoon:1080,night:1800}[day.part]||1440));}
+  function touches(a,b){
+    var first=a.at<b.at?a:b, second=first===a?b:a;
+    return /^[\s,]*(?:(?:on|from|early|late|mainly|mostly|largely)\s+)*$/.test(times.text.slice(first.stop,second.at));
+  }
+  var ends=[], covered=[];
+  times.ranges.forEach(function(range){
+    var days=times.days.filter(function(d){return touches(range,d);});
+    if(days.length) covered=covered.concat(days);
+    else{
+      days=times.days.filter(function(d){return d.sentence===range.sentence;});
+      if(days.length===1) covered.push(days[0]);
+      if(!days.length) days=times.days;
+    }
+    if(days.length) days.forEach(function(d){ends.push(rangeOn(range,d));});
+    else{var end=on(0,range.end);ends.push(end>anchor?end:on(1,range.end));}
+  });
+  times.days.forEach(function(d){if(covered.indexOf(d)<0) ends.push(wholeDay(d));});
+  return ends.indexOf(null)>=0?null:Math.max.apply(null,ends);
+}
+function nwsMessageEnd(text,anchor){return nwsTimesEnd(nwsMessageTimes(text),anchor);}
+
+/* "Today" belongs to the bulletin that first used the words, so a reissue after midnight cannot
+   bring yesterday's window back. `older` is the earlier LSX bulletins, newest first, as
+   {issuedAt, product}: undefined is not fetched yet and null could not be read. The anchor is
+   certain only when an earlier bulletin without the message is found. Until then it is the latest
+   possible date, which can prove only that a window ended before the current bulletin came out.
+   `need` is the next bulletin to fetch, or -1. */
+var NWS_HISTORY_PRODUCTS=6, NWS_HISTORY_AGE=24*3600000;
+function nwsMessageEnds(current,older){
+  var need=-1;
+  var ends=current.messages.map(function(text){
+    var times=nwsMessageTimes(text), anchor=Math.min(current.issuedAt,current.sectionIssuedAt||Infinity), known=false;
+    if(!times) return null;
+    function ended(){var end=nwsTimesEnd(times,anchor);return end!=null&&(known||end<=current.issuedAt)?end:null;}
+    for(var i=0;ended()==null&&i<Math.min(older.length,NWS_HISTORY_PRODUCTS);i++){
+      var row=older[i];
+      if(current.issuedAt-row.issuedAt>NWS_HISTORY_AGE) break;
+      if(row.product===undefined){if(need<0||i<need) need=i;break;}
+      var past=afdKeyMessages(row.product,current.office,row.issuedAt);
+      if(past.status==='missing'||past.status==='ready'&&past.messages.indexOf(text)<0){known=true;break;}
+      if(past.status!=='ready') break;
+      anchor=Math.min(anchor,past.issuedAt,past.sectionIssuedAt||Infinity);
+    }
+    return ended();
+  });
+  return {ends:ends,need:need};
+}
+// Both lists keep NWS order. A message moves only once its stated end is behind us.
+function nwsSplitMessages(m,now){
+  var out={current:[],earlier:[]};
+  m.messages.forEach(function(text,i){
+    var end=m.ends&&m.ends[i];
+    out[end!=null&&now>end?"earlier":"current"].push(text);
+  });
+  return out;
+}
 // Words that make a Key Message a weather impact, and the all-clear phrasing that undoes them.
 var NWS_IMPACT=/\b(?:rain|snow|ice|storms?|thunderstorms?|severe|hazardous|flooding|gusts?|drop|plunge|cold front|freezing|heat)\b/i;
 var NWS_DENIED=/^no |\bno (?:rain|snow|storms)\b/i;
@@ -1700,20 +1824,30 @@ var NWS_DENIED=/^no |\bno (?:rain|snow|storms)\b/i;
    can lead with a storm risk three counties away while snow is forecast here, so a message whose
    hazard is also in this town's hourly forecast goes first. `hours` are bottomLineHours() of the
    next 24 hours, or [] when that feed cannot be verified, which leaves the plain NWS-order rule. */
-function townLeadMessage(messages,hours){
-  messages=messages||[]; hours=hours||[];
+function townLeadMessage(messages,hours){return leadMessage(messages,[hours||[]]);}
+/* The region uses the same rules with the hours at each fixed airport. Without any usable hours it
+   keeps its NWS-order rule. */
+function areaLeadMessage(messages,sites){
+  sites=(sites||[]).filter(function(hours){return hours.length;});
+  if(sites.length) return leadMessage(messages,sites);
+  return messages.find(function(t){return /\btornado(?:es|s)?\b/i.test(t);})||
+    messages.find(function(t){return NWS_IMPACT.test(t)&&!NWS_DENIED.test(t);})||messages[0]||"";
+}
+function leadMessage(messages,places){
+  messages=messages||[];
   var tornado=messages.find(function(t){return /\btornado(?:es|s)?\b/i.test(t);});
   if(tornado||!messages.length) return tornado||"";
   var low=/\b(?:low|lower|limited|minimal|decreasing|diminishing) (?:threat|risk|chances?|potential|probability)\b|\b(?:threat|risk|chances?|potential|probability)\b[^.]{0,60}\b(?:has|have|is|are|been) (?:\w+ )?(?:decreas(?:ed|ing)|diminish(?:ed|ing)|lessen(?:ed|ing)|lowered|low|lower|limited|minimal)\b|\bnot expected\b/i;
-  function forecast(re){return hours.some(function(h){return re.test(h.condition||"");});}
+  function forecast(re){return places.some(function(hours){return hours.some(function(h){return re.test(h.condition||"");});});}
   // The same 18°F in four consecutive hours that Your day calls a sharp drop.
-  var drop=hours.some(function(h,i){
+  // Each place is read alone: two airports with different readings are not a drop.
+  var drop=places.some(function(hours){return hours.some(function(h,i){
     for(var k=i+1;k<hours.length&&hours[k].d-h.d<=4*3600000;k++){
       if(hours[k].d-hours[k-1].d!==3600000) return false;
       if(h.t!=null&&hours[k].t!=null&&h.t-hours[k].t>=18) return true;
     }
     return false;
-  });
+  });});
   // Weather that falls from the sky outranks a temperature change. Otherwise NWS order stands.
   var here=[
     [/\b(?:snow\w*|flurr\w+|blizzards?|wintry|winter)\b/i,forecast(/snow|flurr|blizzard|wintry/i)],

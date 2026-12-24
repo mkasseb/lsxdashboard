@@ -108,6 +108,7 @@
   & strong,& b{color:var(--amber);font:750 13px/1.35 var(--fd)}
   & span{grid-column:1/-1;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;overflow-wrap:anywhere}
   &:hover b,&:focus-visible b{text-decoration:underline}
+  &[hidden]{display:none}
 }
 /* One continuous stage. The scenery never covers text or intercepts map gestures. */
 .desk .top-band{
@@ -467,6 +468,8 @@
   & #areaMessages ul{padding-left:18px;margin:4px 0}
   & #areaMessages li{margin:8px 0}
   & #areaMessages .area-missing{font-size:14px}
+  & #areaMessages :is(.nws-earlier-title,.nws-earlier){color:#bfd2e5}
+  & #areaMessages .nws-earlier-title{font-size:13px;margin-top:14px}
   & .area-samples{grid-column:1/-1;border-top:1px solid var(--border);padding:18px var(--gutter);background:var(--panel);color:var(--text)}
   & .area-samples table{width:100%;border-collapse:collapse;text-align:left;table-layout:fixed;font-size:14px}
   & .area-samples caption{text-align:left;font:800 22px var(--fd);letter-spacing:-.035em;margin:0 0 12px}

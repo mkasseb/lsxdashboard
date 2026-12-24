@@ -108,9 +108,97 @@ async function savedStartupCases(){
   }finally{await normal.context.close();}
  }
 }
+/* Dec 23, 2026: the storm window ended at 4 PM and later bulletins repeated the words. Reissues and
+   earlier bulletins are synthetic copies of the recorded one. */
+async function pastMessageCases(){
+ const {product:front}=require('./fixtures/weather/lsx-front-2026-12-23.json');
+ const copy=(n,at,edit=t=>t)=>({...front,id:String(n).repeat(8)+'-aaaa-aaaa-aaaa-aaaaaaaaaaaa',issuanceTime:new Date(at).toISOString(),productText:edit(front.productText)});
+ const late=copy(2,'2026-12-23T22:59-06:00'),next=copy(3,'2026-12-24T00:30-06:00'),first=copy(4,'2026-12-23T05:00-06:00',t=>t.replace('.KEY MESSAGES','.SYNOPSIS'));
+ const only=copy(5,'2026-12-23T22:59-06:00',t=>t.replace(/-Banded[\s\S]*?(?=&&)/,''));
+ const at=time=>Date.parse(time),storm=/^There remains a low threat/,snow=/^Banded snow/,cold=/^Widely subfreezing/;
+ const day=(name,now,product,history,extra={})=>config(name,{search:'',now:at(now),afdProduct:product,afdHistory:history,maps:true,...extra});
+ const state=p=>p.evaluate(()=>{
+  const text=q=>document.querySelector(q).textContent,list=q=>({current:[...document.querySelectorAll(q+' ul:not(.nws-earlier) li')].map(e=>e.textContent),earlier:[...document.querySelectorAll(q+' .nws-earlier li')].map(e=>e.textContent),label:document.querySelector(q+' .nws-earlier-title')?.textContent||''});
+  return {area:text('#areaTeaser span'),areaCount:text('#areaTeaser strong'),town:text('#townTeaser span'),townCount:text('#townTeaser b'),townShown:!!document.querySelector('#townTeaser').offsetParent,areaShown:!!document.querySelector('#areaTeaser').offsetParent,lists:[list('#areaMessages'),list('#callRow')]};
+ });
+ const lists=(s,current,earlier)=>{for(const l of s.lists){assert.equal(l.current.length,current.length);current.forEach((re,i)=>assert.match(l.current[i],re));assert.equal(l.earlier.length,earlier.length);earlier.forEach((re,i)=>assert.match(l.earlier[i],re));assert.match(l.label,earlier.length?/^Earlier/:/^$/);}};
+ const contrast=p=>p.evaluate(()=>{
+  const rgb=c=>c.match(/[\d.]+/g).map(Number),lum=c=>{const [r,g,b]=rgb(c).map(v=>(v/=255)<=.03928?v/12.92:((v+.055)/1.055)**2.4);return .2126*r+.7152*g+.0722*b;};
+  return [...document.querySelectorAll('.nws-earlier-title,.nws-earlier li')].filter(e=>e.offsetParent).map(e=>{
+   let bg=e;while(bg&&(rgb(getComputedStyle(bg).backgroundColor)[3]===0))bg=bg.parentElement;
+   const a=lum(getComputedStyle(e).color),b=lum(getComputedStyle(bg).backgroundColor);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+  });
+ });
+ for(const width of [390,1280])for(const scope of ['area','town']){
+  const s=await open(day('Reissued storm window',"2026-12-24T00:21-06:00",late,[front,first],{storage:{lsxDeskScope:scope}}),width),p=s.page;
+  try{
+   await p.waitForFunction(()=>nwsMessages?.ends?.[1]);
+   let seen=await state(p);
+   lists(seen,[snow,cold],[storm]);assert.match(seen.area,snow);assert.match(seen.town,snow);
+   assert.equal(seen.areaCount,'NWS · 2 messages');assert.match(seen.townCount,/^All 2 messages/);
+   assert.match(await p.locator('#briefEvidence').textContent(),/move under “Earlier”/);
+   for(const theme of ['light','dark']){
+    await p.evaluate(t=>applyTheme(t),theme);
+    const ratios=await contrast(p);assert(ratios.length===2&&ratios.every(r=>r>=4.5),theme+' contrast '+ratios);
+    assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    if(out){fs.mkdirSync(out,{recursive:true});await p.evaluate(()=>window.scrollTo(0,0));await p.screenshot({path:path.join(out,engine+'-past-'+scope+'-'+width+'-'+theme+'.png'),fullPage:true});}
+   }
+   // A page left open updates itself without a new bulletin.
+   const asked=s.requests.filter(u=>u.includes('/products/')).length;
+   await p.clock.setSystemTime(new Date('2026-12-24T03:01-06:00'));
+   await p.evaluate(()=>{for(const k of ['afd','hourly'])feedChecks[k].successAt=Date.now();freshnessCheck();});
+   seen=await state(p);lists(seen,[cold],[storm,snow]);assert.match(seen.area,cold);assert.equal(seen.areaCount,'NWS · 1 message');
+   assert.equal(s.requests.filter(u=>u.includes('/products/')).length,asked);
+   assert.deepEqual(s.errors,[]);results.push({width,test:'Past storm window leaves the '+scope+' lead and count, then an open page retires snow at 3 AM',status:'passed'});
+  }finally{await s.context.close();}
+ }
+ // After midnight only the earlier bulletins can say which day "today" was. They are read once.
+ let s=await open(day('Reissued after midnight',"2026-12-24T00:35-06:00",next,[late,front,first]),390),p=s.page;
+ try{
+  await p.waitForFunction(()=>nwsMessages?.ends?.[1]);lists(await state(p),[snow,cold],[storm]);
+  const reads=()=>s.requests.filter(u=>[late,front,first].some(x=>u.endsWith(x.id))).length;assert.equal(reads(),3);
+  await p.evaluate(()=>loadAFD());lists(await state(p),[snow,cold],[storm]);assert.equal(reads(),3,'issued bulletins are not fetched again');
+  // A late history reply for the previous town cannot touch the new town's messages.
+  let release;await p.route('**/products/'+late.id,async r=>{await new Promise(done=>release=done);await r.fulfill({json:late}).catch(()=>{});});
+  const pending=p.waitForRequest('**/products/'+late.id);await p.evaluate(()=>{afdProducts={};return loadAFD();});await pending;
+  lists(await state(p),[storm,snow,cold],[]); // shown at once, before the history answers
+  await p.unroute('**/products/'+late.id);
+  await p.evaluate(()=>setLocation({name:'Belleville, IL',lat:38.52,lon:-89.98,precision:'representative',station:'KSUS'},{save:false}));
+  await p.waitForFunction(()=>nwsMessages?.generation===locSeq&&nwsMessages.ends?.[1]);release();
+  lists(await state(p),[snow,cold],[storm]);
+  s.change(day('History down',"2026-12-24T00:35-06:00",next,[late,front,first],{afdHistoryDown:true}));
+  await p.evaluate(()=>{afdProducts={};return loadAFD();});await p.waitForFunction(()=>nwsMessages.status==='ready');await p.evaluate(()=>new Promise(done=>{const c=new MessageChannel();c.port1.onmessage=done;c.port2.postMessage(0);}));
+  const kept=await state(p);lists(kept,[storm,snow,cold],[]);assert.equal(kept.areaCount,'NWS · 3 messages');
+  assert.deepEqual(s.errors,[]);results.push({test:'History reuse, no waiting, location race and failure keep the right messages',status:'passed'});
+ }finally{await s.context.close();}
+ // Every message past: no lead anywhere, no failure text, and the wording stays in the lists.
+ for(const scope of ['area','town']){
+  s=await open(day('All past',"2026-12-24T00:21-06:00",only,[],{storage:{lsxDeskScope:scope}}),390);p=s.page;
+  try{
+   await p.waitForFunction(()=>nwsMessages?.status==='ready');const seen=await state(p);
+   lists(seen,[],[storm]);assert(!seen.townShown&&!seen.areaShown);assert.equal(seen.area,'');
+   assert.doesNotMatch(await p.locator('#areaMessages').textContent()+await p.locator('#callCard').textContent()+seen.town,/unavailable|stale|could not/);
+   assert.doesNotMatch(await p.locator('#areaNext').textContent(),/low threat|messages/i);
+   if(out)await p.screenshot({path:path.join(out,engine+'-all-past-'+scope+'.png'),fullPage:true});
+   // A new bulletin brings the lead back.
+   s.change(day('New bulletin',"2026-12-24T00:21-06:00",late,[front,first]));await p.evaluate(()=>loadAFD());
+   const back=await state(p);assert.match(back.town,snow);assert.equal(back.townShown,scope==='town');
+   assert.deepEqual(s.errors,[]);results.push({test:'All messages past in the '+scope+' view',status:'passed'});
+  }finally{await s.context.close();}
+ }
+ // The region leads with the hazard its own airports forecast, not the selected town's.
+ s=await open(day('Regional hours',"2026-12-23T12:58-06:00",front,[first],{deskSites:require('./area-desk-tests').deskSites.map(x=>({...x,ahead:{text:'Snow'}}))}),390);p=s.page;
+ try{
+  await p.waitForFunction(()=>/^Banded snow/.test(document.querySelector('#areaTeaser span').textContent));
+  await p.evaluate(()=>{smart.hourlyAll=smart.hourlyAll.map(h=>({...h,shortForecast:'Thunderstorms'}));freshnessCheck();});
+  const seen=await state(p);assert.match(seen.town,storm);assert.match(seen.area,snow);assert.deepEqual(s.errors,[]);
+  results.push({test:'Regional airports choose the area lead',status:'passed'});
+ }finally{await s.context.close();}
+}
 async function main(){
  const browser=await playwright[engine].launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']}:{});setBrowser(browser);
  try{
+  await pastMessageCases();
   await savedStartupCases();
   for(const width of [320,390,1440])for(const timezone of ['America/Chicago','Asia/Tokyo']){
    const s=await open(config('NWS Key Messages fixture',{now,afdProduct:prod,timezone,touch:width<500,aqi:35}),width),p=s.page;

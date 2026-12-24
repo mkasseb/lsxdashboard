@@ -603,6 +603,9 @@
   .nws-key-list li{padding-left:3px;margin:0 0 10px;line-height:1.55;font-size:var(--fs-lg);overflow-wrap:anywhere}
   .nws-key-list li:last-child{margin-bottom:0}
   .nws-key-list li::marker{color:var(--accent)}
+  .nws-earlier-title{font-size:var(--fs-sm);font-weight:700;color:var(--muted);margin:14px 0 0}
+  .nws-earlier{color:var(--muted)}
+  .nws-key-list.nws-earlier li::marker{color:var(--muted)}
   .nws-local-period{line-height:1.55;overflow-wrap:anywhere}
   .nws-local-link{margin:8px 0}
   #briefEvidence p{line-height:1.5;margin:8px 0;font-size:var(--fs-sm);color:var(--muted)}
@@ -2335,7 +2338,9 @@ header #refresh{padding-block:3px;line-height:1.25;text-align:left}
 }
 @media(max-width:800px){
   header{grid-template-columns:1fr auto}
-  header:not(.loc-open) .locbar,header:not(.loc-open) .location-tools{display:none}
+  /* Never hide the part being typed in: a window that narrows can lay out before the script adds
+     .loc-open, and a hidden input drops focus to <body>. */
+  header:not(.loc-open) :is(.locbar,.location-tools):not(:focus-within){display:none}
   header .header-right{grid-column:2}
   header .locbar,header .location-tools{grid-column:1/-1}
   header .locbar{margin-top:8px}

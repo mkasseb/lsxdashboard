@@ -243,6 +243,7 @@ async function open(c, width=390) {
           h.periods.forEach((p,i)=>{
             p.probabilityOfPrecipitation.value=i===a.peak?85:5;
             p.shortForecast=i===a.peak?'Rain':'Clear';
+            if(a.text)p.shortForecast=a.text;
             if(a.calmCold){p.temperature=0;p.windSpeed='2 mph';}
             if(a.storm&&i===10){p.probabilityOfPrecipitation.value=a.storm;p.shortForecast=(a.storm<30?'Slight ':'')+'Chance T-storms';}
             if(a.front){
@@ -272,8 +273,12 @@ async function open(c, width=390) {
       if(chosen.delay) await new Promise(resolve=>setTimeout(resolve,chosen.delay));
       if(u.pathname.startsWith('/products/types/AFD/locations/')){
         const office=u.pathname.split('/').at(-1);
-        return reply({'@graph':[{id:'11111111-1111-1111-1111-111111111111','@id':'https://api.weather.gov/products/11111111-1111-1111-1111-111111111111',productCode:'AFD',issuingOffice:'K'+office,issuanceTime:c.afdProduct?.issuanceTime||new Date(c.now-H).toISOString()}]},c.afdDown?503:200);
+        return reply({'@graph':[{id:'11111111-1111-1111-1111-111111111111','@id':'https://api.weather.gov/products/11111111-1111-1111-1111-111111111111',productCode:'AFD',issuingOffice:'K'+office,issuanceTime:c.afdProduct?.issuanceTime||new Date(c.now-H).toISOString()},
+          // Earlier bulletins, newest first, for the age of a carried-forward message.
+          ...(c.afdHistory||[]).map(p=>({'@id':'https://api.weather.gov/products/'+p.id,productCode:'AFD',issuingOffice:'K'+office,issuanceTime:p.issuanceTime}))]},c.afdDown?503:200);
       }
+      const earlier=c.afdHistory?.find(p=>u.pathname==='/products/'+p.id);
+      if(earlier)return reply(earlier,c.afdHistoryDown?503:200);
       if(u.pathname.startsWith('/products/'))return reply(c.afdProduct||{productCode:'AFD',issuingOffice:'KLSX',issuanceTime:new Date(c.now-H).toISOString(),productText:c.afdText||'AFDLSX\nNational Weather Service St Louis MO\n.KEY MESSAGES...\n- Dry weather is expected across the region into Thursday.\n- Light rain is possible in southeast Missouri and southwest Illinois.\n&&\n.SHORT TERM...\nIssued at 1200 PM CDT Wed Sep 30 2026\nSynthetic discussion details for browser testing.\n&&'},c.afdDown?503:200);
       if(u.pathname.startsWith('/points/')) {
         const body=chosen.pointsMalformed?{}:f.points,status=chosen.pointsDown?503:200;

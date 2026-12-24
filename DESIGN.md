@@ -168,16 +168,17 @@ then hourly planning and the compact seven-day forecast stack beside the radar o
 Phones read hourly, radar and seven-day in that order. Context cards keep individual disclosures.
 
 The hero (`callCard`/`callRow`) contains verified forecaster-written AFD Key Messages from NWS
-St. Louis (LSX). This dashboard’s existing location controls and boundaries are unchanged. It preserves wording, geographic qualifiers and bullet order in a
-single semantic list. It does not select, rewrite or rank the official messages. Local warnings
+St. Louis (LSX). This dashboard’s existing location controls and boundaries are unchanged. It preserves wording, geographic qualifiers and bullet order in
+semantic lists: current messages, then “Earlier” for those whose stated time has passed. It does not
+rewrite or rank the official messages. Local warnings
 remain prominent above the regional outlook even if the outlook describes generally calm weather.
 
 The attribution names the office and regional scope. AFD product issuance and successful-check times
 are shown explicitly; an aviation-only product update does not establish a message revision time.
 A supplied section timestamp remains separate. Unknown section revision time is stated in Source
 and freshness. Product and explicit section age must stay within 18 hours; the successful discussion
-check must stay within one hour. These dashboard gates withhold stale messages without inferring
-when a carried-forward bullet changed.
+check must stay within one hour. These dashboard gates are a backstop for the per-message end times
+described under “a message ends when its own time does”.
 
 Missing, malformed, unavailable or stale discussions show NWS Local Forecast with a clear fallback
 reason. Only a current, verified daily/hourly NWS period can supply that text; source issuance older
@@ -1259,7 +1260,9 @@ is: a tornado message, a message whose hazard is in this town's next 24 hourly p
 storms, then a drop of 18°F within four hours), then the older impact-word rule. A message that
 calls its own threat low or decreased ranks below the others in its step. The words are always
 quoted exactly and never joined to the forecast. An overdue hourly feed gives no local match. The
-St. Louis area view keeps NWS order, because the whole region is its subject. Active alerts sit
+St. Louis area view uses the same rules through `areaLeadMessage()`, with the hourly forecasts of the five
+airports in `area-outlook.js` and never the selected town's. Each airport is read alone, so two
+different readings are not a drop. Without usable airport hours it keeps NWS order. Active alerts sit
 above all of this. `tools/fixtures/weather/lsx-front-2026-12-23.json` holds that day's real text.
 
 ## December 2026: more radar layers, one table
@@ -1329,7 +1332,7 @@ one place, and never across 12Z, when the outlook days change. The card then say
 came from. A kept value is never verified: it cannot fold a card, count as an all-clear, or drive
 advice (`callRisk` still reads only the live answers).
 
-**One full list of key messages.** The top quotes only the lead message and links to "All 3 messages".
+**One full list of key messages.** The top quotes only the lead message and links to "All 3 messages". The count covers current messages only.
 The list itself lives in `#callCard`.
 
 ## December 2026: one typeface, readable sizes, honest risk colours, a snow scene
@@ -1351,3 +1354,20 @@ flakes, with separate day, dusk and night colours in both themes. Dusk is within
 sunset. `sceneFor()` follows the reading for 30 minutes, then this hour's forecast. A forecast draws rain,
 snow or storms only at 50% or more; below that it draws clouds. With neither source the scene stays plain.
 The scene is `aria-hidden`, holds still under reduced motion, and is never the only sign of a hazard.
+
+## December 2026: a message ends when its own time does
+
+At 12:21 AM on December 24 the area view led with storms "between 12-4PM today". NWS had carried the
+bullet into a 10:59 PM bulletin, so the 18-hour limit had restarted.
+
+- **Unclear means keep.** `nwsMessageTimes()` needs a clear range ("12-4PM", "6PM-3AM") and rejects wording
+  that leaves the end open, such as "into Friday", "after 6PM", "develops between" or "the morning
+  commute". With several times or days, the latest end counts. Wrongly hiding a live hazard is worse
+  than showing an old one, so new wording belongs in the open list until it is proven clear.
+- **"Today" belongs to the first bulletin with those words.** `nwsMessageEnds()` walks back until an
+  earlier bulletin lacks the message. Until it finds one, the date is only the latest it could be. That
+  can prove a window ended before the current bulletin was issued, and nothing else.
+- **Past messages leave the top, not the page.** They never lead or count, tornado messages included.
+  Both lists keep them under the words "Earlier · stated time has passed", in muted text that meets AA.
+  When every message is past the teasers hide, with no failure text.
+- **Every render checks the clock**, so an open page updates without a new bulletin.
