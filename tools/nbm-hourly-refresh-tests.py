@@ -28,6 +28,12 @@ class Tests(unittest.TestCase):
         with patch.object(m.urllib.request,'urlopen',side_effect=urllib.error.HTTPError('u',403,'Forbidden',{},None)),patch.object(m.time,'sleep')as wait:
             with self.assertRaises(urllib.error.HTTPError):c.request('https://nomads.ncep.noaa.gov/')
             self.assertEqual(c.requests,1);wait.assert_not_called()
+    def test_only_a_refusal_counts_as_an_access_denial(self):
+        http=lambda code,headers={}:urllib.error.HTTPError(m.FILTER,code,'x',headers,None)
+        for error,denied in ((http(403),True),(http(401),True),(http(302,{'Location':'https://nomads.ncep.noaa.gov/login'}),True),
+                             (http(302),False),(http(429),False),(http(503),False),(TimeoutError(),False),(RuntimeError('budget'),False),(ValueError('bad data'),False)):
+            with self.subTest(error=repr(error)),tempfile.TemporaryDirectory()as t,patch.object(m,'choose',side_effect=error):
+                self.assertIs(m.refresh(Path(t))['accessDenied'],denied)
     def test_transient_bounded_retry(self):
         c=m.Client()
         with patch.object(m.urllib.request,'urlopen',side_effect=TimeoutError()),patch.object(m.time,'sleep'):

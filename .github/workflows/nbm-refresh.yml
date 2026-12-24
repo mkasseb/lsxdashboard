@@ -20,7 +20,8 @@ jobs:
     outputs:
       publishable: ${{ steps.refresh.outputs.publishable }}
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # Three 630-second producer runs (daily, hourly and one hourly retry), a 75-second wait, and setup.
+    timeout-minutes: 38
     steps:
       - uses: actions/checkout@v7
         with:

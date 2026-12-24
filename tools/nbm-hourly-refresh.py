@@ -79,6 +79,17 @@ def error_description(error):
     return f'{type(error).__name__[:64]}: hourly refresh failed; inspect lastOperation'
 
 
+def access_denied(error):
+    """A refusal that asking again must not hide. Unknown HTTP answers count as one.
+
+    NOMADS can also answer 302 with nowhere to go. NOAA limits each address to 120 hits a
+    minute, and a runner's address is shared, so that answer is a pause and not a denial.
+    """
+    if not isinstance(error, urllib.error.HTTPError) or error.code in (404, 429, 500, 502, 503, 504):
+        return False
+    return not (error.code == 302 and not (error.headers and error.headers.get('Location')))
+
+
 class Client:
     def __init__(self):
         self.requests = self.bytes = 0
@@ -299,7 +310,7 @@ def refresh(directory, run=None):
             report = dict(status='ready' if changed else 'unchanged', changed=changed, dataRun=data['run'],
                           hours=len(data['hours']), cells=len(data['cells']), outputBytes=len(raw), publicationNotes=notes)
         except Exception as error:
-            report = dict(status='failed', error=error_description(error), retainedPrevious=(directory/'nbm-hourly.json').exists())
+            report = dict(status='failed', error=error_description(error), accessDenied=access_denied(error), retainedPrevious=(directory/'nbm-hourly.json').exists())
         report.update(checkedAt=iso(datetime.now(UTC)), downloadBytes=client.bytes, requests=client.requests,
                       lastOperation=client.context, diagnostics=client.errors,
                       elapsedSeconds=round(time.monotonic()-client.started, 3), peakRssMiB=round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024, 2), limits=LIMITS)

@@ -361,8 +361,8 @@ The hourly-only workflow remains manual and read-only, with no second schedule.
 
 Each eligible check starts from committed daily/hourly pairs and the publication budget on a
 freshly fetched `main`. Each producer has independent bounds and a 630-second process deadline.
-The sequential extraction job has a 25-minute limit: up to 1,260 seconds of producer execution,
-plus checkout/setup/reporting. Daily source limits remain 100 requests/150 MB/600 seconds;
+The sequential extraction job has a 38-minute limit: up to 1,890 seconds of producer execution
+(daily, hourly and one hourly retry), a 75-second wait, plus checkout/setup/reporting. Daily source limits remain 100 requests/150 MB/600 seconds;
 hourly limits remain 180 requests/30 MB/600 seconds, 4 MB output, two request attempts, and
 one-second subset pacing. Failed/timed-out products cannot reuse a previous successful status.
 Known resource use is reported even on producer failure; killed-process totals are explicitly
@@ -392,7 +392,24 @@ A listing may be truncated after those files because it contains other regions; 
 keys must still be present. Advertised incomplete cycles and transient failures receive at most
 two selection attempts, 15 seconds apart, within the same total resource budget, before an older
 eligible cycle is considered. Missing/invalid percentiles cannot enter a published snapshot.
-403/access denials are never retried or hidden by fallback. Both products must be individually
+403/access denials are never retried or hidden by fallback.
+
+**One more hourly attempt in the same run.** A failed hourly product is run once more, from the start and
+with its own unchanged limits, after 75 seconds. The two failures with saved diagnostics had different causes:
+
+| Run | What happened |
+|---|---|
+| 284, December 23 | NOMADS was slow. Six 30-second timeouts used up the 600-second budget at hour 33 of 48. |
+| 287, December 24 | NOMADS answered a HEAD request with a bare 302 (no redirect target) after 42 requests in 4 seconds. |
+
+The bare 302 is probably NOAA's limit of
+[120 hits a minute per address](https://www.weather.gov/media/notification/pdf2/scn21-32nomad_changes.pdf),
+which counts everyone who shares a runner's address. That is not proven, so the wait is longer than a minute
+either way. A 302 that names a target, 401, 403 and any other unexpected HTTP answer count as an access
+denial (`accessDenied` in the status) and are not retried. Every check on the data runs again in full.
+`nbm-combined-status.json` counts both attempts and keeps the first one's diagnostics (`previousAttempt`).
+
+Both products must be individually
 complete for publication (18 native daily windows; 48 instantaneous hourly fields). A failed
 product retains its entire last-good pair, while its healthy sibling may publish. Their source
 cycles may differ; no source age is reset by checking, retaining or publishing data.
@@ -407,22 +424,26 @@ make no commit. A race/rejection never force-pushes, rebases or automatically re
 write. Local interrupted pairs are not atomic across two filesystem replacements, but an invalid
 receipt or unsuccessful status prevents them from becoming a Git publication.
 
-**Budget:** the manifest allows at most one changed data commit assigned to each six-hour UTC
-preparation window (00–06, 06–12, 12–18, 18–24). The same cap applies to manual publisher calls.
+**Budget:** the manifest allows one changed data commit assigned to each six-hour UTC
+preparation window (00–06, 06–12, 12–18, 18–24). If one product failed in that commit, the manifest names
+it (`owed`). Later checks in the window then extract only that product, and may publish it once. There
+is never a third commit in a window. A product that failed on an access denial is not owed. The same cap applies to manual publisher calls.
 It is read from the fetched remote head and advanced only in a changed publication. Unchanged,
 failed and deferred checks do not advance it. An absent manifest can bootstrap only with complete
 history and no previous manifest; a deleted, malformed or future-dated established manifest fails
 closed. `preparedAt` is the commit preparation time, **not a confirmed deployment timestamp**.
 A push/build can complete across a window or billing-month boundary; neighboring windows can
-publish close together. The cap is 120 assigned commits over 30 UTC days or 124 over 31, not a
+publish close together. The cap is 120 assigned commits over 30 UTC days or 124 over 31 when both products
+work, and 240 or 248 if one failed in every window. It is not a
 promise about all builds in the Cloudflare billing month.
 
-A closed window skips NOAA extraction and decoder installation. The next open window performs
+A closed window with nothing owed skips NOAA extraction and decoder installation. The next open window performs
 fresh validation; deferred candidates are not blindly published later. A fixed f001–f048 hourly
 payload is aligned to the rolling view in the browser, so moving the clock or requested horizon
 never rewrites the payload. A no-op preserves the original retrieval timestamp and receipt.
-A late product, revision, or recovering sibling can wait nearly six hours after another product
-uses its window. This can cause an unavailable interval during upstream disruption: old data is
+A late product or revision can wait nearly six hours after another product uses its window. So can a
+failed one when GitHub starts no second check in that window: the schedule is hourly, but on December 22–24
+GitHub started about one run per window. The retry inside the run matters most for that reason. This can cause an unavailable interval during upstream disruption: old data is
 still withheld at 24 hours of **source-cycle age**. The cap deliberately trades fastest possible
 recovery for a predictable data-commit budget; the approved release retains that tradeoff.
 

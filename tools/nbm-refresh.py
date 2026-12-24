@@ -431,7 +431,8 @@ def refresh_locked(directory, run=None, attempts=3, delay=15):
                       outputBytes=size, coverage=COVERAGE)
     except Exception as error:
         client.note('aborted', error)
-        report = dict(status='failed', error=f'{type(error).__name__}: {error}', retainedPrevious=(directory/'nbm-range.json').exists())
+        denied = isinstance(error, urllib.error.HTTPError) and error.code not in (404, 429, 500, 502, 503, 504)
+        report = dict(status='failed', error=f'{type(error).__name__}: {error}', accessDenied=denied, retainedPrevious=(directory/'nbm-range.json').exists())
     report.update(candidateRuns=client.candidates, publicationNotes=client.notes, diagnostics=client.events,
                   lastOperation=client.context, phaseCounts=client.counts,
                   checkedAt=nbm.iso(datetime.now(UTC)), downloadBytes=client.bytes, requests=client.requests,

@@ -19,6 +19,7 @@ daily = module('daily_publish', 'nbm-publish.py')
 hourly = module('hourly_publish', 'nbm-hourly-publish.py')
 PRODUCTS = {'daily': daily, 'hourly': hourly.publisher}
 MANIFEST = 'data/nbm-publication.json'
+STATUS = {'daily': 'nbm-status.json', 'hourly': 'nbm-hourly-status.json'}
 PATHS = tuple(path for p in PRODUCTS.values() for path in p.PATHS)+(MANIFEST,)
 
 
@@ -27,24 +28,30 @@ def publication_window(now):
 
 
 def budget(repo, head, now):
+    """(when the next window opens, or None if this one is unused; the product still owed in this one)"""
     raw = daily.read_at(repo, head, MANIFEST)
     if raw is None:
         if daily.git(repo, 'rev-parse', '--is-shallow-repository').stdout.strip() != b'false':
             raise ValueError('Complete history required for budget bootstrap')
         if daily.git(repo, 'log', '-1', '--format=%H', head, '--', MANIFEST).stdout.strip():
             raise ValueError('Established publication budget manifest is missing')
-        return None
+        return None, None
     value = json.loads(raw)
-    if set(value) != {'schema', 'preparedAt', 'windowStart'} or value['schema'] != 1:
+    # Schema 1 is the manifest from before a failed product could be recovered.
+    fields = {'schema', 'preparedAt', 'windowStart'} | ({'owed'} if value.get('schema') == 2 else set())
+    if value.get('schema') not in (1, 2) or set(value) != fields or value.get('owed') not in (None, *PRODUCTS):
         raise ValueError('Invalid publication budget manifest')
     published, window = daily.stamp(value['preparedAt']), daily.stamp(value['windowStart'])
     if published.tzinfo is None or window.tzinfo is None or published > now or publication_window(published) != window:
         raise ValueError('Invalid or future publication budget')
-    return (window+timedelta(hours=6)).isoformat() if window == publication_window(now) else None
+    if window != publication_window(now):
+        return None, None
+    return (window+timedelta(hours=6)).isoformat(), value.get('owed')
 
 
 def seed(repo, directory, head, now=None):
-    outcomes = {'nextPublicationWindow': budget(repo, head, now or datetime.now(daily.UTC))}
+    next_window, owed = budget(repo, head, now or datetime.now(daily.UTC))
+    outcomes = {'nextPublicationWindow': next_window, 'recoverProduct': owed}
     for name, p in PRODUCTS.items():
         try:
             p.seed(repo, directory, head)
@@ -62,9 +69,15 @@ def publish(repo, directory, expected_head, now=None, before_push=None):
     head = daily.git(repo, 'rev-parse', 'FETCH_HEAD').stdout.decode().strip()
     if daily.git(repo, 'diff', '--name-only', expected_head, head, '--', 'tools/', 'assets/forecast-range.js', 'assets/hourly-range.js', 'assets/weather-contracts.js', '.github/').stdout:
         raise ValueError('Publisher or validation code changed; start a fresh run')
-    files, outcomes = {}, {}
+    files, outcomes, denied = {}, {}, set()
     for name, p in PRODUCTS.items():
         try:
+            reported = json.loads((directory/STATUS[name]).read_text())
+            if reported.get('status') == 'skipped':
+                outcomes[name] = dict(status='skipped')  # Not asked for: this run only recovers its sibling.
+                continue
+            if reported.get('accessDenied'):
+                denied.add(name)
             candidate, data, status, digest = p.candidate(directory, now)
             previous = [p.read_at(repo, head, path) for path in p.PATHS]
             if any(x is not None for x in previous) and any(x is None for x in previous):
@@ -80,7 +93,7 @@ def publish(repo, directory, expected_head, now=None, before_push=None):
                 if daily.stamp(old['run']) > daily.stamp(data['run']) or (old['run'] == data['run'] and
                         daily.stamp(old['retrievedAt']) >= daily.stamp(data['retrievedAt'])):
                     raise ValueError('Refusing cycle/revision rollback')
-            files.update(candidate)
+            files[name] = candidate
             outcomes[name] = dict(status='changed', **audit)
         except Exception as error:
             # A bad product never contributes bytes, even if its sibling is publishable.
@@ -91,10 +104,20 @@ def publish(repo, directory, expected_head, now=None, before_push=None):
                  workflowAttempt=os.environ.get('GITHUB_RUN_ATTEMPT', '1'))
     if not files:
         return dict(status='failed' if failed else 'unchanged', **audit)
-    next_window = budget(repo, head, now)
+    next_window, recover = budget(repo, head, now)
+    owed = None
     if next_window:
-        return dict(status='deferred', nextPublicationWindow=next_window, **audit)
-    files[MANIFEST] = (json.dumps(dict(schema=1, preparedAt=now.isoformat(),
+        # A used window has room only for the product that failed in it, once.
+        for name in files.keys()-{recover}:
+            outcomes[name]['status'] = 'deferred'
+        if recover not in files:
+            return dict(status='deferred', nextPublicationWindow=next_window, **audit)
+        files = {recover: files[recover]}
+    else:
+        # At most one product is owed: something in this commit succeeded.
+        owed = next((name for name, x in outcomes.items() if x['status'] in ('failed', 'skipped') and name not in denied), None)
+    files = {path: raw for candidate in files.values() for path, raw in candidate.items()}
+    files[MANIFEST] = (json.dumps(dict(schema=2, preparedAt=now.isoformat(), owed=owed,
                                       windowStart=publication_window(now).isoformat()), sort_keys=True)+'\n').encode()
     with tempfile.TemporaryDirectory() as tmp:
         env = os.environ | {'GIT_INDEX_FILE': str(Path(tmp)/'index'),
@@ -129,7 +152,7 @@ if __name__ == '__main__':
         print(json.dumps(result, indent=2))
         if args.seed and os.environ.get('GITHUB_OUTPUT'):
             with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
-                output.write('eligible='+str(result['nextPublicationWindow'] is None).lower()+'\n')
+                output.write('eligible='+str(result['nextPublicationWindow'] is None or result['recoverProduct'] is not None).lower()+'\n')
         if not args.seed and os.environ.get('GITHUB_OUTPUT'):
             with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
                 output.write('verifiable='+str(result['status'] in ('published', 'unchanged') and not result.get('degraded')).lower()+'\n')
