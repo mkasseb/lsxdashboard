@@ -1678,6 +1678,13 @@ var callLocalAlert=null; // strongest active LSX alert covering the selected loc
 var callAlertGroups=[]; // retained so an expiring warning can yield to another active local hazard
 
 function nwsStamp(time){return weatherTime(time,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'});}
+// Current messages first, then the ones whose stated time has passed. The wording never changes.
+function nwsMessageLists(m,now,cls){
+  var lists=nwsSplitMessages(m,now);
+  function list(items,name,label){return '<ul class="'+name+'"'+(label?' aria-label="'+label+'"':'')+'>'+items.map(function(s){return '<li>'+esc(s)+'</li>';}).join('')+'</ul>';}
+  return (lists.current.length?list(lists.current,cls):'')
+    +(lists.earlier.length?'<p class="nws-earlier-title">Earlier · stated time has passed</p>'+list(lists.earlier,cls+' nws-earlier','Earlier messages'):'');
+}
 function renderNwsMessages(){
   var card=document.getElementById('callCard'), row=document.getElementById('callRow');
   if(!card||!row) return;
@@ -1691,10 +1698,11 @@ function renderNwsMessages(){
   if(status==='ready'){
     title.textContent='NWS Key Messages';
     meta='Regional outlook · NWS '+m.officeName+' ('+m.office+')';
-    html='<ul class="nws-key-list">'+m.messages.map(function(s){return '<li>'+esc(s)+'</li>';}).join('')+'</ul>';
+    html=nwsMessageLists(m,now,'nws-key-list');
     notice='AFD issued '+nwsStamp(m.issuedAt)+' · checked '+nwsStamp(c.successAt);
     evidence='<p>'+(m.sectionIssuedAt?'Key Messages section issued '+esc(nwsStamp(m.sectionIssuedAt))+'.':'Key Messages revision time is not supplied in this discussion.')+'</p>'
-      +'<p>AFD product issuance can reflect an aviation-only update; it does not establish when these messages changed. Official wording and bullet order are preserved; line wrapping is removed.</p>'
+      +'<p>AFD product issuance can reflect an aviation-only update; it does not establish when these messages changed. Official wording is preserved; line wrapping is removed.</p>'
+      +'<p>Messages whose own stated time has passed move under “Earlier”. Each group keeps NWS order. “Today” is read from the earliest recent bulletin with the same words. A message with no clear end time stays in the main list.</p>'
       +'<p>This is an office-wide outlook. Geographic qualifiers apply to the named areas; these bullets are not a point forecast for '+esc(current.name)+'. Location-specific warnings above take precedence.</p>'
       +'<p>Messages are withheld after 18 hours from the AFD issuance or an explicit Key Messages section time, or after one hour without a successful discussion check. They are fetched again on location changes and are never restored from saved HTML.</p>';
   }else{

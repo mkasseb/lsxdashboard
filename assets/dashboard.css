@@ -603,6 +603,9 @@
   .nws-key-list li{padding-left:3px;margin:0 0 10px;line-height:1.55;font-size:var(--fs-lg);overflow-wrap:anywhere}
   .nws-key-list li:last-child{margin-bottom:0}
   .nws-key-list li::marker{color:var(--accent)}
+  .nws-earlier-title{font-size:var(--fs-sm);font-weight:700;color:var(--muted);margin:14px 0 0}
+  .nws-earlier{color:var(--muted)}
+  .nws-key-list.nws-earlier li::marker{color:var(--muted)}
   .nws-local-period{line-height:1.55;overflow-wrap:anywhere}
   .nws-local-link{margin:8px 0}
   #briefEvidence p{line-height:1.5;margin:8px 0;font-size:var(--fs-sm);color:var(--muted)}

@@ -329,8 +329,8 @@ The full design rationale — what each decision replaced, and why — lives in
   product dates retain their stated day; daylight-saving changes never shorten a climate day.
 - **Location generations.** Every location-scoped fetch checks `fresh()` before writing to the
   DOM, so one town's numbers can never appear under another town's label.
-- **Official message provenance.** NWS Key Messages preserves NWS St. Louis AFD wording
-  and bullet order. “Source and freshness” separates AFD product issuance from explicit section
+- **Official message provenance.** NWS Key Messages preserves NWS St. Louis AFD wording.
+  Messages whose stated time has passed move under “Earlier”; each group keeps NWS order. “Source and freshness” separates AFD product issuance from explicit section
   time, and identifies the current local NWS forecast fallback when messages cannot be verified.
 - **Shareable locations.** The sticky navigation shows the selected town and opens search. Phones
   fold search and saved locations behind it. Favorites and river pins persist locally. Sharing
@@ -468,7 +468,7 @@ The stored choice is retained for a later retry when verification is unavailable
 The LSX product list is sorted by issuance rather than assuming array order. Requests revalidate their HTTP cache, use location cancellation and generation
 guards, and reject older overlapping refreshes. Product identity, timestamps, section termination and
 bullet formatting must validate before official text is shown. Wrapped decimals, negative temperatures,
-geographic qualifiers and source order are preserved. Only whitespace and list markers are normalized.
+geographic qualifiers and source order within each group are preserved. Only whitespace and list markers are normalized.
 
 The card names the regional office, links to its full discussion, and shows **AFD issued** and successful
 check times. AFD issuance is not a Key Messages revision clock: aviation-only updates can carry the same
@@ -476,6 +476,15 @@ messages forward. An explicit section timestamp, with or without “Issued at”
 otherwise its revision time remains unknown. Messages are withheld after 18 hours of product/explicit
 section age or one hour without a successful check. These conservative dashboard limits are not NWS
 product expiration rules. The messages and detailed discussion are never restored from saved HTML.
+
+**When a message is past.** `nwsMessageEnds()` in `weather-core.js` reads time ranges such as “12-4PM today”
+or “6PM-3AM” in Central time and takes the latest end in the message. “Today” counts from the earliest recent
+bulletin with the same words, so a reissue after midnight does not restart it. `loadAFD()` reads at most six earlier
+bulletins from the last 24 hours, one at a time, only when a message has a readable time, and keeps them for later
+checks. The messages appear without waiting for that. Open-ended or unclear wording, or history that cannot settle
+the day, leaves the message in place. The one exception is a window that had already ended when the current bulletin
+was issued. Past messages do not lead or count at the top of either view. Both full lists show them last, under
+“Earlier”, with the official wording. If every message is past, the message lead is hidden.
 
 Missing, stale, malformed or unavailable messages change the heading to **NWS Local Forecast**, with a
 reason and a link for the selected coordinates. Fallback text is the current official daily period,

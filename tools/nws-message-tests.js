@@ -2,7 +2,7 @@
 'use strict';
 // Offline parsing/freshness contracts, including authentic carried-forward LSX messages.
 const fs=require('node:fs'),assert=require('node:assert/strict');
-const {afdKeyMessages,nwsTextTime,nwsLocalPeriod,townLeadMessage,bottomLineHours}=new Function(fs.readFileSync('assets/weather-contracts.js','utf8')+fs.readFileSync('assets/weather-core.js','utf8')+';return {afdKeyMessages,nwsTextTime,nwsLocalPeriod,townLeadMessage,bottomLineHours};')();
+const {afdKeyMessages,nwsTextTime,nwsLocalPeriod,townLeadMessage,areaLeadMessage,nwsMessageEnd,nwsMessageEnds,nwsSplitMessages,bottomLineHours}=new Function(fs.readFileSync('assets/weather-contracts.js','utf8')+fs.readFileSync('assets/weather-core.js','utf8')+';return {afdKeyMessages,nwsTextTime,nwsLocalPeriod,townLeadMessage,areaLeadMessage,nwsMessageEnd,nwsMessageEnds,nwsSplitMessages,bottomLineHours};')();
 const recorded=require('./fixtures/weather/nws-afd-recorded.json'),now=Date.parse(recorded.verifiedAt),H=3600000;
 const expected=[
  'Near-record warmth and predominantly dry weather is forecast into early next week.',
@@ -87,5 +87,103 @@ assert.equal(nwsLocalPeriod(data,check,now+H,H),null,'Expired local period withh
   const front2='Much colder air arrives behind the front.';
   assert.equal(lead([strong,front2],gap),strong);
   assert.equal(lead([strong,front2],hours('Cloudy',i=>({t:i?30:50}))),front2);
+}
+{
+  // A message ends when its own stated window does. Null keeps it on top.
+  const noon=Date.parse('2026-12-23T17:58:00Z'); // Wed Dec 23, 11:58 AM CST
+  const ends=(text,wanted,anchor=noon)=>{const end=nwsMessageEnd(text,anchor);assert.equal(end==null?null:new Date(end).toISOString(),wanted&&new Date(wanted).toISOString(),text);};
+  for(const [text,wanted] of [
+    ['Storms are possible between 12-4PM today.','2026-12-23T16:00-06:00'],
+    ['Storms are possible 12–4 PM today.','2026-12-23T16:00-06:00'],
+    ['Storms are possible today, mainly between 2 and 8 PM.','2026-12-23T20:00-06:00'],
+    ['Storms are possible from noon to 4 PM.','2026-12-23T16:00-06:00'],
+    ['Storms are possible 11-2PM today.','2026-12-23T14:00-06:00'],
+    ['Storms are possible 10AM-12PM Thursday.','2026-12-24T12:00-06:00'],
+    ['Snow is likely between 6PM-3AM.','2026-12-24T03:00-06:00'],
+    ['Snow is likely 9-3AM tonight.','2026-12-24T03:00-06:00'],
+    ['Snow is likely 2-5AM tonight.','2026-12-24T05:00-06:00'],
+    ['Snow is likely between 6 p.m. and midnight.','2026-12-24T00:00-06:00'],
+    ['Snow is likely 6:30 PM to 9:45 PM CST tomorrow.','2026-12-24T21:45-06:00'],
+    ['Fog is possible Friday between 4-9 AM.','2026-12-25T09:00-06:00'],
+    ['Fog is possible this afternoon, 1-3PM.','2026-12-23T15:00-06:00'],
+    ['Gusty winds between 2-5PM this evening.','2026-12-23T17:00-06:00'],
+    // Several times or days use the latest end.
+    ['Rain 12-4PM today and snow 6-9PM Thursday.','2026-12-24T21:00-06:00'],
+    ['Rain 12-4PM today with colder air on Friday.','2026-12-26T00:00-06:00'],
+    ['Rain 12-4PM today with snow tonight.','2026-12-24T06:00-06:00'],
+    // Open-ended or unclear wording has no end.
+    ['Widely subfreezing highs on Thursday will give way to near normal temperatures on Christmas Day and the remainder of the weekend.',null],
+    ['Storms 12-4PM today, then rain into Friday.',null],
+    ['Snow 6PM-3AM and lingering through the weekend.',null],
+    ['Storms are possible after 6PM.',null],
+    ['Storms 12-4PM today and again after 6PM.',null],
+    ['Storms will develop between 2-6PM today.',null],
+    ['Snow begins between 6-9PM tonight.',null],
+    ['Snow 6PM-3AM will make the morning commute slick.',null],
+    ['Snow 6PM-3AM with 1-2 inches by 9PM.',null],
+    ['Storms are possible today.',null],
+    ['Accumulations of 1-2 inches and gusts of 30-40 mph today.',null],
+    ['Storms between 12-4PM on Dec 26.',null],
+    ['Storms between 13-14PM today.',null],
+    ['Storms 9-11AM Wednesday.',null], // already over when first written, so perhaps next week
+    ['',null]
+  ]) ends(text,wanted);
+  ends('Snow is likely between 6PM-3AM.','2026-12-25T03:00-06:00',Date.parse('2026-12-24T02:00-06:00'));
+  // Daylight saving: March 8 starts at 2 AM CST, November 1 ends at 2 AM CDT.
+  ends('Snow between 6PM-3AM.','2026-03-08T08:00Z',Date.parse('2026-03-07T18:00Z'));
+  ends('Storms between 12-4PM tomorrow.','2026-03-08T21:00Z',Date.parse('2026-03-07T18:00Z'));
+  ends('Snow between 9PM-2:30AM.','2026-03-08T08:30Z',Date.parse('2026-03-07T18:00Z'));
+  ends('Rain between 6PM-3AM.','2026-11-01T09:00Z',Date.parse('2026-10-31T17:00Z'));
+  ends('Rain between 9PM-1:30AM.','2026-11-01T07:30Z',Date.parse('2026-10-31T17:00Z'));
+
+  // The Dec 23 bulletin. Every reissue and earlier bulletin below is a synthetic copy of it.
+  const {product:front}=require('./fixtures/weather/lsx-front-2026-12-23.json');
+  const copy=(at,edit=t=>t)=>({...front,issuanceTime:new Date(at).toISOString(),productText:edit(front.productText)});
+  const parse=(p,at)=>{const m=afdKeyMessages(p,'LSX',at);assert.equal(m.status,'ready');return m;};
+  const row=p=>({issuedAt:Date.parse(p.issuanceTime),product:p});
+  const view=(p,older,at)=>{at=Date.parse(at);const m=parse(p,at);Object.assign(m,nwsMessageEnds(m,older));return {...nwsSplitMessages(m,at),need:m.need};};
+  const before=copy('2026-12-23T05:00-06:00',t=>t.replace('.KEY MESSAGES','.SYNOPSIS')), first=row(before);
+  const [storm,snow,cold]=parse(front,noon).messages;
+  assert.deepEqual(view(front,[first],'2026-12-23T15:59-06:00').current,[storm,snow,cold]);
+  assert.deepEqual(view(front,[first],'2026-12-23T16:00-06:00').current,[storm,snow,cold],'past only once now is later');
+  let seen=view(front,[first],'2026-12-23T16:01-06:00');
+  assert.deepEqual([seen.current,seen.earlier],[[snow,cold],[storm]]);
+  // Carried forward at 10:59 PM. The storm window had already ended, so no history is needed for it.
+  const late=copy('2026-12-23T22:59-06:00');
+  for(const older of [[],[{issuedAt:noon}],[{issuedAt:noon,product:null}],[row(front),first]]){
+    seen=view(late,older,'2026-12-24T00:21-06:00');
+    assert.deepEqual([seen.current,seen.earlier],[[snow,cold],[storm]]);
+  }
+  assert.equal(areaLeadMessage(seen.current,[]),snow);
+  // Reissued after midnight: "today" still means Dec 23.
+  const next=copy('2026-12-24T00:30-06:00'), chain=[row(late),row(front),first];
+  assert.deepEqual(view(next,chain,'2026-12-24T00:35-06:00').earlier,[storm]);
+  assert.deepEqual(view(next,chain,'2026-12-24T02:59-06:00').earlier,[storm]);
+  assert.deepEqual(view(next,chain,'2026-12-24T03:01-06:00').earlier,[storm,snow]);
+  // One earlier copy is enough to show the window had ended before this bulletin.
+  assert.deepEqual(view(next,[row(late),{issuedAt:noon,product:null}],'2026-12-24T03:01-06:00').earlier,[storm]);
+  // Missing, unread or capped history keeps the message, even past the date it would guess.
+  for(const older of [[],[{...row(late),product:null}],[{...row(late),product:{}}]])
+    assert.deepEqual(view(next,older,'2026-12-24T17:00-06:00').earlier,[]);
+  const today=Date.parse('2026-12-24T11:00-06:00'), every=h=>Array.from({length:9},(_,i)=>row(copy(today-(i+1)*h*H)));
+  assert.deepEqual(view(copy(today),every(1),'2026-12-24T16:01-06:00').earlier,[],'six matching bulletins reach the cap');
+  assert.deepEqual(view(copy(today),[row(copy(today-25*H))],'2026-12-24T16:01-06:00').earlier,[],'24-hour cap');
+  // Only messages with a readable time ask for history, one bulletin at a time.
+  assert.equal(view(next,[{issuedAt:Date.parse(late.issuanceTime)},{issuedAt:noon}],'2026-12-24T00:35-06:00').need,0);
+  assert.equal(view(next,[row(late),{issuedAt:noon}],'2026-12-24T00:35-06:00').need,1);
+  assert.equal(nwsMessageEnds({...parse(front,noon),messages:[cold]},[{issuedAt:noon-H}]).need,-1);
+  // Line wrapping does not make new wording. Each message is matched alone.
+  const rewrapped=copy(late.issuanceTime,t=>t.replace(/Banded snow will result/,'Banded\nsnow   will result').replace('There remains a low threat','There is a low threat'));
+  assert.deepEqual(view(next,[row(rewrapped),row(front),first],'2026-12-24T03:01-06:00').earlier,[snow],'reworded storm text is dated from its own first bulletin');
+  // An earlier section time counts. It can only move the date back.
+  const stamped=copy(next.issuanceTime,t=>t.replace('.KEY MESSAGES...\n','.KEY MESSAGES...\nIssued at 1158 AM CST Wed Dec 23 2026\n'));
+  assert.deepEqual(view(stamped,[],'2026-12-24T00:35-06:00').earlier,[storm]);
+  // The region uses the same rules with its own airports' hours, each read alone.
+  const at=(condition,t=50)=>Array.from({length:24},(_,i)=>({d:new Date(now+i*H),t,condition}));
+  const strong='Severe thunderstorms are possible.', slick='Snow may cover roads.', front2='Much colder air arrives.';
+  assert.equal(areaLeadMessage([strong,slick],[at('Cloudy'),at('Snow')]),slick);
+  assert.equal(areaLeadMessage([strong,slick],[[],[]]),strong,'no usable hours keeps NWS order');
+  assert.equal(areaLeadMessage([strong,front2],[at('Cloudy',60),at('Cloudy',20)]),strong,'two airports are not a drop');
+  assert.equal(areaLeadMessage([],[at('Snow')]),'');
 }
 console.log('PASS authentic carried-forward messages; section/product clocks; bullet formats and order; missing, malformed, stale and office mismatch; current local forecast fallback');

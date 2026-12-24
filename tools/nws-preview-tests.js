@@ -66,7 +66,11 @@ async function main(){
     const product=products.find(d=>Date.parse(d.issuanceTime)===live.messages.issuedAt&&d.issuingOffice==='K'+live.messages.office);assert(product,'Capture actual live AFD response');
     const section=product.productText.split(/\.KEY MESSAGES(?:\.{3}|…)/i)[1].split(/\n\s*&&|\n\.[A-Z]|\$\$/)[0];
     const bullets=section.replace(/\r/g,'').split(/\n(?=[ \t]*-(?:[ \t]|[A-Za-z]))/).map(s=>s.trim()).filter(s=>s.startsWith('-')).map(s=>s.replace(/^-\s*/,'').replace(/\s+/g,' ').trim());
-    assert.deepEqual(await p.locator('#callRow li').allTextContents(),bullets,'Hosted bullets match actual official wording/order independently');
+    assert.deepEqual(live.messages.messages,bullets,'Hosted messages match actual official wording/order independently');
+    // Messages whose stated time has passed are listed last, under "Earlier".
+    const shown={current:await p.locator('#callRow ul:not(.nws-earlier) li').allTextContents(),earlier:await p.locator('#callRow .nws-earlier li').allTextContents()};
+    assert.deepEqual([...shown.current,...shown.earlier].sort(),[...bullets].sort(),'Every official message is shown once');
+    for(const part of Object.values(shown))assert.deepEqual(part,bullets.filter(text=>part.includes(text)),'Each group keeps NWS order');
     assert.equal(new URL(await p.locator('#keyDiscussionLink').getAttribute('href')).searchParams.get('issuedby'),live.messages.office);
     audit.live.push({width,test:'Unmodified live NWS messages',location:live.location,office:live.messages.office,productIssuedAt:product.issuanceTime,sectionIssuedAt:live.messages.sectionIssuedAt||null,bullets,status:live.status});
     const models=await p.evaluate(({dailyModel,hourlyModel})=>({daily:NbmRange.validate(dailyModel,current,Date.now()),hourly:NbmHourly.validate(hourlyModel,current,Date.now())}),{dailyModel,hourlyModel});

@@ -34,7 +34,7 @@ function describeOutlookArea(levels,level){
   return {where,towns:listWords(towns.sort((a,b)=>a.includes(",")-b.includes(",")))};
 }
 
-function createAreaOutlook(sites,coverage,renderAlerts){
+function createAreaOutlook(sites,coverage,renderAlerts,renderMessages){
   "use strict";
   const get=id=>document.getElementById(id), hour=3600000;
   const when=t=>weatherTime(t,{weekday:"short",hour:"numeric"});
@@ -94,6 +94,11 @@ function createAreaOutlook(sites,coverage,renderAlerts){
   function context(now){
     const peak=strongest(currentRisks(now));
     return peak?"Severe storms possible "+headlineDay(peak.period,now):"";
+  }
+
+  // The next 24 hours at each airport with a current forecast, for choosing the regional message.
+  function hours(now){
+    return sites.map(s=>fresh(s.hours?.issued,now)?bottomLineHours(forecastWindowHours(s.hours.periods,24,now)):[]);
   }
 
   async function loadSite(s){
@@ -254,6 +259,7 @@ function createAreaOutlook(sites,coverage,renderAlerts){
     lastRender="";
     paint();
     renderAlerts();
+    renderMessages?.();   // new hours can change which message leads
   }
-  return {refresh,paint,context};
+  return {refresh,paint,context,hours};
 }

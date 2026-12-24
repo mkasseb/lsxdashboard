@@ -478,7 +478,7 @@ async function checkFrontDay(start){
         assert.equal(await more.textContent(),label,'closing restores the same count');
       }
       assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
-      // The region keeps NWS order, where the Illinois storm risk leads.
+      // Without airport hours the region keeps NWS order, where the Illinois storm risk leads.
       assert.match(await p.locator('#areaTeaser span').textContent(),/^There remains a low threat/);
       // Without a verified hourly forecast the town falls back to a message that is not fading.
       await p.evaluate(()=>{feedChecks.hourly.successAt=Date.now()-FEEDS.hourly.age-1;freshnessCheck();});

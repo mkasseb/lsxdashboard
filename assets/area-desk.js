@@ -504,23 +504,26 @@ var AreaDesk=WeatherDesk&&(function(){
     const ok=m?.status==="ready"&&feedState(feedChecks.afd,now,FEEDS.afd.age)==="ready"&&now-m.issuedAt<=NWS_MESSAGES_MAX_AGE&&
       (!m.sectionIssuedAt||now-m.sectionIssuedAt<=NWS_MESSAGES_MAX_AGE);
     const teaser=get("areaTeaser"), townTeaser=get("townTeaser");
-    const count=ok?m.messages.length+" message"+(m.messages.length===1?"":"s"):"";
+    // A message whose stated time has passed never leads or counts. It stays in the full list.
+    const active=ok?nwsSplitMessages(m,now).current:[];
+    const count=ok?active.length+" message"+(active.length===1?"":"s"):"";
     teaser.querySelector("strong").textContent="NWS · "+count;
-    townTeaser.querySelector("b").textContent=(ok&&m.messages.length>1?"All "+count:count||"Details")+" ↓";
-    const first=ok?(m.messages.find(t=>/\btornado(?:es|s)?\b/i.test(t))||
-      m.messages.find(t=>NWS_IMPACT.test(t)&&!NWS_DENIED.test(t))||m.messages[0]):"";
+    townTeaser.querySelector("b").textContent=(active.length>1?"All "+count:count||"Details")+" ↓";
+    // The region leads with the message about the next 24 hours at its own airports.
+    const first=active.length?areaLeadMessage(active,ahead.hours(now)):"";
     // The outlook decides whether the messages or a forecast change leads.
     ahead.paint(first);
     if(teaser.querySelector("span").textContent!==first) teaser.querySelector("span").textContent=first;
     const stale=m?.status==="stale"||(!ok&&m?.status==="ready");
     const fallback=!m?"Checking messages…":stale?"Regional messages are stale.":"Regional messages unavailable.";
-    // The region leads with NWS order. A town leads with the message about its own next 24 hours.
+    // A town leads with the message about its own next 24 hours.
     const hourly=ok&&feedState(feedChecks.hourly,now,FEEDS.hourly.age)==="ready"?bottomLineHours(forecastWindowHours(smart.hourlyAll,24,now)):[];
-    const townLead=ok?townLeadMessage(m.messages,hourly):fallback, townText=townTeaser.querySelector("span");
+    townTeaser.hidden=ok&&!active.length;
+    const townLead=ok?townLeadMessage(active,hourly):fallback, townText=townTeaser.querySelector("span");
     if(townText.textContent!==townLead) townText.textContent=townLead;
     townTeaser.querySelector("strong").textContent="Regional · NWS St. Louis"+(ok?" · "+
       (weatherParts(m.issuedAt).key===weatherParts(now).key?"":weatherTime(m.issuedAt,{weekday:"short"})+" ")+clock(m.issuedAt):"");
-    const text=ok?'<ul>'+m.messages.map(s=>'<li>'+esc(s)+'</li>').join("")+'</ul>':
+    const text=ok?nwsMessageLists(m,now,'area-message-list'):
       '<p class="area-missing">'+(m?'Current messages unavailable. <a href="https://www.weather.gov/lsx/">Read the NWS outlook ↗</a>':'Checking the latest discussion…')+'</p>';
     if(box.dataset.markup!==text){
       box.innerHTML=text; box.dataset.markup=text;
@@ -543,8 +546,8 @@ var AreaDesk=WeatherDesk&&(function(){
     .map(([id,name,lat,lon])=>({...(STN_LIST.find(s=>s.id===id)||{id,lat,lon}),name}));
   // Warnings and radar must keep working if the outlook file fails to load.
   const ahead=typeof createAreaOutlook==="function"?
-    createAreaOutlook(wide.map(site=>({name:site.name,grid:()=>grid(site)})),coverage,renderAlerts):
-    {refresh(){},context:()=>"",paint(){
+    createAreaOutlook(wide.map(site=>({name:site.name,grid:()=>grid(site)})),coverage,renderAlerts,renderMessages):
+    {refresh(){},context:()=>"",hours:()=>[],paint(){
       get("areaNext").innerHTML='<small>72-hour outlook unavailable. Reload the page to try again.</small>';
       get("areaAhead")?.remove();
     }};
