@@ -459,7 +459,8 @@ function spcOutlookPeriod(attrs,day,nowMs){
   var early=end===expectedEnd+86400000&&start===end-86400000&&issue>=base+43200000;
   if(early) return {start:start,end:end,issue:issue,valid:attrs.valid,expire:attrs.expire};
   if(end!==expectedEnd) return null;
-  if(day===1&&(start<base||start>nowMs)) return null;
+  // SPC also posts each daytime update up to an hour or so before it takes effect.
+  if(day===1&&(start<base||start>nowMs+90*60000)) return null;
   if(day===2&&start!==base+86400000) return null;
   return {start:start,end:end,issue:issue,valid:attrs.valid,expire:attrs.expire};
 }

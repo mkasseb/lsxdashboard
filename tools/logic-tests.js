@@ -288,6 +288,16 @@ check('saved HTML cannot restore stale current readings, risk or briefing',
     check('and stays usable after 12 UTC', !!SUBJECT.spcOutlookPeriod(cycle(day,issue),day,Date.parse('2026-12-23T12:01:00Z')),true);
     check('a period two days ahead of Day '+day+' is rejected', SUBJECT.spcOutlookPeriod(cycle(day,issue,1),day,night),null);
   }
+  // SPC posts each daytime update before it takes effect. Dropping it until then hid Day 1 at 10:26 AM on Dec 24.
+  const at=t=>Date.parse('2026-12-24T'+t+':00Z'), day1=(valid,issue)=>({valid,expire:'202612251200',issue});
+  for(const [name,valid,issue,times] of [
+    ['1300Z','202612241300','202612241248',['12:49','12:59','13:01']],
+    ['1630Z','202612241630','202612241553',['15:54','16:29','16:31']],
+    ['2000Z','202612242000','202612241935',['19:36','19:59','20:01']]])
+    check('the '+name+' Day 1 update is usable once issued',times.map(t=>!!SUBJECT.spcOutlookPeriod(day1(valid,issue),1,at(t))),[true,true,true]);
+  check('and so is the evening 0100Z update',['00:46','00:59','01:01'].map(t=>!!SUBJECT.spcOutlookPeriod({valid:'202612250100',expire:'202612251200',issue:'202612250045'},1,Date.parse('2026-12-25T'+t+':00Z'))),[true,true,true]);
+  check('an update is not usable before it is issued',SUBJECT.spcOutlookPeriod(day1('202612241630','202612241553'),1,at('15:00')),null);
+  check('a Day 1 more than 90 minutes from its start is rejected',['14:59','15:00'].map(t=>!!SUBJECT.spcOutlookPeriod(day1('202612241630','202612241455'),1,at(t))),[false,true]);
   check('last evening\'s Day 1 stays usable until 12 UTC', !!SUBJECT.spcOutlookPeriod({valid:'202612230100',expire:'202612231200',issue:'202612230050'},1,Date.parse('2026-12-23T05:00:00Z')),true);
   check('an old Day 2 cannot pass as the new Day 1', SUBJECT.spcOutlookPeriod(cycle(1,'202612221730'),1,night),null);
   check('invalid calendar date cannot roll forward', SUBJECT.spcUtcTime('202602301200'),null);
@@ -2477,9 +2487,10 @@ async function checkGridLoaderIsolation() {
   const ns=new Function(['var WEATHER_TZ="America/Chicago";',lift(/^var WEATHER_PARTS=.*$/m,'WEATHER_PARTS'),L('weatherParts'),
     lift(/^var WXSTORY_IMAGE=.*$/m,'WXSTORY_IMAGE'),lift(/^var RAIN_WINDOWS=\[[\s\S]*?^\];/m,'RAIN_WINDOWS'),lift(/^var RAIN_LAST_DAY=.*$/m,'RAIN_LAST_DAY'),L('weatherTime'),
     lift(/^var WINTER_DAYS=\[[\s\S]*?^\];/m,'WINTER_DAYS'),lift(/^var WINTER_THRESHOLDS=.*$/m,'WINTER_THRESHOLDS'),
-    ...['currentStories','rfcTime','rainfallFromIdentify','winterDemand','wpcTime','winterIssuanceOk','winterLayerCheck','winterGuidance','winterCategory','rainAmount','rainfallLine','winterLine','climateLine'].map(L)].join('\n')
-    +';var climate={fcHiLabel:""};return {rainfallLine,winterLine,climateLine,climate,currentStories,rfcTime,rainfallFromIdentify,winterDemand,wpcTime,winterIssuanceOk,winterLayerCheck,winterGuidance,winterCategory};')();
+    ...['currentStories','rfcTime','rainfallFromIdentify','winterDemand','wpcTime','winterIssuanceOk','winterLayerCheck','winterGuidance','winterCategory','rainAmount','rainEnd','rainfallNote','rainfallLine','storyForLink','winterLine','climateLine'].map(L)].join('\n')
+    +';var climate={fcHiLabel:""};return {rainfallLine,rainfallNote,storyForLink,winterLine,climateLine,climate,currentStories,rfcTime,rainfallFromIdentify,winterDemand,wpcTime,winterIssuanceOk,winterLayerCheck,winterGuidance,winterCategory};')();
   const t0=Date.parse('2026-11-15T04:00:00Z'), S=t0/1000, H=3600000;
+  const plain=t=>t.replace(/[\u00a0\u202f]/g,' ');
   const img=n=>'https://www.weather.gov/images/lsx/wxstory/Tab'+n+'FileL.png';
   const st=ns.currentStories([
     {start:S-3600,end:S+7200,order:5,title:'Warming Trend',description:'Dry.',image:img(5)},
@@ -2487,6 +2498,13 @@ async function checkGridLoaderIsolation() {
     {start:S-60,end:S+60,order:2,title:'Second',image:img(2)}
   ],t0);
   check('story: only graphics valid now, in office order',st.map(x=>x.title).join(),'Second,Warming Trend');
+  check('story: the outlook links the graphic that ends first',ns.storyForLink(st).title,'Second');
+  // Dec 24 2026: the office listed Christmas Day first while Christmas Eve was still current.
+  const eve=at=>ns.storyForLink(ns.currentStories([['Christmas Day Climatology and Forecast','2026-12-26T01:00:00Z',1],['Travel','2026-12-27T22:19:00Z',2],['Christmas Eve Forecast','2026-12-25T07:20:00Z',4]]
+    .map(([title,end,order])=>({start:Date.parse('2026-12-24T07:20:00Z')/1000,end:Date.parse(end)/1000,order,title,image:img(order)})),Date.parse(at))).title;
+  check('story: the link moves on when that graphic ends',['2026-12-24T16:30:00Z','2026-12-25T07:19:59Z','2026-12-25T07:20:00Z'].map(eve),['Christmas Eve Forecast','Christmas Eve Forecast','Christmas Day Climatology and Forecast']);
+  const tie=[{title:'A',end:5},{title:'B',end:5}];
+  check('story: a tie keeps the office order, and no story has no link',[ns.storyForLink(tie).title,ns.storyForLink([]),ns.storyForLink(null)],['A',null,null]);
   check('story: an expired graphic is not counted as bad data',st.invalid,0);
   const bad=ns.currentStories([{start:'x',end:S+60,title:'T',image:img(1)},{start:S,end:S+60,title:'',image:img(1)},{start:S,end:S+60,title:'T',image:'https://evil.example/x.png'},{start:S+10,end:S,title:'T',image:img(1)}],t0);
   check('story: unreadable times, missing titles, foreign images and reversed windows are counted',[bad.length,bad.invalid].join(),'0,4');
@@ -2502,7 +2520,17 @@ async function checkGridLoaderIsolation() {
   const R=['nws_precip_last24hours_conus','nws_precip_last3days_conus','nws_precip_last7days_conus'];
   const good=ns.rainfallFromIdentify([fp(R[0],'11/15/2026 3:00:00 AM'),px(R[0],'0.12'),fp(R[1],'11/14/2026 12:00:00 PM'),px(R[1],'0'),fp(R[2],'11/14/2026 12:00:00 PM'),px(R[2],'1.5')],t0);
   check('rainfall: three verified windows, zero is a real zero',[good.known,good.windows.map(w=>w.inches).join('|')].join(),'3,0.12|0|1.5');
-  check('rainfall: the closed card says every amount',ns.rainfallLine(good),'0.12″ last 24 hours · 0.00″ last 3 days · 1.50″ last 7 days');
+  const newer='The 24-hour figure is newer than the 3- and 7-day totals.';
+  check('rainfall: the closed card says every amount',plain(ns.rainfallLine(good,t0)),'0.12″ last 24 hours (to 9 PM) · 0.00″ 3 days, 1.50″ 7 days (to 6 AM)\n'+newer);
+  check('rainfall: an end on an earlier day names the day',plain(ns.rainfallLine(good,t0+4*H)),'0.12″ last 24 hours (to Sat 9 PM) · 0.00″ 3 days, 1.50″ 7 days (to Sat 6 AM)\n'+newer);
+  // Dec 23 2026: a newer 24-hour figure read higher than the 3-day total. Both are official, so say why.
+  const rain=(h24,d3,d7,ends=['11:00:00 PM','12:00:00 PM','12:00:00 PM'])=>ns.rainfallFromIdentify([h24,d3,d7].flatMap((v,i)=>[fp(R[i],'12/23/2026 '+ends[i]),px(R[i],v)]),Date.parse('2026-12-23T23:31:00Z'));
+  const odd=rain('0.07','0.04','0.08');
+  check('rainfall: a larger, newer 24-hour figure is explained',plain(ns.rainfallLine(odd,Date.parse('2026-12-23T23:31:00Z'))),'0.07″ last 24 hours (to 5 PM) · 0.04″ 3 days, 0.08″ 7 days (to 6 AM)\n'+newer);
+  check('rainfall: the official amounts are untouched',odd.windows.map(w=>w.inches),[0.07,0.04,0.08]);
+  check('rainfall: totals that agree, or read the same, need no note',[rain('0.00','0.04','0.08'),rain('0.04','0.04','0.08'),rain('0.0433','0.0431','0.08')].map(ns.rainfallNote),['','','']);
+  check('rainfall: a figure that is not newer is never called newer',ns.rainfallNote(rain('0.07','0.04','0.08',['12:00:00 PM','12:00:00 PM','12:00:00 PM'])),'');
+  check('rainfall: long windows with different ends each keep their own',plain(ns.rainfallLine(rain('0.01','0.04','0.08',['11:00:00 PM','12:00:00 PM','6:00:00 AM']),Date.parse('2026-12-23T23:31:00Z'))),'0.01″ last 24 hours (to 5 PM) · 0.04″ 3 days (to 6 AM), 0.08″ 7 days (to 12 AM)');
   const gaps=ns.rainfallFromIdentify([fp(R[0],'11/14/2026 10:00:00 PM'),px(R[0],'0.1'),fp(R[1],'11/14/2026 12:00:00 PM'),px(R[1],'NoData'),fp(R[2],'nonsense'),px(R[2],'2')],t0);
   check('rainfall: stale, NoData and undated windows are gaps, never 0.00"',[gaps.known,gaps.windows.map(w=>w.inches===null?'gap':w.inches).join('|')].join(),'0,gap|gap|gap');
   check('rainfall: a gap has no closed line',[ns.rainfallLine(gaps),ns.rainfallLine(null)],['','']);
@@ -2512,6 +2540,7 @@ async function checkGridLoaderIsolation() {
   const stormDay=[fp(R[0],'12/23/2026 5:00:00 PM'),px(R[0],'-10000'),fp(D,'12/23/2026 12:00:00 PM'),px(D,'0.0433071'),fp(R[1],'12/23/2026 12:00:00 PM'),px(R[1],'0.0433071'),fp(R[2],'12/23/2026 12:00:00 PM'),px(R[2],'0.102362')];
   const day24=ns.rainfallFromIdentify(stormDay,storm);
   check('rainfall: the latest complete day stands in for a missing rolling window, under its own end time',[day24.known,day24.windows[0].inches,day24.windows[0].label.replace(/\s/g,' ')].join(),'3,0.0433071,24 h ending Wed 6 AM');
+  check('rainfall: the stand-in keeps its own label in the closed line',plain(ns.rainfallLine(day24,storm)),'0.04″ 24 h ending Wed 6 AM · 0.04″ 3 days, 0.10″ 7 days (to 6 AM)');
   check('rainfall: a real rolling value is never replaced',ns.rainfallFromIdentify(stormDay.map((r,i)=>i===1?px(R[0],'0.2'):r),storm).windows[0].label,'Last 24 hours');
   check('rainfall: an old daily analysis cannot stand in',ns.rainfallFromIdentify(stormDay,storm+48*H).windows[0].inches,null);
   check('rainfall: a malformed response is not "no rain"',ns.rainfallFromIdentify({},t0),null);

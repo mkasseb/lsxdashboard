@@ -22,13 +22,13 @@ function stamp(ms) {
   const offset = (Date.parse(wall+'Z')-ms)/60000;
   return wall+(offset<0?'-':'+')+String(Math.abs(offset)/60).padStart(2,'0')+':00';
 }
+const utcStamp=t=>new Date(t).toISOString().replace(/[-:TZ]/g,'').slice(0,12);
 function attrs(now, day, issueOffset=0) {
   const d=new Date(now);
   let start=Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate(),12);
   if(start>now) start-=24*H;
   start+=(day-1)*24*H;
-  const utc=t=>new Date(t).toISOString().replace(/[-:TZ]/g,'').slice(0,12);
-  return {valid:utc(start),expire:utc(start+24*H),issue:utc(now-H+issueOffset)};
+  return {valid:utcStamp(start),expire:utcStamp(start+24*H),issue:utcStamp(now-H+issueOffset)};
 }
 function layer(now, periods, unit='wmoUnit:mm') {
   return {uom:unit,values:periods.map(([start,duration,value])=>({validTime:new Date(now+start*H).toISOString()+'/PT'+duration+'H',value}))};
@@ -314,8 +314,10 @@ async function open(c, width=390) {
         if(u.searchParams.get('f')==='geojson'&&c.areaSpc){
           const d=[1,9,17].indexOf(id)+1, shapes=c.areaSpc[d];
           if(!shapes)return reply({},503);
-          return reply({type:'FeatureCollection',features:shapes.map(({dn,coordinates,stale,early})=>({
-            type:'Feature',properties:{dn,...attrs(c.now+(early?24*H:stale?-24*H:0),d,early?-24*H:0)},
+          return reply({type:'FeatureCollection',features:shapes.map(({dn,coordinates,stale,early,pending})=>({
+            type:'Feature',properties:{dn,...attrs(c.now+(early?24*H:stale?-24*H:0),d,early?-24*H:0),
+              // Issued minutes ago, in effect from a time still ahead.
+              ...(pending?{valid:utcStamp(c.now+34*60000),issue:utcStamp(c.now-3*60000)}:{})},
             geometry:{type:'Polygon',coordinates}
           }))});
         }
@@ -1171,6 +1173,28 @@ async function main() {
       assert(await page.locator('#olStory').isVisible());await expectText(page,'#olStory a',/Upcoming Warming Trend/);
       assert.equal(await page.evaluate(()=>feedChecks.story.status),'ready');
     });
+    // Dec 24 2026: the office listed Christmas Day first while Christmas Eve was still current.
+    await run('the outlook links the Weather Story that ends first and lands on it',config('story order',{story:[
+      {title:'Christmas Day Climatology and Forecast',start:-9,end:32,n:1},{title:'Travel Weather',start:-9,end:78,n:2},{title:'Christmas Eve Forecast',start:-9,end:0.2,n:4}]}),async({page})=>{
+      await expectText(page,'#olStory a',/^Christmas Eve Forecast$/);
+      assert.deepEqual(await page.locator('#story figcaption strong').allInnerTexts(),['Christmas Day Climatology and Forecast','Travel Weather','Christmas Eve Forecast'],'The card keeps the office order');
+      await page.click('#storyCard .context-toggle');assert(await page.locator('#story').isHidden());
+      for(let i=0;i<2;i++){   // closed, then already open
+        await page.evaluate(()=>scrollTo(0,0));await page.click('#olStory a');
+        await page.waitForFunction(()=>{const f=[...document.querySelectorAll('.story-item')].at(-1).getBoundingClientRect();return f.height>0&&f.top>=0&&f.top<innerHeight/2||f.height>0&&scrollY+innerHeight>=document.documentElement.scrollHeight-2;});
+        assert.equal(await page.locator('#storyCard .context-toggle').getAttribute('aria-expanded'),'true');
+      }
+      await page.clock.runFor(13*60000);
+      await expectText(page,'#olStory a',/^Christmas Day/);
+    });
+    for(const [name,condition] of [['with no sky condition',''],['with a null sky condition',null]])
+      await run('a reading '+name+' shows neither a dash nor a weather picture',config(name,{condition}),async({page})=>{
+        await page.locator('#current .cc-temp').waitFor();
+        assert.equal(await page.locator('#current .cc-desc').count(),0);
+        assert.equal(await page.locator('#current .cc-icon img').count(),0,'A picture would name a sky nobody reported');
+        assert.doesNotMatch(await page.locator('#current .cc-main').innerText(),/—|clear|cloudy|sunny/i);
+        assert.match(await page.locator('#current .cc-temp').innerText(),/^-?\d+°$/);
+      });
     for(const [name,extra,state] of [['outage',{storyDown:true},'unavailable'],['malformed XML',{storyMalformed:true},'unavailable'],['all entries unreadable',{story:[{title:'',start:-1,end:5}]},'unavailable'],['one bad entry',{story:[{title:'Good',start:-1,end:5,n:2},{title:'Bad',start:-1,end:5,image:'https://evil.example/x.png'}]},'partial']])
       await run('Weather Story '+name+' is a visible gap, not a quiet day',config('story '+name,extra),async({page})=>{
         await page.waitForFunction(state=>feedChecks.story.status===state,state);
@@ -1193,6 +1217,18 @@ async function main() {
     await run('observed rainfall shows three windows with their own reference times',config('rain'),async({page})=>{
       await expectText(page,'#rain',/Last 24 hours[\s\S]*0\.12″[\s\S]*Last 3 days[\s\S]*0\.50″[\s\S]*Last 7 days[\s\S]*1\.25″/);
       assert.equal(await page.evaluate(()=>feedChecks.rainfall.status),'ready');
+    });
+    await run('a newer, larger 24-hour rainfall is explained in the open and closed card',config('rain disagree',{rain:{h24:0.07,d3:0.04,d7:0.08}}),async({page})=>{
+      const note=/The 24-hour figure is newer than the 3- and 7-day totals\./;
+      await page.waitForFunction(()=>feedChecks.rainfall.status==='ready');
+      if(await page.locator('#rain').isHidden())await page.click('#rainCard .context-toggle');
+      await expectText(page,'#rain',note);await expectText(page,'#rain',/0\.07″[\s\S]*0\.04″[\s\S]*0\.08″/);
+      await page.click('#rainCard .context-toggle');
+      await expectText(page,'#rainCardLine',note);await expectText(page,'#rainCardLine',/0\.07″ last 24 hours \(to .*\) · 0\.04″ 3 days, 0\.08″ 7 days \(to /);
+      for(const width of [320,390]){
+        await page.setViewportSize({width,height:844});
+        assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1&&rainCardLine.scrollWidth<=rainCardLine.clientWidth),'The closed line fits at '+width);
+      }
     });
     await run('a missing rainfall window is a gap, never 0.00 inches',config('rain gap',{rainNoData:['d3']}),async({page})=>{
       await page.waitForFunction(()=>feedChecks.rainfall.status==='partial');
