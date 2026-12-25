@@ -164,14 +164,17 @@ var WeatherDesk=(function(){
   }
   function briefing(H,now){
     if(!dayAheadText(H,now)) return "";
-    const last=H[5], change=last.t-H[0].t;
-    const trend=Math.abs(change)<4?"Around "+last.t: (change>0?"Warming to ":change<=-10?"Dropping to ":"Cooling to ")+last.t;
-    const lead=trend+"° by "+hourWord(last.d,new Date(now));
+    const next=H.slice(0,6), away=h=>Math.abs(h.t-H[0].t);
+    // Name the reading farthest from now at the hour it is first reached. A peak or low can fall
+    // before the sixth hour. When a rise and a fall match, the later one is the bigger swing.
+    const far=Math.max(...next.map(away)), extreme=[...next].reverse().find(h=>away(h)===far).t;
+    const turn=far<4?next[5]:next.find(h=>h.t===extreme), change=turn.t-H[0].t;
+    const trend=far<4?"Around ":change>0?"Warming to ":change<=-10?"Dropping to ":"Cooling to ";
+    const lead=trend+turn.t+"° by "+hourWord(turn.d,new Date(now));
     const details=[];
-    const next=H.slice(0,6);
     const concern=next.find(h=>h.thund||h.wint)||next.find(h=>h.fog||h.mph>=25);
     if(concern) details.push((concern.thund||concern.wint||concern.fog?concern.condition:"Strong winds")+" around "+hourWord(concern.d,new Date(now)));
-    else if(last.condition) details.push(last.condition);
+    else if(turn.condition) details.push(turn.condition);
     if(feedState(feedChecks.daily,now,FEEDS.daily.age)==="ready"){
       const tomorrow=weatherParts(weatherDay(now).getTime()+86400000).key;
       const day=smart.days?.find(d=>d.day&&forecastCalendarKey(d.day)===tomorrow)?.day;

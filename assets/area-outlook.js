@@ -34,6 +34,39 @@ function describeOutlookArea(levels,level){
   return {where,towns:listWords(towns.sort((a,b)=>a.includes(",")-b.includes(",")))};
 }
 
+/* True when an NWS message names places and none of them is this town's. It reads the region names
+   above plus "north/south of" the Missouri River and I-70, the two lines NWS St. Louis uses most.
+   Any other wording counts as possibly here, because the quoted message states its own place. */
+function messageElsewhere(text,place){
+  if(!text||!Number.isFinite(place?.lat)||!Number.isFinite(place?.lon)) return false;
+  // Both lines run close to these latitudes across the area. "Along" reaches about 20 miles.
+  for(const [line,lat] of [["the Missouri River",38.7],["(?:I-?|Interstate )70",38.8]]){
+    const side=text.match(new RegExp("\\b(north|south) of "+line+"\\b","i"))?.[1].toLowerCase();
+    if(side&&(side==="north"?lat-place.lat:place.lat-lat)>.3) return true;
+  }
+  if(/\bmetro\b/i.test(text)) return false;
+  const way="(?:(?:north|south)(?:east|west)?|east|west|mid)(?:ern)?(?:[ -]central)?|central";
+  const named=[...text.matchAll(new RegExp("((?:\\b(?:"+way+")(?:,? and |,? or |, | into |/|[ -]))*)\\b(Missouri|Illinois)\\b(?! River)","gi"))];
+  if(!named.length) return false;
+  // The town's own state settles a river town, whose nearest listed town can be across the water.
+  const own=/, (MO|IL)\b/.exec(place.name||"")?.[1], stateOf=name=>/Illinois|East/.test(name)?"IL":"MO";
+  let home,best=Infinity;
+  for(const {name,towns} of OUTLOOK_REGIONS) if(!own||stateOf(name)===own) for(const t of towns){
+    const far=Math.hypot(t.lat-place.lat,(t.lon-place.lon)*.78);
+    if(far<best){best=far;home=name;}
+  }
+  const direction=home==="the St. Louis metro"?"east-central":home==="the Metro East"?"southwest":home.split(" ")[0];
+  return !named.some(([,ways,state])=>{
+    if((state.toLowerCase()==="illinois"?"IL":"MO")!==stateOf(home)) return false;
+    const said=ways.toLowerCase().match(new RegExp(way,"g"))||[];
+    // "Eastern Missouri" takes in the northeast, east-central and southeast parts.
+    return !said.length||said.some(w=>{
+      w=w.replace("ern","").replace(" ","-").replace("mid","central");
+      return direction===w||/^(north|south|east|west)$/.test(w)&&direction.includes(w);
+    });
+  });
+}
+
 /* What earns the headline. Scores of 70 and up are hazards and lead from any place. From 50 to 69 is
    worth a headline only for the place the page is about. Below 50 is ordinary weather: it fills the
    line on a quiet day and never outranks an NWS message about a hazard. */

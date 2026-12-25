@@ -493,6 +493,61 @@ async function checkFrontDay(start){
   console.log('PASS front day: the town leads with its own snow, rain and snow rounds stay separate');
 }
 
+/* December 25, 2026: the town led with a quiet message while NWS flagged fire danger, and the
+   headline said 47° by 5pm over an hourly forecast that reached 50° at 2pm. */
+async function checkTownLead(start){
+  const noon=Date.parse('2026-12-25T18:26:00Z');
+  const mild='With a warmup today temperatures will remain above average into next week.';
+  const wet='The next opportunity for light rain will be Saturday night, mainly along/south of I-44 in MO and I-55 in IL.';
+  const fire='Elevated Fire Danger is forecast at times this afternoon along/south of the Missouri River.';
+  const bulletin=(...lines)=>'AFDLSX\nNational Weather Service St Louis MO\n.KEY MESSAGES...\n\n'+lines.map(l=>'- '+l).join('\n\n')+
+    '\n\n&&\n.SHORT TERM...\nSynthetic discussion.\n&&';
+  const day=[43,48,50,49,50,47];
+  const c=config('town lead',{search:'?lat=38.79700&lon=-90.78600&place=Lake+St.+Louis%2C+MO&kind=city',storage:{lsxDeskScope:'town'},now:noon,
+    hours:day.map(t=>[t,0,'Mostly Sunny']),temp:47,condition:'Mostly Cloudy',afdText:bulletin(mild,wet,fire),maps:true});
+  for(const width of [320,390,1440]){
+    const s=await start(c,width),p=s.page, lead=text=>p.waitForFunction(t=>document.querySelector('#townTeaser span').textContent===t,text);
+    try{
+      await lead(fire);
+      await p.waitForFunction(()=>document.querySelector('#dayAheadText strong'));
+      assert.match(await p.textContent('#dayAheadText'),/^Warming to 50° by 2pm · Mostly Sunny · Tomorrow’s high/);
+      for(const theme of ['light','dark']){
+        await p.evaluate(t=>applyTheme(t),theme);
+        assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),theme+' fits at '+width);
+        if(process.env.DESK_ARTIFACTS) await p.screenshot({path:process.env.DESK_ARTIFACTS+'/town-lead-'+width+'-'+theme+'.png'});
+      }
+      if(width===390){
+        const say=(temps,at)=>p.evaluate(({temps,at})=>{
+          const start=Math.floor(at/3600000)*3600000;
+          return WeatherDesk.briefing(bottomLineHours(temps.map((t,i)=>({startTime:new Date(start+i*3600000).toISOString(),endTime:new Date(start+(i+1)*3600000).toISOString(),
+            temperature:t,probabilityOfPrecipitation:{value:0},shortForecast:'Sky '+i}))),at).split(' · ').slice(0,2).join(' · ');
+        },{temps,at:at||noon});
+        for(const [temps,wanted] of [
+          [day,'Warming to 50° by 2pm · Sky 2'],
+          [[43,45,46,47,48,50],'Warming to 50° by 5pm · Sky 5'],
+          [[50,49,47,46,45,44],'Cooling to 44° by 5pm · Sky 5'],
+          [[60,57,55,53,51,50],'Dropping to 50° by 5pm · Sky 5'],
+          [[50,47,44,45,48,50],'Cooling to 44° by 2pm · Sky 2'],
+          [[60,55,49,52,56,58],'Dropping to 49° by 2pm · Sky 2'],
+          [[43,46,50,50,50,50],'Warming to 50° by 2pm · Sky 2'],
+          [[45,50,48,45,42,40],'Cooling to 40° by 5pm · Sky 5'],
+          [[45,50,52,48,44,41],'Warming to 52° by 2pm · Sky 2'],
+          [[47,49,50,49,48,47],'Around 47° by 5pm · Sky 5']
+        ]) assert.equal(await say(temps),wanted,temps.join(' '));
+        // Midnight on November 1: the turning point is in the hour that happens twice.
+        const fall=Date.parse('2026-11-01T05:10:00Z');
+        assert.match(await say([50,47,44,47,49,50],fall),/^Cooling to 44° by 1\sAM CST/);
+        assert.match(await say([50,44,45,47,49,50],fall),/^Cooling to 44° by 1\sAM CDT/);
+        // Quincy is far north of the Missouri River, so the earlier choice stands there.
+        await p.evaluate(()=>setLocation({name:'Quincy, IL',lat:39.936,lon:-91.41,precision:'representative'},{save:true}));
+        await lead(wet);
+      }
+      assert.deepEqual(s.errors,[]);
+    }finally{await s.context.close();}
+  }
+  console.log('PASS town lead: NWS hazard for today, and the turning point with its own hour');
+}
+
 /* One "Next 24 hours" section, header-row disclosures, and what a cell says while it waits. */
 async function checkShorterPage(start){
   for(const width of [390,1440]){
@@ -617,6 +672,7 @@ async function checkScene(start){
 async function checkDesk(start=open){
   await checkTownSummary(start);
   await checkFrontDay(start);
+  await checkTownLead(start);
   await checkShorterPage(start);
   await checkScene(start);
   await require('./area-outlook-tests')(start);
@@ -808,6 +864,7 @@ async function checkDesk(start=open){
   }
 }
 module.exports=checkDesk;
+module.exports.checkTownLead=checkTownLead;
 if(require.main===module)(async()=>{
   const browser=await require('playwright').chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:['--enable-unsafe-swiftshader']});
   setBrowser(browser);

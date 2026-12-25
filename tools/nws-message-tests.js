@@ -2,7 +2,7 @@
 'use strict';
 // Offline parsing/freshness contracts, including authentic carried-forward LSX messages.
 const fs=require('node:fs'),assert=require('node:assert/strict');
-const {afdKeyMessages,nwsTextTime,nwsLocalPeriod,townLeadMessage,areaLeadMessage,areaFlaggedMessages,nwsMessageEnd,nwsMessageEnds,nwsSplitMessages,bottomLineHours}=new Function(fs.readFileSync('assets/weather-contracts.js','utf8')+fs.readFileSync('assets/weather-core.js','utf8')+';return {afdKeyMessages,nwsTextTime,nwsLocalPeriod,townLeadMessage,areaLeadMessage,areaFlaggedMessages,nwsMessageEnd,nwsMessageEnds,nwsSplitMessages,bottomLineHours};')();
+const {afdKeyMessages,nwsTextTime,nwsLocalPeriod,townLeadMessage,areaLeadMessage,areaFlaggedMessages,nwsTodayHazards,nwsMessageEnd,nwsMessageEnds,nwsSplitMessages,bottomLineHours}=new Function(fs.readFileSync('assets/weather-contracts.js','utf8')+fs.readFileSync('assets/weather-core.js','utf8')+';return {afdKeyMessages,nwsTextTime,nwsLocalPeriod,townLeadMessage,areaLeadMessage,areaFlaggedMessages,nwsTodayHazards,nwsMessageEnd,nwsMessageEnds,nwsSplitMessages,bottomLineHours};')();
 const recorded=require('./fixtures/weather/nws-afd-recorded.json'),now=Date.parse(recorded.verifiedAt),H=3600000;
 const expected=[
  'Near-record warmth and predominantly dry weather is forecast into early next week.',
@@ -207,6 +207,37 @@ assert.equal(nwsLocalPeriod(data,check,now+H,H),null,'Expired local period withh
   assert.equal(leads('Elevated fire danger is expected Saturday afternoon.',issued),0);
   assert.equal(leads('Elevated fire danger is expected tomorrow.',issued),0);
   assert.equal(leads('Elevated fire danger is expected next Friday.',issued),0);
+  // The town: tornado, then weather in its own forecast, then a hazard NWS flags for today.
+  const hazards=list=>nwsTodayHazards(list,issued,Date.parse(midday)), town=(list,hours=at('Cloudy'))=>townLeadMessage(list,hours,hazards(list));
+  assert.equal(town([wet,mild,fire]),fire);
+  assert.equal(town([later,fire]),fire,'today comes before a serious hazard on a later day');
+  assert.equal(town([fire,slick],at('Snow')),slick,'snow in the town forecast comes first');
+  assert.equal(town([fire,'Tornadoes are possible Saturday.']),'Tornadoes are possible Saturday.');
+  const faint='There remains a low threat for thunderstorms today.';
+  assert.equal(town([fire,faint],at('Thunderstorms')),faint,'even a low threat comes first when this town has storms');
+  assert.equal(town([wet,later]),townLeadMessage([wet,later],at('Cloudy')),'nothing for today keeps the earlier choice');
+  // One town: a message that places its hazard elsewhere is not about this one.
+  const messageElsewhere=new Function(fs.readFileSync('assets/area-outlook.js','utf8')+';return messageElsewhere')();
+  const places={lake:['Lake St. Louis, MO (home)',38.797,-90.786],city:['St. Louis, MO',38.627,-90.199],east:['East St. Louis, IL',38.625,-90.151],
+    columbia:['Columbia, MO',38.952,-92.334],quincy:['Quincy, IL',39.936,-91.41],farmington:['Farmington, MO',37.781,-90.422],salem:['Salem, IL',38.627,-88.946]};
+  const covers=text=>Object.keys(places).filter(k=>{const [name,lat,lon]=places[k];return !messageElsewhere(text,{name,lat,lon});}).join(' ');
+  const all=Object.keys(places).join(' ');
+  for(const [text,wanted] of [
+    [fire,'lake city east columbia farmington salem'],
+    ['Fog in southeast Missouri and southwest Illinois this morning.','east farmington'],
+    ['Fog in southeastern Missouri into south-central Illinois today.','farmington salem'],
+    ['Fog across west-central and southwest Illinois today.','east quincy'],
+    ['Fog across east central Missouri today.','lake city'],
+    ['Gusty winds in eastern Missouri today.','lake city farmington'],
+    ['Fog in Mid-Missouri today.','columbia'],
+    ['Fog in Missouri today.','lake city columbia farmington'],
+    ['Fog north of I-70 tonight.','lake city east columbia quincy salem'],
+    ['Fog in the St. Louis metro today.',all],
+    ['Fog along the Missouri River today.',all],
+    ['Fog today.',all]
+  ]) assert.equal(covers(text),wanted,text);
+  assert.equal(messageElsewhere('Fog in central Missouri today.',{name:'My location',lat:38.8,lon:-90.8}),true,'a device location has no state in its name');
+  assert.equal(messageElsewhere('Fog in central Missouri today.',null),false);
   assert.deepEqual(flag(['The severe threat is low today.','No snow is expected today.'],'2026-12-25T12:26-06:00'),[]);
 }
 console.log('PASS authentic carried-forward messages; section/product clocks; bullet formats and order; missing, malformed, stale and office mismatch; current local forecast fallback');

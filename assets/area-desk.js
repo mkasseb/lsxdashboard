@@ -512,7 +512,8 @@ var AreaDesk=WeatherDesk&&(function(){
     // The region leads with the message about the next 24 hours at its own airports.
     const local=ahead.hours(now);
     // Without any airport hours the plain NWS order stands, as before.
-    const pool=active.length&&local.some(h=>h.length)?areaFlaggedMessages(active,Math.min(m.issuedAt,m.sectionIssuedAt||Infinity),now):[];
+    const issuedAt=ok?Math.min(m.issuedAt,m.sectionIssuedAt||Infinity):0;
+    const pool=active.length&&local.some(h=>h.length)?areaFlaggedMessages(active,issuedAt,now):[];
     const flagged=pool.length?areaLeadMessage(pool,local):"";
     const first=flagged||(active.length?areaLeadMessage(active,local):"");
     // The outlook decides whether the messages or a forecast change leads.
@@ -520,10 +521,12 @@ var AreaDesk=WeatherDesk&&(function(){
     if(teaser.querySelector("span").textContent!==first) teaser.querySelector("span").textContent=first;
     const stale=m?.status==="stale"||(!ok&&m?.status==="ready");
     const fallback=!m?"Checking messages…":stale?"Regional messages are stale.":"Regional messages unavailable.";
-    // A town leads with the message about its own next 24 hours.
+    // A town leads with the message about its own next 24 hours, then with a hazard NWS flags for today
+    // unless the message places it somewhere else.
     const hourly=ok&&feedState(feedChecks.hourly,now,FEEDS.hourly.age)==="ready"?bottomLineHours(forecastWindowHours(smart.hourlyAll,24,now)):[];
     townTeaser.hidden=ok&&!active.length;
-    const townLead=ok?townLeadMessage(active,hourly):fallback, townText=townTeaser.querySelector("span");
+    const today=nwsTodayHazards(active,issuedAt,now).filter(t=>!messageElsewhere(t,current));
+    const townLead=ok?townLeadMessage(active,hourly,today):fallback, townText=townTeaser.querySelector("span");
     if(townText.textContent!==townLead) townText.textContent=townLead;
     townTeaser.querySelector("strong").textContent="Regional · NWS St. Louis"+(ok?" · "+
       (weatherParts(m.issuedAt).key===weatherParts(now).key?"":weatherTime(m.issuedAt,{weekday:"short"})+" ")+clock(m.issuedAt):"");
