@@ -2128,7 +2128,7 @@ function applyTheme(pref){
     b.title = "Theme: "+pref+" (tap to change)";
   }
   var meta=document.querySelector('meta[name="theme-color"]');
-  if(meta) meta.setAttribute("content", t==="light"?"#f1f2f3":"#0e0f11");
+  if(meta) meta.setAttribute("content", t!=="light"?"#0e0f11":/[?&]desk=0(&|$)/.test(location.search)?"#f1f2f3":"#ffffff");
   if(typeof updateRadarBase==="function") updateRadarBase();
   if(typeof updateStationBase==="function") updateStationBase();
 }

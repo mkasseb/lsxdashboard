@@ -13,7 +13,113 @@ const metro=['38.66,-90.65','38.93,-90.43','38.57,-90.16','38.89,-90.05','38.54,
   .map((point,i)=>({point,station:['KSUS','KSET','KCPS','KALN','KBLV'][i],grid:(30+i)+',25'}));
 const sites=[...deskSites,...metro].map(s=>({...s,temp:57,next:62,pop:5,condition:'Clear',outlook:'Sunny',ahead:{}}));
 
+/* December 25, 2026: a clear Friday led with "Columbia · Feels like 20° Sun 7 AM". The metro page now
+   answers for St. Louis, and only a hazard takes the headline or the amber. */
+async function checkCallout(start){
+  const noon=Date.parse('2026-12-25T18:00:00Z'), H=3600000;
+  // The first hour is noon on Friday, so hour 3 is the warmest and hour 15 the coldest of a normal day.
+  const day=(high,low)=>i=>Math.round((high+low)/2+(high-low)/2*Math.cos((i-3)/12*Math.PI));
+  const mild=day(47,30), calm=i=>({temp:mild(i)});
+  const place=hours=>sites.map(x=>({...x,ahead:{hours:Array.from({length:168},(_,i)=>(hours[x.station]||calm)(i))}}));
+  const bulletin=(...lines)=>'AFDLSX\nNational Weather Service St Louis MO\n.KEY MESSAGES...\n\n'+lines.map(l=>'- '+l).join('\n\n')+
+    '\n\n&&\n.SHORT TERM...\nSynthetic discussion.\n&&';
+  const quiet='With a warmup today temperatures will remain above average into next week.';
+  const fire='Elevated Fire Danger is forecast at times this afternoon along/south of the Missouri River.';
+  const c=config('metro callout',{search:'',now:noon,areaSpc:none,deskSites:place({}),afdText:bulletin(quiet)});
+  const s=await start(c,390),p=s.page, hero=p.locator('#areaNext'), teaser=p.locator('#areaTeaser');
+  const load=async(hours,extra={})=>{
+    s.change({...c,deskSites:place(hours),...extra});
+    await p.evaluate(()=>Promise.all([AreaDesk.refresh(true),loadAFD()]));
+    await p.waitForFunction(()=>!document.querySelector('#areaNext').textContent.includes('Checking')&&
+      !document.querySelector('#areaDataNote').textContent.startsWith('Checking'));
+  };
+  const tone=()=>hero.getAttribute('data-tone');
+  const amber=q=>p.evaluate(q=>{const e=document.querySelector(q),probe=document.createElement('i');e.append(probe);
+    probe.style.color='var(--lead,var(--amber))';const same=getComputedStyle(probe).color===getComputedStyle(e).color;probe.remove();return same;},q);
+  try{
+    // A quiet day names the last dry day, in ordinary text. A normal night is not a front.
+    await load({});
+    assert.match(await hero.innerText(),/^Dry through Monday\s+St\. Louis: 30° to 47° over the next three days\.$/);
+    assert.equal(await tone(),'calm');
+    assert.match(await p.innerText('#areaTiming'),/47° → 30°/,'the table still lists the overnight fall');
+    for(const theme of ['light','dark']){
+      await p.evaluate(t=>applyTheme(t),theme);
+      assert.equal(await amber('#areaNext strong'),false,'calm text is not amber in '+theme);
+    }
+    // Two airports away, 20° is only a table entry. Bitter cold leads from any place.
+    await load({KCOU:i=>({temp:day(40,20)(i)})});
+    assert.match(await hero.innerText(),/^Dry through Monday/);
+    assert.match(await p.innerText('#areaTiming'),/20°\s+Sat 2 AM/);
+    await load({KCOU:i=>({temp:day(25,5)(i)})});
+    assert.match(await hero.innerText(),/^Dry through Monday/,'5° leads only for St. Louis');
+    await load({KUIN:i=>({temp:day(16,0)(i)})});
+    assert.match(await hero.innerText(),/^Quincy · Feels like 0° Sat 2 AM/);
+    assert.equal(await tone(),'hazard');
+    for(const theme of ['light','dark']){
+      await p.evaluate(t=>applyTheme(t),theme);
+      assert.equal(await amber('#areaNext strong'),true,'a hazard is amber in '+theme);
+    }
+    await load({KSTL:i=>({temp:day(24,10)(i)})});
+    assert.match(await hero.innerText(),/^St\. Louis · Feels like 10° Sat 2 AM/);
+    await load({KSTL:i=>({temp:day(25,11)(i)})});
+    assert.match(await hero.innerText(),/^Dry through Monday/,'11° is not a headline');
+    // A fall that lasts into the next afternoon is a front.
+    const front=i=>({temp:i<=3?mild(i):Math.max(30,47-(i-3)*2)});
+    await load({KSTL:front});
+    assert.match(await hero.innerText(),/^St\. Louis · 47° Fri 3 PM → 30° Sat 12 AM/);
+    await load({KCOU:front});
+    assert.match(await hero.innerText(),/^Dry through Monday/,'a modest front elsewhere stays in the table');
+    // The front counts even when an ordinary night has the larger fall.
+    const hidden=i=>({temp:i<27?day(60,38)(i):Math.max(42,60-(i-27)*2)});
+    await load({KSTL:hidden});
+    assert.match(await hero.innerText(),/^St\. Louis · 60° Sat 3 PM → 42° Sun 12 AM/);
+    // The forecast ends before the next afternoon: a big swing like the nights before it is not a front.
+    const swings=i=>({temp:i<39?day(70,42)(i):day(74,42)(i)});
+    await load({KSTL:swings,KCOU:swings});
+    assert.match(await hero.innerText(),/^Dry through Monday/);
+    await load({KCOU:i=>({temp:i<51?mild(i):Math.max(15,47-(i-51)*3)})});
+    assert.match(await hero.innerText(),/^Columbia · 47° Sun 3 PM → 15° Mon 2 AM/,'a big late front still leads');
+    // An NWS hazard for today leads in its own words, with the next rain under it, until the period ends.
+    const wet=i=>({temp:mild(i),pop:i===30?40:5,text:i===30?'Chance Rain':'Clear'});
+    await load({KSTL:wet},{afdText:bulletin(quiet,fire)});
+    assert.equal((await hero.innerText()).trim(),'','one lead at a time');
+    assert.equal(await teaser.locator('span').innerText(),fire);
+    assert.match(await teaser.innerText(),/Next: Chance of rain Sat 6 PM/);
+    assert.equal(await teaser.getAttribute('data-tone'),'hazard');
+    const evening=noon+6*H+5*60000;
+    await p.clock.setSystemTime(new Date(evening));
+    await load({KSTL:i=>wet(i+6)},{now:evening,afdText:bulletin(quiet,fire)});
+    assert.match(await hero.innerText(),/^Chance of rain Sat 6 PM\s+Peaks at 40% in St\. Louis/);
+    assert.equal(await tone(),'calm');
+    assert(await teaser.isHidden());
+    await p.clock.setSystemTime(new Date(noon));
+    // "Dry" never replaces an NWS message about rain. That message is not a hazard, so it is not amber.
+    await load({},{afdText:bulletin('Light rain is possible in southeast Missouri on Sunday.')});
+    assert.match(await teaser.innerText(),/Light rain is possible/);
+    assert.equal(await teaser.getAttribute('data-tone'),'calm');
+    // The quiet line names the kind of weather that is forecast.
+    const slight=(pop,text)=>i=>({temp:mild(i),pop:i===30?pop:5,text:i===30?text:'Clear'});
+    await load({KSTL:slight(25,'Slight Chance Rain Showers')});
+    assert.match(await hero.innerText(),/^Slight chance of rain Sat 6 PM/);
+    await load({KSTL:slight(25,'Slight Chance Light Snow')});
+    assert.match(await hero.innerText(),/^Slight chance of precipitation Sat 6 PM/);
+    // Switching scope changes whose forecast leads, from the hours already loaded.
+    await load({KCOU:i=>({temp:day(25,5)(i)}),KFAM:slight(25,'Slight Chance Rain Showers')});
+    assert.match(await hero.innerText(),/^Dry through Monday/);
+    const changed=await p.evaluate(()=>{const before=document.querySelector('#areaNext strong').textContent;
+      document.querySelector('#areaSwitch').click();return [before,document.querySelector('#areaNext strong').textContent];});
+    assert.deepEqual(changed,['Dry through Monday','Columbia · Feels like 5° Sat 2 AM']);
+    await load({KFAM:slight(25,'Slight Chance Rain Showers')});
+    assert.match(await hero.innerText(),/^Slight chance of rain Sat 6 PM\s+Farmington/,'the wider region is not dry when one place is not');
+    assert.equal(await p.evaluate(()=>{document.querySelector('#areaSwitch').click();
+      return document.querySelector('#areaNext strong').textContent;}),'Dry through Monday');
+    assert.deepEqual(s.errors,[]);
+    console.log('PASS metro callout order, fronts, wording and tone');
+  }finally{await s.context.close();}
+}
+
 module.exports=async function checkOutlook(start){
+  await checkCallout(start);
   const c=config('area guidance',{search:'',now,areaSpc,deskSites:sites,timezone:'Asia/Tokyo'});
   const s=await start(c,390),p=s.page;
   const done=()=>p.waitForFunction(()=>!document.querySelector('#areaNext').textContent.includes('Checking')&&
@@ -129,3 +235,4 @@ module.exports=async function checkOutlook(start){
     console.log('PASS regional SPC intersections, independent alert status, partial feeds and local 72-hour changes');
   }finally{await s.context.close();}
 };
+module.exports.checkCallout=checkCallout;
