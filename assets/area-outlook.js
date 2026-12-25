@@ -39,15 +39,8 @@ function describeOutlookArea(levels,level){
    Any other wording counts as possibly here, because the quoted message states its own place. */
 function messageElsewhere(text,place){
   if(!text||!Number.isFinite(place?.lat)||!Number.isFinite(place?.lon)) return false;
-  // Both lines run close to these latitudes across the area. "Along" reaches about 20 miles.
-  for(const [line,lat] of [["the Missouri River",38.7],["(?:I-?|Interstate )70",38.8]]){
-    const side=text.match(new RegExp("\\b(north|south) of "+line+"\\b","i"))?.[1].toLowerCase();
-    if(side&&(side==="north"?lat-place.lat:place.lat-lat)>.3) return true;
-  }
-  if(/\bmetro\b/i.test(text)) return false;
   const way="(?:(?:north|south)(?:east|west)?|east|west|mid)(?:ern)?(?:[ -]central)?|central";
-  const named=[...text.matchAll(new RegExp("((?:\\b(?:"+way+")(?:,? and |,? or |, | into |/|[ -]))*)\\b(Missouri|Illinois)\\b(?! River)","gi"))];
-  if(!named.length) return false;
+  const region=new RegExp("((?:\\b(?:"+way+")(?:,? and |,? or |, | into |/|[ -]))*)\\b(Missouri|Illinois)\\b(?! River)","gi");
   // The town's own state settles a river town, whose nearest listed town can be across the water.
   const own=/, (MO|IL)\b/.exec(place.name||"")?.[1], stateOf=name=>/Illinois|East/.test(name)?"IL":"MO";
   let home,best=Infinity;
@@ -56,15 +49,32 @@ function messageElsewhere(text,place){
     if(far<best){best=far;home=name;}
   }
   const direction=home==="the St. Louis metro"?"east-central":home==="the Metro East"?"southwest":home.split(" ")[0];
-  return !named.some(([,ways,state])=>{
-    if((state.toLowerCase()==="illinois"?"IL":"MO")!==stateOf(home)) return false;
-    const said=ways.toLowerCase().match(new RegExp(way,"g"))||[];
-    // "Eastern Missouri" takes in the northeast, east-central and southeast parts.
-    return !said.length||said.some(w=>{
-      w=w.replace("ern","").replace(" ","-").replace("mid","central");
-      return direction===w||/^(north|south|east|west)$/.test(w)&&direction.includes(w);
+  // null when a part names no place, otherwise whether it can include this town.
+  function covers(part){
+    // Both lines run close to these latitudes across the area. "Along" reaches about 20 miles.
+    const sides=[["the Missouri River",38.7],["(?:I-?|Interstate )70",38.8]].map(([line,lat])=>{
+      const side=part.match(new RegExp("\\b(north|south) of "+line+"\\b","i"))?.[1].toLowerCase();
+      return side&&(side==="north"?lat-place.lat:place.lat-lat)<=.3;
+    }).filter(x=>x!=null);
+    if(sides.includes(false)) return false;
+    if(/\bmetro\b/i.test(part)) return true;
+    const named=[...part.matchAll(region)];
+    if(!named.length) return sides.length?true:null;
+    return named.some(([,ways,state])=>{
+      if((state.toLowerCase()==="illinois"?"IL":"MO")!==stateOf(home)) return false;
+      const said=ways.toLowerCase().match(new RegExp(way,"g"))||[];
+      // "Eastern Missouri" takes in the northeast, east-central and southeast parts.
+      return !said.length||said.some(w=>{
+        w=w.replace("ern","").replace(" ","-").replace("mid","central");
+        return direction===w||/^(north|south|east|west)$/.test(w)&&direction.includes(w);
+      });
     });
-  });
+  }
+  // "North of I-70 in Missouri" is one place. "North of I-70 and in southeast Missouri" is two.
+  const parts=text.replace(/,? as well as /gi," and ").replace(/((?:\b70|River)(?: in (?:Missouri|Illinois))?),? and /gi,"$1|")
+    .replace(/,? and (?=(?:in|across|over|for|along|(?:parts|portions) of|(?:north|south) of)\b)|[.;] /gi,"|").split("|");
+  const found=parts.map(covers).filter(x=>x!=null);
+  return found.length>0&&!found.includes(true);
 }
 
 /* What earns the headline. Scores of 70 and up are hazards and lead from any place. From 50 to 69 is

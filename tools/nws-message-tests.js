@@ -232,6 +232,15 @@ assert.equal(nwsLocalPeriod(data,check,now+H,H),null,'Expired local period withh
     ['Fog in Mid-Missouri today.','columbia'],
     ['Fog in Missouri today.','lake city columbia farmington'],
     ['Fog north of I-70 tonight.','lake city east columbia quincy salem'],
+    // Each named place is read alone, so one that misses the town cannot hide one that covers it.
+    ['Dense fog is expected north of I-70 and in southeast Missouri this morning.','lake city east columbia quincy farmington salem'],
+    ['Fog in southeast Missouri and north of I-70 this morning.','lake city east columbia quincy farmington salem'],
+    ['Fog north of I-70 and southeast Missouri this morning.','lake city east columbia quincy farmington salem'],
+    ['Fog in central Missouri as well as across southwest Illinois today.','east columbia'],
+    ['Fog in west-central Illinois today. Gusty winds in southeast Missouri.','quincy farmington'],
+    ['Fog north of I-70 in Missouri this morning.','lake city columbia'],
+    ['Fog north of I-70 in Missouri and south of I-70 in Illinois today.','lake city east columbia salem'],
+    ['Fire danger along and south of the Missouri River today.','lake city east columbia farmington salem'],
     ['Fog in the St. Louis metro today.',all],
     ['Fog along the Missouri River today.',all],
     ['Fog today.',all]
