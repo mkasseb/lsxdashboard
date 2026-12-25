@@ -34,6 +34,49 @@ function describeOutlookArea(levels,level){
   return {where,towns:listWords(towns.sort((a,b)=>a.includes(",")-b.includes(",")))};
 }
 
+/* True when an NWS message names places and none of them is this town's. It reads the region names
+   above plus "north/south of" the Missouri River and I-70, the two lines NWS St. Louis uses most.
+   Any other wording counts as possibly here, because the quoted message states its own place. */
+function messageElsewhere(text,place){
+  if(!text||!Number.isFinite(place?.lat)||!Number.isFinite(place?.lon)) return false;
+  const way="(?:(?:north|south)(?:east|west)?|east|west|mid)(?:ern)?(?:[ -]central)?|central";
+  const region=new RegExp("((?:\\b(?:"+way+")(?:,? and |,? or |, | into |/|[ -]))*)\\b(Missouri|Illinois)\\b(?! River)","gi");
+  // The town's own state settles a river town, whose nearest listed town can be across the water.
+  const own=/, (MO|IL)\b/.exec(place.name||"")?.[1], stateOf=name=>/Illinois|East/.test(name)?"IL":"MO";
+  let home,best=Infinity;
+  for(const {name,towns} of OUTLOOK_REGIONS) if(!own||stateOf(name)===own) for(const t of towns){
+    const far=Math.hypot(t.lat-place.lat,(t.lon-place.lon)*.78);
+    if(far<best){best=far;home=name;}
+  }
+  const direction=home==="the St. Louis metro"?"east-central":home==="the Metro East"?"southwest":home.split(" ")[0];
+  // null when a part names no place, otherwise whether it can include this town.
+  function covers(part){
+    // Both lines run close to these latitudes across the area. "Along" reaches about 20 miles.
+    const sides=[["the Missouri River",38.7],["(?:I-?|Interstate )70",38.8]].map(([line,lat])=>{
+      const side=part.match(new RegExp("\\b(north|south) of "+line+"\\b","i"))?.[1].toLowerCase();
+      return side&&(side==="north"?lat-place.lat:place.lat-lat)<=.3;
+    }).filter(x=>x!=null);
+    if(sides.includes(false)) return false;
+    if(/\bmetro\b/i.test(part)) return true;
+    const named=[...part.matchAll(region)];
+    if(!named.length) return sides.length?true:null;
+    return named.some(([,ways,state])=>{
+      if((state.toLowerCase()==="illinois"?"IL":"MO")!==stateOf(home)) return false;
+      const said=ways.toLowerCase().match(new RegExp(way,"g"))||[];
+      // "Eastern Missouri" takes in the northeast, east-central and southeast parts.
+      return !said.length||said.some(w=>{
+        w=w.replace("ern","").replace(" ","-").replace("mid","central");
+        return direction===w||/^(north|south|east|west)$/.test(w)&&direction.includes(w);
+      });
+    });
+  }
+  // "North of I-70 in Missouri" is one place. "North of I-70 and in southeast Missouri" is two.
+  const parts=text.replace(/,? as well as /gi," and ").replace(/((?:\b70|River)(?: in (?:Missouri|Illinois))?),? and /gi,"$1|")
+    .replace(/,? and (?=(?:in|across|over|for|along|(?:parts|portions) of|(?:north|south) of)\b)|[.;] /gi,"|").split("|");
+  const found=parts.map(covers).filter(x=>x!=null);
+  return found.length>0&&!found.includes(true);
+}
+
 /* What earns the headline. Scores of 70 and up are hazards and lead from any place. From 50 to 69 is
    worth a headline only for the place the page is about. Below 50 is ordinary weather: it fills the
    line on a quiet day and never outranks an NWS message about a hazard. */
@@ -251,7 +294,7 @@ function createAreaOutlook(sites,coverage,renderAlerts,renderMessages,place){
     const hold=!peak&&risks.includes(null)&&(loading||message);
     const best=candidates.sort((a,b)=>b.score-a.score||(b.name===focus)-(a.name===focus)||b.magnitude-a.magnitude||a.t-b.t)[0];
     // NWS leads a day without a headline when it flags a hazard, or when "dry" would contradict it.
-    const quoted=flagged||NWS_IMPACT.test(message)&&!NWS_DENIED.test(message)&&!(best?.score>=20);
+    const quoted=flagged||NWS_IMPACT.test(nwsStated(message))&&!NWS_DENIED.test(message)&&!(best?.score>=20);
     const lead=hold||quoted&&!(best?.score>=HEADLINE)?null:best;
     const status=[];
     if(risks.includes(null)) status.push("SPC outlook");

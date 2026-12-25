@@ -1263,7 +1263,10 @@ and every `danger` row. Only the rest can sit behind "Show N more".
 `#townTeaser` quotes. NWS bullet order speaks for the whole office, and on December 23 it led Lake
 St. Louis with a fading storm risk in Illinois while snow was in the town's own forecast. The order
 is: a tornado message, a message whose hazard is in this town's next 24 hourly periods (snow, ice,
-storms, then a drop of 18°F within four hours), then the older impact-word rule. A message that
+storms, then a drop of 18°F within four hours), then a hazard NWS flags for today, then the older
+impact-word rule. `messageElsewhere()` reads each named place alone and drops a hazard for today when none
+covers this town, so Quincy is not led by fire danger on the Missouri River. A phrase such as "very
+little chance for hazardous weather" is not a hazard; the rest of its message is still read. A message that
 calls its own threat low or decreased ranks below the others in its step. The words are always
 quoted exactly and never joined to the forecast. An overdue hourly feed gives no local match. The
 St. Louis area view uses the same rules through `areaLeadMessage()`, with the hourly forecasts of the five
