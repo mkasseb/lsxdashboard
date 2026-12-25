@@ -34,7 +34,11 @@ function describeOutlookArea(levels,level){
   return {where,towns:listWords(towns.sort((a,b)=>a.includes(",")-b.includes(",")))};
 }
 
-function createAreaOutlook(sites,coverage,renderAlerts,renderMessages){
+/* What earns the headline. Scores of 70 and up are hazards and lead from any place. From 50 to 69 is
+   worth a headline only for the place the page is about. Below 50 is ordinary weather: it fills the
+   line on a quiet day and never outranks an NWS message about a hazard. */
+const HAZARD=70, HEADLINE=50;
+function createAreaOutlook(sites,coverage,renderAlerts,renderMessages,place){
   "use strict";
   const get=id=>document.getElementById(id), hour=3600000;
   const when=t=>weatherTime(t,{weekday:"short",hour:"numeric"});
@@ -46,7 +50,7 @@ function createAreaOutlook(sites,coverage,renderAlerts,renderMessages){
   const headlineDay=(period,now)=>weatherParts(period.start).key!==weatherParts(now).key?dayLabel(period,now):
     weatherParts(now).hour>=18?"tonight":"today";
   const outlooks=[1,2,3].map(day=>({day}));
-  let loading=false, nextCheck=0, fallback="", lastRender="";
+  let loading=false, nextCheck=0, fallback="", flaggedMessage="", lastRender="";
   const fresh=(issued,now)=>WeatherContracts.sourceState(issued,now,WeatherContracts.policy.localForecastAge).state==="ready";
 
   // Query the complete product: an empty spatial query cannot prove its vintage.
@@ -120,8 +124,8 @@ function createAreaOutlook(sites,coverage,renderAlerts,renderMessages){
     const start=Math.floor(now/hour)*hour;
     const periods=fresh(s.hours?.issued,now)?forecastWindowHours(s.hours.periods,72,now):[];
     const gusts=fresh(s.gusts?.issued,now)?s.gusts.values:[];
-    const rows=[], cells={};
-    let peak, cold, drop, gust, storm, winter, wind;
+    const rows=[], cells={}, falls=[];
+    let peak, cold, gust, storm, winter, wind;
     for(const p of periods){
       const t=Date.parse(p.startTime), temp=p.temperature;
       if((t-start)%hour||Date.parse(p.endTime)!==t+hour||rows.at(-1)?.t===t) continue;
@@ -142,18 +146,29 @@ function createAreaOutlook(sites,coverage,renderAlerts,renderMessages){
       for(let i=rows.length-1;i>=0&&rows.length-i<=12;i--){
         const earlier=rows[i], delta=earlier.temp-temp;
         if(t-earlier.t!==(rows.length-i)*hour) break;
-        if(delta>=15&&(!drop||delta>drop.delta)) drop={from:earlier,t,temp,delta};
+        if(delta>=15) falls.push({from:earlier,t,temp,delta});
       }
       rows.push({t,temp,pop,g,mph});
     }
-    const offer=(score,t,text,action,magnitude=0)=>add({score,t,magnitude,text:s.name+" · "+text,action});
+    // A fall that the next afternoon undoes is a normal night, not a front. Near the end of the forecast
+    // there is no next afternoon to read, so only a 25° fall that also beats the night before counts.
+    const lasts=f=>{
+      const at=t=>rows.find(h=>h.t===t);
+      if(at(f.from.t+24*hour)) return rows.every(h=>h.t<f.t||h.t>f.from.t+24*hour||f.from.temp-h.temp>=15);
+      return f.delta>=25&&at(f.t-24*hour)?.temp-f.temp>=15;
+    };
+    const largest=list=>list.reduce((a,b)=>!a||b.delta>a.delta?b:a,null);
+    const front=largest(falls.filter(lasts)), drop=front||largest(falls);
+    const offer=(score,t,text,action,magnitude=0)=>add({name:s.name,score,t,magnitude,text:s.name+" · "+text,action});
     const gaps={hourly:rows.length<72,precipitation:rows.some(h=>h.pop==null),wind:rows.some(h=>h.mph==null),
       gusts:!gusts.length||rows.some(h=>h.g==null)};
     const cell=(key,value,time,text)=>{(cells[key]||=[]).push({value,time});return text;};
+    const kind=peak&&!/snow|sleet|wintry|freezing/i.test(peak.text)&&/rain|shower|drizzle/i.test(peak.text)?"Rain":"Precipitation";
     if(peak&&peak.pop>=10){
-      const kind=/snow|sleet|wintry|freezing/i.test(peak.text)?"Precipitation":/rain|shower|drizzle/i.test(peak.text)?"Rain":"Precipitation";
-      const line=cell("rain",peak.pop+"%",when(peak.t),kind+" "+peak.pop+"% "+when(peak.t));
-      if(peak.pop>=30) offer(peak.pop>=60?35:20,peak.t,line,"Check timing before outdoor plans.",peak.pop);
+      cell("rain",peak.pop+"%",when(peak.t));
+      if(peak.pop>=30) add({score:peak.pop>=60?35:20,t:peak.t,magnitude:peak.pop,
+        text:(peak.pop>=55?kind+" likely ":"Chance of "+kind.toLowerCase()+" ")+when(peak.t),
+        action:"Peaks at "+peak.pop+"% in "+s.name+". Check timing before outdoor plans."});
     }else if(peak) cell("rain","Below 10%","");
     if(storm){
       // The percentage is for any precipitation, so it must not read as a chance of storms.
@@ -168,7 +183,7 @@ function createAreaOutlook(sites,coverage,renderAlerts,renderMessages){
     if(drop){
       const line=drop.from.temp+"° "+when(drop.from.t)+" → "+drop.temp+"° "+when(drop.t);
       cell("temp",drop.from.temp+"° → "+drop.temp+"°",when(drop.from.t)+" to "+when(drop.t));
-      offer(drop.delta>=25?79:55,drop.from.t,line,"Bring extra layers for the temperature drop.",drop.delta);
+      if(front) offer(drop.delta>=25?79:55,drop.from.t,line,"Bring extra layers for the temperature drop.",drop.delta);
     }else if(rows.length){
       const temps=rows.map(h=>h.temp);
       const low=Math.min(...temps), high=Math.max(...temps);
@@ -180,16 +195,30 @@ function createAreaOutlook(sites,coverage,renderAlerts,renderMessages){
     }else if(rows.length&&!gaps.hourly&&!gaps.gusts) cell("wind","Below 30 mph","");
     if(cold){
       const line=cell("chill",cold.value+"°",when(cold.t),"Feels like "+cold.value+"° "+when(cold.t));
-      offer(cold.value<=0?91:58,cold.t,line,"Cover exposed skin outdoors.",-cold.value);
+      // The table lists 20° and below. In a Missouri winter only bitter cold is news.
+      if(cold.value<=10) offer(cold.value<=0?91:58,cold.t,line,"Cover exposed skin outdoors.",-cold.value);
     }else if(rows.length&&!gaps.hourly&&!gaps.wind) cell("chill","Above 20°","");
+    if(!gaps.hourly&&!gaps.precipitation&&peak&&peak.pop<30){
+      const temps=rows.map(h=>h.temp), range=s.name+": "+Math.min(...temps)+"° to "+Math.max(...temps)+"° over the next three days.";
+      // The 72 hours usually end partway through a day. Name that day only if the rest of it is dry too.
+      const day=t=>weatherParts(t).key, last=rows.at(-1).t;
+      const later=new Map(s.hours.periods.map(p=>[Date.parse(p.startTime),precipChance(p.probabilityOfPrecipitation)]));
+      let end=last+hour;
+      while(day(end)===day(last)&&(later.get(end)??100)<20) end+=hour;
+      const dry=day(end)!==day(last)?last:rows.filter(h=>day(h.t)!==day(last)).at(-1).t;
+      // One place with a slight chance is enough to keep "Dry" off the wider region.
+      add(peak.pop<20?{score:5,t:start,magnitude:0,action:range,text:"Dry through "+weekday(dry)}:
+        {score:6,t:peak.t,magnitude:peak.pop,action:range,text:"Slight chance of "+kind.toLowerCase()+" "+when(peak.t)});
+    }
     const missing=Object.keys(gaps).filter(k=>gaps[k]);
     return {cells,missing};
   }
 
-  function paint(message=fallback){
-    fallback=message;
+  function paint(message=fallback,flagged=flaggedMessage){
+    fallback=message; flaggedMessage=flagged;
+    const focus=place?place():"";
     const now=Date.now(), risks=currentRisks(now), peak=strongest(risks);
-    const key=[Math.floor(now/hour),message,loading,...risks.map(r=>!!r),
+    const key=[Math.floor(now/hour),message,flagged,focus,loading,...risks.map(r=>!!r),
       ...sites.flatMap(s=>[fresh(s.hours?.issued,now),fresh(s.gusts?.issued,now)])].join("|");
     if(key===lastRender) return;
     lastRender=key;
@@ -210,7 +239,8 @@ function createAreaOutlook(sites,coverage,renderAlerts,renderMessages){
       return '<li data-level="'+r.level+'"><b>'+title+" · "+dayLabel(r.period,now)+"</b> "+detail+"</li>";
     });
     const rows=sites.map(s=>{
-      const row=summarize(s,now,c=>candidates.push(c));
+      // The metro page answers for St. Louis. Another place leads it only with a real hazard.
+      const row=summarize(s,now,c=>{if(!focus||s.name===focus||c.score>=HAZARD) candidates.push(c);});
       if(row.missing.length) missing.push(s.name);
       return '<tr role="row"><th role="rowheader" scope="row">'+esc(s.name)+(row.missing.length&&!loading?"<small>Incomplete data · "+row.missing.join(", ")+"</small>":"")+"</th>"+
         columns.map(([key,label])=>'<td role="cell" data-label="'+label+'">'+(row.cells[key]||[{value:loading?"Checking…":"Unavailable",time:""}])
@@ -219,7 +249,10 @@ function createAreaOutlook(sites,coverage,renderAlerts,renderMessages){
     // A cold or windy headline would hide a severe risk that has not arrived. Until SPC answers,
     // the NWS message leads. If neither is available after loading, local changes may lead.
     const hold=!peak&&risks.includes(null)&&(loading||message);
-    const lead=hold?null:candidates.sort((a,b)=>b.score-a.score||b.magnitude-a.magnitude||a.t-b.t)[0];
+    const best=candidates.sort((a,b)=>b.score-a.score||(b.name===focus)-(a.name===focus)||b.magnitude-a.magnitude||a.t-b.t)[0];
+    // NWS leads a day without a headline when it flags a hazard, or when "dry" would contradict it.
+    const quoted=flagged||NWS_IMPACT.test(message)&&!NWS_DENIED.test(message)&&!(best?.score>=20);
+    const lead=hold||quoted&&!(best?.score>=HEADLINE)?null:best;
     const status=[];
     if(risks.includes(null)) status.push("SPC outlook");
     if(missing.length) status.push("local forecasts");
@@ -229,7 +262,11 @@ function createAreaOutlook(sites,coverage,renderAlerts,renderMessages){
     hero.innerHTML=(lead?'<strong>'+esc(lead.text)+'</strong><span>'+esc(lead.action)+'</span>':
       !message&&!loading?'<strong>Check the 72-hour outlook by place</strong>':"")+
       (note?'<small>'+esc(note)+'</small>':"");
+    // Only a hazard takes the warning colour. A calm line is ordinary text.
+    hero.dataset.tone=lead?.score>=HEADLINE?"hazard":"calm";
+    get("areaTeaser").dataset.tone=flagged?"hazard":"calm";
     get("areaTeaser").hidden=!!lead||!message;
+    get("areaTeaserNext").textContent=!lead&&flagged&&!hold&&best?.score>=20?"Next: "+best.text:"";
     get("areaRiskDays").innerHTML=days.join("");
     get("areaTiming").innerHTML=rows.join("");
   }

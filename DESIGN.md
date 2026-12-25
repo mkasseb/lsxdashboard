@@ -1405,3 +1405,27 @@ gust and no wind speed. Two minutes earlier a 20 mph wind had made 34° feel lik
   own text has a wind. `reportedWind()` reads that group, only for the same station and minute.
 - **The briefing may use the forecast.** It plans for the hour ahead, so a reading with no wind keeps this
   hour's forecast wind and works out feels like from it. `feelsLikeF()` itself is unchanged for forecasts.
+
+## December 2026: Clear sky in light mode, and a callout that earns its place
+
+**Light mode has no navy blocks.** The desk kept its dark header, regional panel, forecast panel and buttons
+when the page went light, so a phone showed navy, white, pale blue and navy again. The header is now white, the
+panels are one pale blue, and one blue fills every pressed or primary button. `theme-color` is white to match.
+The light values are tokens (`--head`, `--band`, `--card`, `--solid`, `--lead` and their text colours) defined
+only in the light block. Each use names dark mode's value as its fallback, so dark mode cannot drift.
+The Arch scene, map labels, warnings and official risk colours are unchanged.
+
+**The metro page answers for St. Louis.** Every airport in the region used to compete for the headline over 72
+hours, with no floor. On a clear December 25 it led with Columbia feeling like 20° two mornings later.
+- A hazard (score 70 or more) leads from any place. From 50 to 69 leads only for the place the page is about.
+- Wind chill needs 10° or colder, and 0° or colder from another place. The table still lists 20°.
+- A temperature fall is a front only if it stays 15° colder through the next afternoon. A normal night is not news.
+  Past the last full day there is no next afternoon, so only a 25° fall that also ends 15° colder than the night
+  before counts. The table names the front when there is one, otherwise the largest fall.
+- With no headline: an NWS message about a hazard today, then St. Louis rain, then "Dry through" the last day.
+  "Rain" needs a rain forecast; snow, ice or an unnamed chance reads "precipitation".
+  "Dry" never replaces an NWS message about rain or storms. It names a day only if that whole day is dry.
+  Day words in a message count from its bulletin: Thursday evening's "tomorrow" is today on Friday.
+- Amber means hazard. A calm line uses ordinary text.
+- On a 390px phone the radar, its Loop button and its legend must clear the bottom bar. An NWS message that leads
+  is therefore set tighter there. Only a message of four lines or more may push the legend under the bar.

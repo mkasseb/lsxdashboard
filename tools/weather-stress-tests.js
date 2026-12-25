@@ -245,6 +245,9 @@ async function open(c, width=390) {
             p.shortForecast=i===a.peak?'Rain':'Clear';
             if(a.text)p.shortForecast=a.text;
             if(a.calmCold){p.temperature=0;p.windSpeed='2 mph';}
+            // An hour-by-hour forecast of the test's own: {temp, pop, text, wind}.
+            const own=a.hours?.[i];
+            if(own){p.temperature=own.temp;p.probabilityOfPrecipitation.value=own.pop??5;p.shortForecast=own.text||'Clear';p.windSpeed=own.wind||'2 mph';}
             if(a.storm&&i===10){p.probabilityOfPrecipitation.value=a.storm;p.shortForecast=(a.storm<30?'Slight ':'')+'Chance T-storms';}
             if(a.front){
               p.temperature=50-Math.min(i,12)*2.5;

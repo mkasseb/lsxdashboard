@@ -2,7 +2,7 @@
 'use strict';
 // Offline parsing/freshness contracts, including authentic carried-forward LSX messages.
 const fs=require('node:fs'),assert=require('node:assert/strict');
-const {afdKeyMessages,nwsTextTime,nwsLocalPeriod,townLeadMessage,areaLeadMessage,nwsMessageEnd,nwsMessageEnds,nwsSplitMessages,bottomLineHours}=new Function(fs.readFileSync('assets/weather-contracts.js','utf8')+fs.readFileSync('assets/weather-core.js','utf8')+';return {afdKeyMessages,nwsTextTime,nwsLocalPeriod,townLeadMessage,areaLeadMessage,nwsMessageEnd,nwsMessageEnds,nwsSplitMessages,bottomLineHours};')();
+const {afdKeyMessages,nwsTextTime,nwsLocalPeriod,townLeadMessage,areaLeadMessage,areaFlaggedMessages,nwsMessageEnd,nwsMessageEnds,nwsSplitMessages,bottomLineHours}=new Function(fs.readFileSync('assets/weather-contracts.js','utf8')+fs.readFileSync('assets/weather-core.js','utf8')+';return {afdKeyMessages,nwsTextTime,nwsLocalPeriod,townLeadMessage,areaLeadMessage,areaFlaggedMessages,nwsMessageEnd,nwsMessageEnds,nwsSplitMessages,bottomLineHours};')();
 const recorded=require('./fixtures/weather/nws-afd-recorded.json'),now=Date.parse(recorded.verifiedAt),H=3600000;
 const expected=[
  'Near-record warmth and predominantly dry weather is forecast into early next week.',
@@ -185,5 +185,28 @@ assert.equal(nwsLocalPeriod(data,check,now+H,H),null,'Expired local period withh
   assert.equal(areaLeadMessage([strong,slick],[[],[]]),strong,'no usable hours keeps NWS order');
   assert.equal(areaLeadMessage([strong,front2],[at('Cloudy',60),at('Cloudy',20)]),strong,'two airports are not a drop');
   assert.equal(areaLeadMessage([],[at('Snow')]),'');
+  // December 25, 2026: fire danger this afternoon outranks light rain tomorrow night.
+  const fire='Elevated Fire Danger is forecast at times this afternoon along/south of the Missouri River.';
+  const wet='The next opportunity for light rain will be Saturday night, mainly along/south of I-44 in MO and I-55 in IL.';
+  const mild='With a warmup today temperatures will remain above average into next week.';
+  const issued=Date.parse('2026-12-25T10:48-06:00'), flag=(list,when)=>areaFlaggedMessages(list,issued,Date.parse(when));
+  assert.deepEqual(flag([wet,mild,fire],'2026-12-25T12:26-06:00'),[fire]);
+  assert.deepEqual(flag([wet,mild,fire],'2026-12-25T18:01-06:00'),[],'this afternoon ends at 6 PM');
+  const later='Severe thunderstorms are possible Tuesday.';
+  assert.deepEqual(flag([later,wet],'2026-12-25T12:26-06:00'),[later],'a serious hazard on a later day still counts');
+  // NWS also names the day. An evening bulletin's "Friday" or "tomorrow" is today by Friday noon.
+  const thursday=Date.parse('2026-12-24T21:00-06:00'), midday='2026-12-25T12:00-06:00';
+  const leads=(text,from,when=midday)=>areaFlaggedMessages([text],from,Date.parse(when)).length;
+  assert.equal(leads('Elevated fire danger is expected Friday afternoon.',issued),1);
+  assert.equal(leads('Elevated fire danger is expected Friday afternoon.',thursday),1);
+  assert.equal(leads('Elevated fire danger is expected tomorrow afternoon.',thursday),1);
+  assert.equal(leads('Gusty winds are expected Thursday night into Friday.',thursday),1);
+  assert.equal(leads('Elevated fire danger is expected Friday afternoon.',issued,'2026-12-25T18:01-06:00'),0,'over at 6 PM');
+  assert.equal(leads('Dense fog is possible Friday morning.',thursday),0,'over at noon');
+  assert.equal(leads('Gusty winds are expected tonight.',thursday),0,'tonight was Thursday');
+  assert.equal(leads('Elevated fire danger is expected Saturday afternoon.',issued),0);
+  assert.equal(leads('Elevated fire danger is expected tomorrow.',issued),0);
+  assert.equal(leads('Elevated fire danger is expected next Friday.',issued),0);
+  assert.deepEqual(flag(['The severe threat is low today.','No snow is expected today.'],'2026-12-25T12:26-06:00'),[]);
 }
 console.log('PASS authentic carried-forward messages; section/product clocks; bullet formats and order; missing, malformed, stale and office mismatch; current local forecast fallback');

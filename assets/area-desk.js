@@ -510,9 +510,13 @@ var AreaDesk=WeatherDesk&&(function(){
     teaser.querySelector("strong").textContent="NWS · "+count;
     townTeaser.querySelector("b").textContent=(active.length>1?"All "+count:count||"Details")+" ↓";
     // The region leads with the message about the next 24 hours at its own airports.
-    const first=active.length?areaLeadMessage(active,ahead.hours(now)):"";
+    const local=ahead.hours(now);
+    // Without any airport hours the plain NWS order stands, as before.
+    const pool=active.length&&local.some(h=>h.length)?areaFlaggedMessages(active,Math.min(m.issuedAt,m.sectionIssuedAt||Infinity),now):[];
+    const flagged=pool.length?areaLeadMessage(pool,local):"";
+    const first=flagged||(active.length?areaLeadMessage(active,local):"");
     // The outlook decides whether the messages or a forecast change leads.
-    ahead.paint(first);
+    ahead.paint(first,flagged);
     if(teaser.querySelector("span").textContent!==first) teaser.querySelector("span").textContent=first;
     const stale=m?.status==="stale"||(!ok&&m?.status==="ready");
     const fallback=!m?"Checking messages…":stale?"Regional messages are stale.":"Regional messages unavailable.";
@@ -546,7 +550,7 @@ var AreaDesk=WeatherDesk&&(function(){
     .map(([id,name,lat,lon])=>({...(STN_LIST.find(s=>s.id===id)||{id,lat,lon}),name}));
   // Warnings and radar must keep working if the outlook file fails to load.
   const ahead=typeof createAreaOutlook==="function"?
-    createAreaOutlook(wide.map(site=>({name:site.name,grid:()=>grid(site)})),coverage,renderAlerts,renderMessages):
+    createAreaOutlook(wide.map(site=>({name:site.name,grid:()=>grid(site)})),coverage,renderAlerts,renderMessages,()=>metro?"St. Louis":""):
     {refresh(){},context:()=>"",hours:()=>[],paint(){
       get("areaNext").innerHTML='<small>72-hour outlook unavailable. Reload the page to try again.</small>';
       get("areaAhead")?.remove();
@@ -574,6 +578,7 @@ var AreaDesk=WeatherDesk&&(function(){
     metro=!metro;
     try{localStorage.setItem("lsxDeskMap",metro?"metro":"wide");}catch{}
     geography();
+    ahead.paint();
     renderSites();
     mapScope();
     refresh(true,false);

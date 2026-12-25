@@ -1843,12 +1843,40 @@ function nwsSplitMessages(m,now){
 // Words that make a Key Message a weather impact, and the all-clear phrasing that undoes them.
 var NWS_IMPACT=/\b(?:rain|snow|ice|storms?|thunderstorms?|severe|hazardous|flooding|gusts?|drop|plunge|cold front|freezing|heat)\b/i;
 var NWS_DENIED=/^no |\bno (?:rain|snow|storms)\b/i;
+var NWS_LOW=/\b(?:low|lower|limited|minimal|decreasing|diminishing) (?:threat|risk|chances?|potential|probability)\b|\b(?:threat|risk|chances?|potential|probability)\b[^.]{0,60}\b(?:has|have|is|are|been) (?:\w+ )?(?:decreas(?:ed|ing)|diminish(?:ed|ing)|lessen(?:ed|ing)|lowered|low|lower|limited|minimal)\b|\bnot expected\b/i;
 /* The regional message shown above one town's reading. It only chooses which official sentence to
    quote first; the wording is never changed or combined with the forecast. NWS bullet order alone
    can lead with a storm risk three counties away while snow is forecast here, so a message whose
    hazard is also in this town's hourly forecast goes first. `hours` are bottomLineHours() of the
    next 24 hours, or [] when that feed cannot be verified, which leaves the plain NWS-order rule. */
 function townLeadMessage(messages,hours){return leadMessage(messages,[hours||[]]);}
+/* On a day with no headline hazard in the numbers, NWS may still flag one, such as fire danger this
+   afternoon. Hazards for today come first, then serious ones on a later day. Plain rain is left to
+   the forecast, which has the hour and the chance. Returns [] when nothing qualifies. */
+var NWS_FLAG=/\b(?:fire (?:danger|weather)|red flag|fog|gusty|gusts?|strong winds?|thunderstorms?|cold front)\b/i;
+var NWS_SERIOUS=/\b(?:tornado\w*|severe|hail|snow\w*|blizzards?|wintry|ice|icy|icing|sleet|freezing (?:rain|drizzle)|flood\w*|heat|wind chills?)\b/i;
+function areaFlaggedMessages(messages,issuedAt,now){
+  var here=weatherParts(now), from=weatherParts(issuedAt);
+  var first=Date.UTC(from.year,from.month,from.day), age=(Date.UTC(here.year,here.month,here.day)-first)/86400000;
+  var names=["sunday","monday","tuesday","wednesday","thursday","friday","saturday"];
+  function today(t){
+    var end=nwsMessageEnd(t,issuedAt), s=t.toLowerCase(), m;
+    if(end!=null) return end>=now&&end-now<=24*3600000;
+    // Day words count from the bulletin, so a Thursday evening "tomorrow" is today on Friday.
+    // "This afternoon" is over at 6 PM. Only a new bulletin can renew the words.
+    NWS_DAY.lastIndex=0;
+    while(m=NWS_DAY.exec(s)){
+      var name=names.indexOf(m[3]), days=name>=0?(name-new Date(first).getUTCDay()+7)%7:m[3]==="tomorrow"?1:0;
+      if(days===age&&here.hour<({morning:12,afternoon:18}[m[2]||m[4]]||24)&&!/\bnext $/.test(s.slice(0,m.index))) return true;
+    }
+    return false;
+  }
+  var flagged=(messages||[]).filter(function(t){
+    return (NWS_FLAG.test(t)||NWS_SERIOUS.test(t))&&!NWS_DENIED.test(t)&&!NWS_LOW.test(t);
+  });
+  var current=flagged.filter(today);
+  return current.length?current:flagged.filter(function(t){return NWS_SERIOUS.test(t);});
+}
 /* The region uses the same rules with the hours at each fixed airport. Without any usable hours it
    keeps its NWS-order rule. */
 function areaLeadMessage(messages,sites){
@@ -1861,7 +1889,6 @@ function leadMessage(messages,places){
   messages=messages||[];
   var tornado=messages.find(function(t){return /\btornado(?:es|s)?\b/i.test(t);});
   if(tornado||!messages.length) return tornado||"";
-  var low=/\b(?:low|lower|limited|minimal|decreasing|diminishing) (?:threat|risk|chances?|potential|probability)\b|\b(?:threat|risk|chances?|potential|probability)\b[^.]{0,60}\b(?:has|have|is|are|been) (?:\w+ )?(?:decreas(?:ed|ing)|diminish(?:ed|ing)|lessen(?:ed|ing)|lowered|low|lower|limited|minimal)\b|\bnot expected\b/i;
   function forecast(re){return places.some(function(hours){return hours.some(function(h){return re.test(h.condition||"");});});}
   // The same 18°F in four consecutive hours that Your day calls a sharp drop.
   // Each place is read alone: two airports with different readings are not a drop.
@@ -1886,7 +1913,7 @@ function leadMessage(messages,places){
   }
   function cools(t){return !NWS_DENIED.test(t)&&drop&&colder.test(t);}
   function notable(t){return NWS_IMPACT.test(t)&&!NWS_DENIED.test(t);}
-  var strong=messages.filter(function(t){return !low.test(t);});
+  var strong=messages.filter(function(t){return !NWS_LOW.test(t);});
   return strong.find(falls)||strong.find(cools)||messages.find(falls)||strong.find(notable)||messages.find(notable)||messages[0];
 }
 function nwsLocalPeriod(data,check,now,maxCheckAge){

@@ -361,7 +361,7 @@ async function checkArea(start){
     assert.doesNotMatch(await partial.first().innerText(),/Quincy 58°/);
     assert.doesNotMatch(await partial.last().innerText(),/Farmington 79°/);
     // The sample count appears only during partial coverage. The panel
-    // remains navy even when the rest of the page uses the light palette.
+    // is light in light mode and navy in dark mode, and the text must read on both.
     for(const theme of ['light','dark']){
       await p.evaluate(t=>applyTheme(t),theme);
       const audit=await new AxeBuilder({page:p}).include('#areaRange').withRules(['color-contrast']).analyze();
