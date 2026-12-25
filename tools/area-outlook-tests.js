@@ -25,7 +25,7 @@ async function checkCallout(start){
     '\n\n&&\n.SHORT TERM...\nSynthetic discussion.\n&&';
   const quiet='With a warmup today temperatures will remain above average into next week.';
   const fire='Elevated Fire Danger is forecast at times this afternoon along/south of the Missouri River.';
-  const c=config('metro callout',{search:'',now:noon,areaSpc:none,deskSites:place({}),afdText:bulletin(quiet)});
+  const c=config('metro callout',{search:'',now:noon,areaSpc:none,deskSites:place({}),afdText:bulletin(quiet),maps:true});
   const s=await start(c,390),p=s.page, hero=p.locator('#areaNext'), teaser=p.locator('#areaTeaser');
   const load=async(hours,extra={})=>{
     s.change({...c,deskSites:place(hours),...extra});
@@ -86,6 +86,13 @@ async function checkCallout(start){
     assert.equal(await teaser.locator('span').innerText(),fire);
     assert.match(await teaser.innerText(),/Next: Chance of rain Sat 6 PM/);
     assert.equal(await teaser.getAttribute('data-tone'),'hazard');
+    // On a phone the radar, its Loop button and its legend stay above the bottom bar under that message.
+    await p.setViewportSize({width:390,height:844});
+    await p.evaluate(()=>document.fonts.ready);
+    await p.waitForFunction(()=>['radar','radarPlay','rsLegend'].every(id=>{
+      const rect=document.getElementById(id).getBoundingClientRect();
+      return rect.height>0&&rect.bottom<=document.getElementById('jumpNav').getBoundingClientRect().top;
+    }));
     const evening=noon+6*H+5*60000;
     await p.clock.setSystemTime(new Date(evening));
     await load({KSTL:i=>wet(i+6)},{now:evening,afdText:bulletin(quiet,fire)});

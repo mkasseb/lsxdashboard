@@ -662,6 +662,7 @@
   & #areaTeaser[data-tone=hazard] span{color:var(--lead,var(--amber))}
   & #areaTeaser :is(strong,b,small){font:inherit;color:inherit}
   & #areaTeaser b{margin-left:-8px}
+  & #areaNext:empty{display:none}
   & .area-future{display:inline-block;margin:4px 0;font-weight:750;color:var(--accent)}
   & #areaAhead{grid-column:1/-1;display:grid;grid-template-columns:1fr 2fr;gap:28px;padding:20px var(--gutter);
     background:var(--panel);color:var(--text);border-block:1px solid var(--border);scroll-margin-top:76px}
@@ -681,6 +682,15 @@
   & #areaAhead :is(td,th) small{display:block;color:var(--muted);font:600 12px/1.35 var(--fd)}
   & #areaRiskDays li:is([data-level="1"],[data-level="2"],[data-level="3"],[data-level="4"],[data-level="5"]){border-left:4px solid var(--warn);padding-left:10px}
   & #areaReadings summary{cursor:pointer;font:750 16px/1.4 var(--fd);padding:12px 0;color:var(--accent)}
+}
+@media(max-width:600px){
+  /* The radar, its Loop button and its legend must still clear the bottom bar on a phone. */
+  .desk.area-mode{
+    & #areaTeaser:not([hidden]){gap:0 14px;margin:0 0 2px;font:600 13px/1.25 var(--fd)}
+    & #areaTeaser span{line-height:1.15}
+    & #areaNext:not([hidden],:has(strong)){margin-bottom:2px}
+    & #areaTeaser:not([hidden])~#townForecast{margin-top:4px}
+  }
 }
 @media(min-width:901px){
   /* The map stays short on dry days, so the space under it matches the card instead of the band. */
