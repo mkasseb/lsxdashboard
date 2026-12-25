@@ -46,6 +46,9 @@ async function checkCallout(start){
       await p.evaluate(t=>applyTheme(t),theme);
       assert.equal(await amber('#areaNext strong'),false,'calm text is not amber in '+theme);
     }
+    // The 72 hours end at noon on Monday. Rain that afternoon must not hide behind "Dry through Monday".
+    await load({KSTL:i=>({temp:mild(i),pop:i===76?60:5,text:i===76?'Rain Likely':'Clear'})});
+    assert.match(await hero.innerText(),/^Dry through Sunday/);
     // Two airports away, 20° is only a table entry. Bitter cold leads from any place.
     await load({KCOU:i=>({temp:day(40,20)(i)})});
     assert.match(await hero.innerText(),/^Dry through Monday/);

@@ -1856,18 +1856,26 @@ function townLeadMessage(messages,hours){return leadMessage(messages,[hours||[]]
 var NWS_FLAG=/\b(?:fire (?:danger|weather)|red flag|fog|gusty|gusts?|strong winds?|thunderstorms?|cold front)\b/i;
 var NWS_SERIOUS=/\b(?:tornado\w*|severe|hail|snow\w*|blizzards?|wintry|ice|icy|icing|sleet|freezing (?:rain|drizzle)|flood\w*|heat|wind chills?)\b/i;
 function areaFlaggedMessages(messages,issuedAt,now){
-  var here=weatherParts(now), sameDay=weatherParts(issuedAt).key===here.key;
+  var here=weatherParts(now), from=weatherParts(issuedAt);
+  var first=Date.UTC(from.year,from.month,from.day), age=(Date.UTC(here.year,here.month,here.day)-first)/86400000;
+  var names=["sunday","monday","tuesday","wednesday","thursday","friday","saturday"];
   function today(t){
-    var end=nwsMessageEnd(t,issuedAt), part=/\b(?:this (morning|afternoon|evening)|today|tonight)\b/i.exec(t);
+    var end=nwsMessageEnd(t,issuedAt), s=t.toLowerCase(), m;
     if(end!=null) return end>=now&&end-now<=24*3600000;
+    // Day words count from the bulletin, so a Thursday evening "tomorrow" is today on Friday.
     // "This afternoon" is over at 6 PM. Only a new bulletin can renew the words.
-    return !!part&&sameDay&&here.hour<({morning:12,afternoon:18}[(part[1]||"").toLowerCase()]||24);
+    NWS_DAY.lastIndex=0;
+    while(m=NWS_DAY.exec(s)){
+      var name=names.indexOf(m[3]), days=name>=0?(name-new Date(first).getUTCDay()+7)%7:m[3]==="tomorrow"?1:0;
+      if(days===age&&here.hour<({morning:12,afternoon:18}[m[2]||m[4]]||24)&&!/\bnext $/.test(s.slice(0,m.index))) return true;
+    }
+    return false;
   }
   var flagged=(messages||[]).filter(function(t){
     return (NWS_FLAG.test(t)||NWS_SERIOUS.test(t))&&!NWS_DENIED.test(t)&&!NWS_LOW.test(t);
   });
-  var first=flagged.filter(today);
-  return first.length?first:flagged.filter(function(t){return NWS_SERIOUS.test(t);});
+  var current=flagged.filter(today);
+  return current.length?current:flagged.filter(function(t){return NWS_SERIOUS.test(t);});
 }
 /* The region uses the same rules with the hours at each fixed airport. Without any usable hours it
    keeps its NWS-order rule. */

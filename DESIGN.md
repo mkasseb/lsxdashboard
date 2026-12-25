@@ -1424,7 +1424,8 @@ hours, with no floor. On a clear December 25 it led with Columbia feeling like 2
   before counts. The table names the front when there is one, otherwise the largest fall.
 - With no headline: an NWS message about a hazard today, then St. Louis rain, then "Dry through" the last day.
   "Rain" needs a rain forecast; snow, ice or an unnamed chance reads "precipitation".
-  "Dry" never replaces an NWS message about rain or storms.
+  "Dry" never replaces an NWS message about rain or storms. It names a day only if that whole day is dry.
+  Day words in a message count from its bulletin: Thursday evening's "tomorrow" is today on Friday.
 - Amber means hazard. A calm line uses ordinary text.
 - On a 390px phone the radar, its Loop button and its legend must clear the bottom bar. An NWS message that leads
   is therefore set tighter there. Only a message of four lines or more may push the legend under the bar.

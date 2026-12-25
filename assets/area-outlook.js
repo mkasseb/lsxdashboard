@@ -200,8 +200,14 @@ function createAreaOutlook(sites,coverage,renderAlerts,renderMessages,place){
     }else if(rows.length&&!gaps.hourly&&!gaps.wind) cell("chill","Above 20°","");
     if(!gaps.hourly&&!gaps.precipitation&&peak&&peak.pop<30){
       const temps=rows.map(h=>h.temp), range=s.name+": "+Math.min(...temps)+"° to "+Math.max(...temps)+"° over the next three days.";
+      // The 72 hours usually end partway through a day. Name that day only if the rest of it is dry too.
+      const day=t=>weatherParts(t).key, last=rows.at(-1).t;
+      const later=new Map(s.hours.periods.map(p=>[Date.parse(p.startTime),precipChance(p.probabilityOfPrecipitation)]));
+      let end=last+hour;
+      while(day(end)===day(last)&&(later.get(end)??100)<20) end+=hour;
+      const dry=day(end)!==day(last)?last:rows.filter(h=>day(h.t)!==day(last)).at(-1).t;
       // One place with a slight chance is enough to keep "Dry" off the wider region.
-      add(peak.pop<20?{score:5,t:start,magnitude:0,action:range,text:"Dry through "+weekday(rows.at(-1).t)}:
+      add(peak.pop<20?{score:5,t:start,magnitude:0,action:range,text:"Dry through "+weekday(dry)}:
         {score:6,t:peak.t,magnitude:peak.pop,action:range,text:"Slight chance of "+kind.toLowerCase()+" "+when(peak.t)});
     }
     const missing=Object.keys(gaps).filter(k=>gaps[k]);
