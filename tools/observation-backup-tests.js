@@ -18,7 +18,7 @@ function harness(primary,backup){
   vm.runInContext([require('./source').assets['/assets/weather-contracts.js'].content,
     ...['METAR_WEATHER','METAR_SKY','METAR_BACKUP_URL','_metarBackup'].map(variable),
     source.match(/^var OBS_BACKUP_AFTER=.*$/m)[0],
-    ...['metarDescription','metarObservation','metarBackup','latestObservation'].map(lift)].join('\n'),c);
+    ...['metarDescription','metarObservation','reportedWind','metarBackup','latestObservation'].map(lift)].join('\n'),c);
   return {c,calls,timers,read:(id='KSTL')=>c.latestObservation(id)};
 }
 const yes=v=>()=>Promise.resolve(v),no=e=>()=>Promise.reject(Object.assign(new Error('down'),e));
@@ -51,6 +51,28 @@ const yes=v=>()=>Promise.resolve(v),no=e=>()=>Promise.reject(Object.assign(new E
   const slow=h.read();for(let i=0;i<20;i++)await Promise.resolve();
   h.timers.forEach(fn=>fn());assert.equal((await slow).properties.timestamp,'2026-12-23T17:15:00Z','a hanging backup cannot hold the card');
 
+  // Recorded Dec 24 2026: NWS left the wind fields empty although the report itself carried a wind.
+  const gap=(unitCode,value=null)=>({unitCode:'wmoUnit:'+unitCode,value,qualityControl:'Z'});
+  const report=(id,timestamp,rawMessage,extra={})=>({properties:{station:'https://api.weather.gov/stations/'+id,timestamp,rawMessage,textDescription:'',
+    temperature:{unitCode:'wmoUnit:degC',value:1.1},windDirection:gap('degree_(angle)'),windSpeed:gap('km_h-1'),windGust:gap('km_h-1'),...extra}});
+  const wind=async(id,at,raw,extra)=>{
+    const h=harness(yes(report(id,at,raw,extra)),yes({data:[]}));h.c.now=Date.parse(at)+5*60000;
+    const o=await h.read(id),v=h.c.WeatherContracts.observation(o,h.c.now,null,true);
+    assert.equal(h.calls.length,1);
+    return [v.direction,v.wind==null?null:Math.round(v.wind),v.gust==null?null:Math.round(v.gust)];
+  };
+  const SUS='2026-12-24T17:54:00+00:00',sus='KSUS 241754Z 24017G25KT 10SM SCT050 01/M11 A2986 RMK AO2 PK WND 23028/1708 SLP120 T00111111 10011 21039 58008';
+  assert.deepEqual(await wind('KSUS',SUS,sus),[240,20,29],'the wind in the report itself is used, not the peak wind in its remarks');
+  assert.deepEqual(await wind('KBLV','2026-12-23T23:31:00+00:00','KBLV 232331Z 27017KT 10SM OVC015 02/00 A2953'),[270,20,null]);
+  assert.deepEqual(await wind('KFYG','2026-12-24T13:35:00+00:00','KFYG 241335Z AUTO VRB06G11KT 10SM M03/M09 A2989 RMK AO2',{windGust:gap('km_h-1',20.52)}),[null,7,13],'a variable wind has a speed and no direction');
+  assert.deepEqual(await wind('KSUS',SUS,'KSUS 241754Z AUTO 00000KT 10SM CLR 01/M11 A2986'),[0,0,null],'calm is a reading');
+  assert.deepEqual(await wind('KSUS',SUS,sus,{windSpeed:gap('km_h-1',11.16),windDirection:gap('degree_(angle)',250)}),[250,7,null],'a decoded wind is never replaced');
+  for(const [name,raw,extra] of [
+    ['the five-minute report behind "Feels like 34°"','',{windGust:gap('km_h-1',42.588)}],
+    ['no raw text',undefined],['no wind group','KSUS 241754Z AUTO 10SM CLR 00/M08 A2991 RMK AO2 PK WND 23028/1708'],['a missing wind group','KSUS 241754Z AUTO /////KT 10SM CLR'],
+    ['another time','KSUS 241654Z 24017G25KT 10SM'],['another station','KSTL 241754Z 24017G25KT 10SM'],['an impossible direction','KSUS 241754Z 99017KT 10SM']
+  ]) assert.deepEqual((await wind('KSUS',SUS,raw,extra)).slice(0,2),[null,null],name+' leaves the wind missing');
+
   const say=(wxcodes,skyc1='OVC')=>h.c.metarDescription({wxcodes,skyc1});
   assert.deepEqual(['-RA','+TSRA','TS','VCTS','FZRA','-SN BR','-SHRA','BLSN','FG','VCSH'].map(x=>say(x)),
     ['Light Rain','Thunderstorms and Heavy Rain','Thunderstorms','Thunderstorms in Vicinity','Freezing Rain','Light Snow and Fog/Mist','Light Rain Showers','Blowing Snow','Fog','Showers in Vicinity']);
@@ -60,5 +82,6 @@ const yes=v=>()=>Promise.resolve(v),no=e=>()=>Promise.reject(Object.assign(new E
   o=h.c.metarObservation(row({station:'FYG',utc_valid:'2026-12-23T17:55:00Z',tmpf:32,dwpf:14,wxcodes:null,skyc1:null,skyc2:null,skyc3:null,skyc4:null}),'KFYG');
   v=h.c.WeatherContracts.observation(o,now,null,true);
   assert.deepEqual([o.properties.textDescription,v.temperature],['',32],'a report with no sky data keeps its temperature and says nothing about the sky');
+  console.log('PASS a wind left out of the decoded fields is read from the same report, and from nowhere else');
   console.log('PASS stalled and failed NWS reports use the newer METAR; older, malformed, slow or missing backups never replace a report');
 })().catch(e=>{console.error(e);process.exitCode=1;});

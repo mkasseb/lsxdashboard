@@ -1389,3 +1389,19 @@ issued Day 1 that starts within 90 minutes. Every other check stands: issue time
 **No sky condition means no sky condition.** Some airports send a report with no sky group. The hero then
 leaves out the line and the picture. It never shows a dash, "Clear" or a forecast in their place, because
 the fallback icon is a partly cloudy sky nobody reported.
+
+## December 2026: feels like needs a wind
+
+At noon on December 24 the hero read "34°, feels like 34°, wind unavailable, gusts 26 mph". The report had a
+gust and no wind speed. Two minutes earlier a 20 mph wind had made 34° feel like 23°.
+
+- **At 50°F or colder, a station reading with no wind has no feels-like.** `observedFeelsLikeF()` returns
+  nothing, the hero leaves the line out, and the station map leaves that station out of Feels mode. Calm is a
+  known wind and still feels like the air. A wind chill or heat index sent by the station comes first, on
+  the map as well as the hero.
+- **Never fill the gap.** A gust is not a wind speed, and a forecast wind is not an observed one. The Wind line
+  says "Unavailable".
+- **Read the report before calling the wind missing.** NWS sometimes leaves the wind fields empty on a report whose
+  own text has a wind. `reportedWind()` reads that group, only for the same station and minute.
+- **The briefing may use the forecast.** It plans for the hour ahead, so a reading with no wind keeps this
+  hour's forecast wind and works out feels like from it. `feelsLikeF()` itself is unchanged for forecasts.

@@ -1195,6 +1195,21 @@ async function main() {
         assert.doesNotMatch(await page.locator('#current .cc-main').innerText(),/—|clear|cloudy|sunny/i);
         assert.match(await page.locator('#current .cc-temp').innerText(),/^-?\d+°$/);
       });
+    // KSUS, Dec 24 2026 at noon: 34°, gusts 26 mph and no wind speed, so the wind chill is unknown.
+    const gusty={windSpeed:{value:null},windDirection:{value:null},windGust:{unitCode:'wmoUnit:km_h-1',value:42.588}};
+    for(const [name,wind,feels] of [['no wind speed',gusty,null],['no wind speed but its own wind chill',{...gusty,windChill:{unitCode:'wmoUnit:degC',value:-5}},23],['a wind',{windSpeed:{value:32.2}},23]])
+      await run('a 34° reading with '+name+' '+(feels==null?'does not say':'says')+' what it feels like',config('feels '+name,{temp:34,observedWind:wind}),async({page})=>{
+        await page.locator('#current .cc-temp').waitFor();
+        const card=await page.locator('#current .cc-main').innerText();
+        assert.match(card,/34°/);
+        if(feels==null)assert.doesNotMatch(card,/Feels like/);else assert.match(card,new RegExp('Feels like '+feels+'°'));
+        if(wind===gusty)assert.match(card,/Wind Unavailable\s+Gusts 26 mph/);
+        // Every station sends the same report, so Feels mode has nothing to plot unless a wind chill is known.
+        await page.evaluate(()=>loadStationPlot());
+        const map=await page.evaluate(()=>{const seen=stnObs.filter(Boolean);return {n:seen.length,temp:seen.filter(o=>stnMarkerHTML(o,'temp')).length,feels:seen.filter(o=>stnMarkerHTML(o,'feels')).map(o=>stnValue(o,'feels')),said:seen.map(stnAria).filter(s=>/feels/.test(s)).length};});
+        assert(map.n>10);assert.equal(map.temp,map.n,'the temperature still shows');
+        assert.deepEqual([map.feels.length,[...new Set(map.feels)],map.said],feels==null?[0,[],0]:[map.n,[feels],map.n]);
+      });
     for(const [name,extra,state] of [['outage',{storyDown:true},'unavailable'],['malformed XML',{storyMalformed:true},'unavailable'],['all entries unreadable',{story:[{title:'',start:-1,end:5}]},'unavailable'],['one bad entry',{story:[{title:'Good',start:-1,end:5,n:2},{title:'Bad',start:-1,end:5,image:'https://evil.example/x.png'}]},'partial']])
       await run('Weather Story '+name+' is a visible gap, not a quiet day',config('story '+name,extra),async({page})=>{
         await page.waitForFunction(state=>feedChecks.story.status===state,state);
