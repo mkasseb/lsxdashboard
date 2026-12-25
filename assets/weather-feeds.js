@@ -222,7 +222,7 @@ function metarBackup(){
 }
 function latestObservation(id,signal){
   function time(o){ var t=Date.parse(o&&o.properties&&o.properties.timestamp); return isFinite(t)&&t<=Date.now()+10*60000?t:0; }
-  return getJSON(API+"/stations/"+id+"/observations/latest",HEADERS,signal).then(function(o){return {o:o};},function(e){
+  return getJSON(API+"/stations/"+id+"/observations/latest",HEADERS,signal).then(function(o){return {o:reportedWind(o)};},function(e){
     if(isAbort(e)) throw e;
     return {error:e};
   }).then(function(nws){
@@ -282,7 +282,7 @@ function loadCurrent(){
     var windMph=rounded(values.wind), windDir=degToCompass(values.direction), gust=rounded(values.gust);
     var press=values.pressure==null?null:values.pressure.toFixed(2), vis=rounded(values.visibility);
     var hiObs=rounded(values.heatIndex), wcObs=rounded(values.windChill);
-    var feels=(hiObs!=null)?hiObs:((wcObs!=null)?wcObs:feelsLikeF(temp,rh,windMph));
+    var feels=(hiObs!=null)?hiObs:((wcObs!=null)?wcObs:observedFeelsLikeF(temp,rh,windMph));
     var desc=p.textDescription||"", now=new Date();
     // Real sunrise/sunset for the icon's day/night variant (polar-edge fallback: 7am–7pm)
     var st=sunTimes(current.lat,current.lon,now);
@@ -1727,7 +1727,7 @@ function loadStationPlot(){
       var tempF=rounded(values.temperature), dewF=rounded(values.dewpoint), mph=rounded(values.wind);
       var rh=values.humidity==null?rhFromTd(tempF,dewF):rounded(values.humidity);
       var o={id:s.id,lat:s.lat,lon:s.lon,verified:String(p.station||"").split("/").pop()===s.id,tempF:tempF,dewF:dewF,rh:rh,
-        feelsF:feelsLikeF(tempF,rh,mph),windDir:rounded(values.direction),windMph:mph,
+        feelsF:rounded(values.heatIndex)??rounded(values.windChill)??observedFeelsLikeF(tempF,rh,mph),windDir:rounded(values.direction),windMph:mph,
         gustMph:rounded(values.gust),ts:p.timestamp};
       if(currentObservationFresh(d,Date.now())) checked++;
       _stnLast[s.id]=o;

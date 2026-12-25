@@ -88,6 +88,7 @@ const SUBJECT = new Function(`
   ${lift(/^function heatIndexF\(t,rh\)\{[\s\S]*?^\}/m, 'heatIndexF()')}
   ${lift(/^function windChillF\(t,mph\)\{[\s\S]*?^\}/m, 'windChillF()')}
   ${lift(/^function feelsLikeF\(t,rh,mph\)\{[\s\S]*?^\}/m, 'feelsLikeF()')}
+  ${lift(/^function observedFeelsLikeF\(t,rh,mph\)\{[\s\S]*?^\}/m, 'observedFeelsLikeF()')}
   ${lift(/^function compactDayName\(name\)\{[\s\S]*?^\}/m, 'compactDayName()')}
   ${lift(/^var PRECIP_CHANCE_BASES=.*$/m, 'PRECIP_CHANCE_BASES')}
   ${lift(/^function precipChanceLabel\(base,text,pop\)\{[\s\S]*?^\}/m, 'precipChanceLabel()')}
@@ -145,7 +146,7 @@ const SUBJECT = new Function(`
   ${lift(/^function cpcPill\(kind,r\)\{[\s\S]*?^\}/m, 'cpcPill()')}
   ${lift(/^function textOn\(bg\)\{[\s\S]*?^\}/m, 'textOn()')}
   return { alertEventEnd, alertOpenEnded, alertEndText, alertEvidenceEnd, liveAlertFeatures, weatherParts, weatherTime, calendarDate, weatherDay, feedState, climPeriods, sunTimes, cpcParse, cpcPill, rangeMark, rangeRow, observationScale, dayAheadText, timelineEvents, temperatureSpread, stormPriority, alertLevel, isTakeCover, cardCmp, strongestHit, alertScope, scopeAttr,
-           FAMILY_CFG, coldVerdict, parseMph, heatIndexF, windChillF, feelsLikeF,
+           FAMILY_CFG, coldVerdict, parseMph, heatIndexF, windChillF, feelsLikeF, observedFeelsLikeF, briefingHour,
            compactDayName, compactCondition, precipChanceLabel, summaryPop, forecastImpact,
            summaryPopText, pairForecastPeriods, nwsWallTime, hourlyByDate, hrWord,
            whenWord, windowSpan, bottomLineHorizon, bottomLineWeekHorizon, bottomLineBriefingHorizon, dewF,
@@ -171,6 +172,26 @@ check('the previous v25 snapshot is explicitly discarded',
   /"lsxSnap_v25"\]\s*\.forEach\(function\(k\)\{ localStorage\.removeItem\(k\); \}\)/.test(SRC), true);
 const snapshotParts = new Function(lift(/^var FEEDS=\{[\s\S]*?^\};/m, 'FEEDS')+'\n'+
   lift(/^var SNAP_PARTS=.*$/m, 'SNAP_PARTS')+'; return SNAP_PARTS;')();
+// KSUS, Dec 24 2026 at noon: 34°, gusts 26 mph, no wind speed. The page said "Feels like 34°"; the wind chill was 23°.
+for (const [name, t, rh, mph, expected] of [
+  ['34° with no wind reading has no feels like', 34, 40, null, null],
+  ['34° at 20 mph is a wind chill', 34, 40, 20, 23],
+  ['34° and calm feels like 34°', 34, 40, 0, 34],
+  ['exactly 50° with no wind reading has no feels like', 50, 40, null, null],
+  ['51° needs no wind', 51, 40, null, 51],
+  ['hot and humid needs no wind', 95, 60, null, 113],
+  ['no temperature, no feels like', null, 40, 10, null]
+]) check('observed feels like: ' + name, SUBJECT.observedFeelsLikeF(t, rh, mph), expected);
+check('a forecast hour keeps its own rule', SUBJECT.feelsLikeF(34, 40, null), 34);
+{
+  const at = new Date('2026-12-24T18:22:00Z');
+  const hour = {d:new Date('2026-12-24T18:00:00Z'), end:new Date('2026-12-24T19:00:00Z'), t:36, rh:40, mph:20, fl:26, dew:14, clear:false};
+  const mix = (obs, h = hour) => { const o = SUBJECT.briefingHour(h, at, obs); return [o.t, o.mph, o.fl]; };
+  check('briefing: a reading with no wind keeps the forecast wind', mix({t:34, fl:null, dew:12, mph:null, clear:true}), [34, 20, 23]);
+  check('briefing: an observed calm replaces the forecast wind', mix({t:34, fl:34, dew:12, mph:0, clear:true}), [34, 0, 34]);
+  check('briefing: the station\'s own wind chill comes first', mix({t:34, fl:21, dew:12, mph:null, clear:true}), [34, 20, 21]);
+  check('briefing: no wind from either source leaves the temperature', mix({t:34, fl:null, mph:null}, {...hour, mph:null}), [34, null, 34]);
+}
 check('saved HTML cannot restore stale current readings, risk or briefing',
   ['current', 'ccStation', 'spc', 'spcThreats', 'precipEvents', 'callRow', 'afd', 'alerts', 'mcd', 'aqi'].every(id => !snapshotParts.some(p=>p.id===id)), true);
 

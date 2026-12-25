@@ -512,6 +512,12 @@ function feelsLikeF(t,rh,mph){
   return t;
 }
 
+/* For station readings. At 50°F or colder a missing wind means an unknown wind chill, so there is
+   no feels-like to show. A calm wind is known, and feels like the air. */
+function observedFeelsLikeF(t,rh,mph){
+  return t!=null&&t<=50&&mph==null?null:feelsLikeF(t,rh,mph);
+}
+
 /* ============ FORECAST ============ */
 /* Compact display decisions used by the collapsed 7-day rows. These stay pure because every pixel
    is scarce in the one-third-width desktop card AND the phone card, and a subtle threshold change
@@ -835,11 +841,14 @@ function clearFrostSky(text){
 
 function briefingHour(h,now,obs){
   if(!obs||!(h.d<=now&&h.end>now)) return h;
-  var out=Object.assign({},h,{t:obs.t,fl:obs.fl!=null?obs.fl:obs.t});
-  ["dew","mph","clear"].forEach(function(key){
-    // A plain temperature reading need not carry the extra fields used by frost and wind.
+  var out=Object.assign({},h,{t:obs.t});
+  ["dew","clear"].forEach(function(key){
+    // A plain temperature reading need not carry the extra fields used by frost.
     if(Object.prototype.hasOwnProperty.call(obs,key)) out[key]=obs[key];
   });
+  // A reading with no wind leaves this hour's forecast wind in place.
+  if(obs.mph!=null) out.mph=obs.mph;
+  out.fl=obs.fl!=null?obs.fl:feelsLikeF(obs.t,h.rh,out.mph);
   return out;
 }
 
@@ -866,6 +875,20 @@ function metarDescription(row){
   var order=["CLR","SKC","NSC","FEW","SCT","BKN","OVC","VV"], top=-1;
   ["skyc1","skyc2","skyc3","skyc4"].forEach(function(k){ top=Math.max(top,order.indexOf(String(row[k]||"").trim())); });
   return top<0?"":METAR_SKY[order[top]];
+}
+/* NWS sometimes sends a report with its wind fields empty although the report's own text has a wind
+   (KSUS 17:54Z on Dec 24 2026: "24017G25KT"). Read it from that text, only when the text is for the same
+   station and minute. The group sits right after the time, so a peak wind in the remarks cannot match. */
+function reportedWind(o){
+  var p=o&&o.properties;
+  if(!p||p.windSpeed&&p.windSpeed.value!=null) return o;
+  var m=/^(?:(?:METAR|SPECI) )?([A-Z][A-Z0-9]{3}) (\d{6})Z (?:(?:AUTO|COR) )?(\d{3}|VRB)(\d{2,3})(?:G(\d{2,3}))?KT(?= |$)/.exec(p.rawMessage||"");
+  var at=Date.parse(p.timestamp);
+  if(!m||!isFinite(at)||m[1]!==String(p.station||"").split("/").pop()
+    ||m[2]!==new Date(at).toISOString().replace(/^\d{4}-\d\d-(\d\d)T(\d\d):(\d\d).*$/,"$1$2$3")||+m[3]>360) return o;
+  function q(v,unit){ return {value:v,unitCode:"wmoUnit:"+unit}; }
+  var wind={windSpeed:q(+m[4],"kn"),windDirection:q(m[3]==="VRB"?null:+m[3],"degree_(angle)"),windGust:q(m[5]?+m[5]:null,"kn")};
+  return Object.assign({},o,{properties:Object.assign({},p,wind)});
 }
 function metarObservation(row,id){
   if(!row||!/^[A-Z]{2}_ASOS$/.test(row.network||"")||"K"+row.station!==id) return null;
