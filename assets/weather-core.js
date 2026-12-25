@@ -1842,6 +1842,10 @@ function nwsSplitMessages(m,now){
 }
 // Words that make a Key Message a weather impact, and the all-clear phrasing that undoes them.
 var NWS_IMPACT=/\b(?:rain|snow|ice|storms?|thunderstorms?|severe|hazardous|flooding|gusts?|drop|plunge|cold front|freezing|heat)\b/i;
+// "Very little chance for hazardous weather" is good news. Only that phrase is ignored, so
+// "Heavy snow tonight, with little chance of sleet" still counts for its snow.
+var NWS_PLAYED_DOWN=/\b(?:little|no)(?: (?:to|or) no)? (?:(?:chances?|risks?|threats?|potential|probability|concerns?)\b|hazardous weather\b).*?(?=$|[.,;]|\b(?:but|before|until|then|though|although|while|with)\b)/gi;
+function nwsStated(t){return t.replace(NWS_PLAYED_DOWN," ");}
 var NWS_DENIED=/^no |\bno (?:rain|snow|storms)\b/i;
 var NWS_LOW=/\b(?:low|lower|limited|minimal|decreasing|diminishing) (?:threat|risk|chances?|potential|probability)\b|\b(?:threat|risk|chances?|potential|probability)\b[^.]{0,60}\b(?:has|have|is|are|been) (?:\w+ )?(?:decreas(?:ed|ing)|diminish(?:ed|ing)|lessen(?:ed|ing)|lowered|low|lower|limited|minimal)\b|\bnot expected\b/i;
 /* The regional message shown above one town's reading. It only chooses which official sentence to
@@ -1857,11 +1861,12 @@ var NWS_FLAG=/\b(?:fire (?:danger|weather)|red flag|fog|gusty|gusts?|strong wind
 var NWS_SERIOUS=/\b(?:tornado\w*|severe|hail|snow\w*|blizzards?|wintry|ice|icy|icing|sleet|freezing (?:rain|drizzle)|flood\w*|heat|wind chills?)\b/i;
 function areaFlaggedMessages(messages,issuedAt,now){
   var current=nwsTodayHazards(messages,issuedAt,now);
-  return current.length?current:nwsHazards(messages).filter(function(t){return NWS_SERIOUS.test(t);});
+  return current.length?current:nwsHazards(messages).filter(function(t){return NWS_SERIOUS.test(nwsStated(t));});
 }
 function nwsHazards(messages){
   return (messages||[]).filter(function(t){
-    return (NWS_FLAG.test(t)||NWS_SERIOUS.test(t))&&!NWS_DENIED.test(t)&&!NWS_LOW.test(t);
+    var said=nwsStated(t);
+    return (NWS_FLAG.test(said)||NWS_SERIOUS.test(said))&&!NWS_DENIED.test(t)&&!NWS_LOW.test(t);
   });
 }
 function nwsTodayHazards(messages,issuedAt,now){
@@ -1888,7 +1893,7 @@ function areaLeadMessage(messages,sites){
   sites=(sites||[]).filter(function(hours){return hours.length;});
   if(sites.length) return leadMessage(messages,sites);
   return messages.find(function(t){return /\btornado(?:es|s)?\b/i.test(t);})||
-    messages.find(function(t){return NWS_IMPACT.test(t)&&!NWS_DENIED.test(t);})||messages[0]||"";
+    messages.find(function(t){return NWS_IMPACT.test(nwsStated(t))&&!NWS_DENIED.test(t);})||messages[0]||"";
 }
 function leadMessage(messages,places,today){
   messages=messages||[]; today=today||[];
@@ -1917,7 +1922,7 @@ function leadMessage(messages,places,today){
     return !NWS_DENIED.test(t)&&here.some(function(re){return re.test(plain);});
   }
   function cools(t){return !NWS_DENIED.test(t)&&drop&&colder.test(t);}
-  function notable(t){return NWS_IMPACT.test(t)&&!NWS_DENIED.test(t);}
+  function notable(t){return NWS_IMPACT.test(nwsStated(t))&&!NWS_DENIED.test(t);}
   var strong=messages.filter(function(t){return !NWS_LOW.test(t);});
   return strong.find(falls)||strong.find(cools)||messages.find(falls)||today.find(notable)||today[0]||strong.find(notable)||messages.find(notable)||messages[0];
 }

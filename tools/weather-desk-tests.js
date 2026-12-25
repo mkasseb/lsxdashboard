@@ -541,6 +541,11 @@ async function checkTownLead(start){
         // Quincy is far north of the Missouri River, so the earlier choice stands there.
         await p.evaluate(()=>setLocation({name:'Quincy, IL',lat:39.936,lon:-91.41,precision:'representative'},{save:true}));
         await lead(wet);
+        // "Very little chance for hazardous weather" is not a hazard. This is that afternoon's bulletin.
+        const light='Light rainfall is expected (80% chance) Saturday night mainly across southeastern Missouri and southwestern Illinois';
+        s.change({...c,afdText:bulletin(light,'Confidence is high in temperatures trending warmer than seasonal normals through next week, with very little chance for hazardous weather.')});
+        await p.evaluate(()=>loadAFD());
+        await lead(light);
       }
       assert.deepEqual(s.errors,[]);
     }finally{await s.context.close();}

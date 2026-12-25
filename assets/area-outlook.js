@@ -294,7 +294,7 @@ function createAreaOutlook(sites,coverage,renderAlerts,renderMessages,place){
     const hold=!peak&&risks.includes(null)&&(loading||message);
     const best=candidates.sort((a,b)=>b.score-a.score||(b.name===focus)-(a.name===focus)||b.magnitude-a.magnitude||a.t-b.t)[0];
     // NWS leads a day without a headline when it flags a hazard, or when "dry" would contradict it.
-    const quoted=flagged||NWS_IMPACT.test(message)&&!NWS_DENIED.test(message)&&!(best?.score>=20);
+    const quoted=flagged||NWS_IMPACT.test(nwsStated(message))&&!NWS_DENIED.test(message)&&!(best?.score>=20);
     const lead=hold||quoted&&!(best?.score>=HEADLINE)?null:best;
     const status=[];
     if(risks.includes(null)) status.push("SPC outlook");

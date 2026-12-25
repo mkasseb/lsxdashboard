@@ -216,6 +216,18 @@ assert.equal(nwsLocalPeriod(data,check,now+H,H),null,'Expired local period withh
   const faint='There remains a low threat for thunderstorms today.';
   assert.equal(town([fire,faint],at('Thunderstorms')),faint,'even a low threat comes first when this town has storms');
   assert.equal(town([wet,later]),townLeadMessage([wet,later],at('Cloudy')),'nothing for today keeps the earlier choice');
+  // December 25, 2026, 1:32 PM: "very little chance for hazardous weather" led because of "hazardous".
+  const light='Light rainfall is expected (80% chance) Saturday night mainly across southeastern Missouri and southwestern Illinois';
+  const good='Confidence is high in temperatures trending warmer than seasonal normals through next week, with very little chance for hazardous weather.';
+  assert.equal(town([light,good]),light);
+  assert.equal(areaLeadMessage([light,good],[]),light,'the region reads it the same way');
+  assert.equal(town([good]),good,'a lone message is still quoted');
+  for(const real of ['Hazardous travel is likely Saturday night.','Hazardous weather is possible Sunday, with little chance for relief before Monday.',
+    'Heavy snow is possible Saturday, with little chance of sleet.','There is little chance for rain Saturday but severe storms are possible Sunday.'])
+    assert.equal(town([light,good,real]),real,real);
+  for(const calm of ['There is little to no risk of severe storms today.','Mild weather continues with no hazardous weather expected.','Expect dry weather today with no threat of flooding.']){
+    assert.equal(town([light,calm]),light,calm);assert.deepEqual(hazards([calm]),[],calm);
+  }
   // One town: a message that places its hazard elsewhere is not about this one.
   const messageElsewhere=new Function(fs.readFileSync('assets/area-outlook.js','utf8')+';return messageElsewhere')();
   const places={lake:['Lake St. Louis, MO (home)',38.797,-90.786],city:['St. Louis, MO',38.627,-90.199],east:['East St. Louis, IL',38.625,-90.151],
