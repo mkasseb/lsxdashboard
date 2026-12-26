@@ -407,13 +407,22 @@ function renderOutlook(){
 /* What stands out first, then the quiet topics, then what nobody could confirm. Buttons move only when a
    topic changes group, and a focused one keeps its focus. Moving a pressed button loses its tap, so the
    list holds still until the finger is up. The click follows pointerup before the next frame. */
-var outlookPressed=false;
+var outlookPressed=null;
 document.addEventListener("pointerdown",function(e){
-  if(e.target.closest("#outlookCells")) outlookPressed=true;
+  var cell=e.isPrimary&&e.button===0&&e.target.closest("#outlookCells .ol-cell");
+  if(cell) outlookPressed={cell:cell,x:e.clientX,y:e.clientY};
 },true);
 function releaseOutlook(){
-  if(outlookPressed) requestAnimationFrame(function(){ outlookPressed=false; renderOutlook(); });
+  if(outlookPressed) requestAnimationFrame(function(){ outlookPressed=null; renderOutlook(); });
 }
+/* A section above that changes height mid-press slides the line away, since WebKit does not hold the
+   scroll position. The click then lands beside the line. A pointer that stayed put meant the line it pressed. */
+document.addEventListener("click",function(e){
+  var press=outlookPressed;
+  if(!press||!e.detail||press.cell.contains(e.target)||Math.abs(e.clientX-press.x)>8||Math.abs(e.clientY-press.y)>8) return;
+  outlookPressed=null; e.preventDefault(); e.stopPropagation();
+  outlookOpen(press.cell.getAttribute("aria-controls"));
+},true);
 document.addEventListener("pointerup",releaseOutlook,true);
 document.addEventListener("pointercancel",releaseOutlook,true);
 window.addEventListener("blur",releaseOutlook);

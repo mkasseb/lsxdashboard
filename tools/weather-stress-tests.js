@@ -2530,6 +2530,25 @@ async function main() {
         await page.clock.runFor(100);
         await expectText(page,'#ol-cpc .ol-v',new RegExp('^'+value+'$'));
       }
+      // A section above changes height mid-press. Chromium and Firefox hold the scroll position; WebKit
+      // does not, so switch that off and the line slides from under the pointer in every engine.
+      await page.evaluate(()=>{
+        document.documentElement.style.overflowAnchor='none';
+        const pad=document.createElement('div');pad.id='testPad';document.getElementById('outlookCard').before(pad);
+      });
+      for(const [label,height,drag,opens] of [['the line slides up',137,0,true],['the line slides down',380,0,true],['the pointer drags off the line',200,200,false]]){
+        await page.evaluate(()=>{testPad.style.height='200px';outlookOpened={};renderOutlook();document.getElementById('ol-cpc').scrollIntoView({block:'center',behavior:'instant'});});
+        await page.clock.runFor(500);assert(await page.locator('#cpcCard').isHidden(),'the calm card starts folded');
+        const box=await page.locator('#ol-cpc').boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;
+        await page.mouse.move(x,y);await page.mouse.down();
+        await page.evaluate(height=>{testPad.style.height=height+'px';},height);
+        const now=await page.locator('#ol-cpc').boundingBox();
+        assert.equal(y>now.y&&y<now.y+now.height,!opens,'the line moved only when it should: '+label);
+        if(drag)await page.mouse.move(x,y-drag);
+        await page.mouse.up();
+        assert.equal(await page.locator('#cpcCard').isVisible(),opens,'card open after '+label);
+        await page.clock.runFor(1000);
+      }
     });
     await run('individual context reload keeps saved content accessible',config('context reload',{climateFixture:true,datedRecords:true}),async({page})=>{
       await page.evaluate(()=>requestContext('context'));
