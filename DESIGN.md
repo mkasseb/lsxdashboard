@@ -1449,8 +1449,8 @@ tonight." It sits above the temperature. The peak chance and the next temperatur
   messages" link under the headline takes its place. An alert, the storm layout or a takeaway still outranks the headline.
 
 **Your day has no hour strip.** The strip repeated the hourly chart. The order on every screen is headline,
-temperature, radar, Your day, hourly chart. The chart opens on 72 hours. Rain, what to wear, hazards and "Since you
-checked" stay in Your day.
+temperature, radar, Your day, hourly chart. The chart opens on 72 hours, on repeat visits too, unless the saved view
+holds a chart of another length. Rain, what to wear, hazards and "Since you checked" stay in Your day.
 
 **All quiet is one line per calm topic.** `#outlookCells` keeps its buttons and IDs, drawn as a list. Storms, flooding
 and fire have a line each, and Rivers and Snow and ice join them.

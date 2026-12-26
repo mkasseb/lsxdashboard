@@ -125,7 +125,7 @@ async function open(c, width=390) {
   });
   if(c.storage)await page.addInitScript(storage=>Object.entries(storage).forEach(([key,value])=>localStorage.setItem(key,typeof value==='string'?value:JSON.stringify(value))),c.storage);
   if(c.geo)await page.addInitScript(geo=>Object.defineProperty(navigator,'geolocation',{value:{getCurrentPosition:success=>queueMicrotask(()=>success({coords:{latitude:geo.lat,longitude:geo.lon,accuracy:25}}))}}),c.geo);
-  if(c.snapshot)await page.addInitScript(snapshot=>localStorage.setItem('lsxSnap_v27',snapshot),c.snapshot);
+  if(c.snapshot)await page.addInitScript(snapshot=>localStorage.setItem('lsxSnap_v28',snapshot),c.snapshot);
   const errors=[],requests=[],delayedMapScripts=[],heldPoints=[],heldSpcProducts=[],heldCpc=[],heldStory=[],heldRain=[],heldWinter=[];
   let rainRequests=0;
   const heldSpc=[];
@@ -1902,6 +1902,30 @@ async function main() {
         assert.deepEqual(cached.errors,[]);
       }finally{await cached.context.close();}
     });
+    // The NBM chart is never saved, so most saved views hold no hourly chart to read a length from.
+    for(const [name,search,hours] of [['desk','',72],['classic','?desk=0',24]]){
+      await run('snapshot repeat visit chart length '+name,config('chart length '+name,{search}),async session=>{
+        const saved=await session.page.evaluate(()=>{
+          stopSchedule();saveSnapshot();const plain=JSON.parse(localStorage.getItem(SNAP_KEY));
+          document.querySelector('#hourlyOptions [data-hours="48"]').click();saveSnapshot();
+          const chosen=JSON.parse(localStorage.getItem(SNAP_KEY));delete plain.parts.hourly24;
+          return {none:JSON.stringify(plain),chosen:JSON.stringify(chosen)};
+        });
+        const view=JSON.parse(saved.chosen);assert.match(view.parts.hourly24,/data-hours="48"/);
+        view.parts.hourly24=view.parts.hourly24.replace('data-hours="48"','data-hours="24"');
+        for(const [label,extra,expected] of [['no saved chart',{snapshot:saved.none},hours],['a saved 48-hour chart',{snapshot:saved.chosen},48],
+          ['a view saved under the old default',{storage:{lsxDeskScope:'town',lsxSnap_v27:JSON.stringify(view)}},hours]]){
+          const back=await open(config('repeat visit',{search,now:base+60000,...extra}));
+          try{
+            assert.equal(await back.page.evaluate(()=>snapRestored),!!extra.snapshot,label+' is restored only under the current key');
+            assert.equal(await back.page.evaluate(()=>hourlyHours),expected,name+' with '+label);
+            await expectText(back.page,'#h24Title',new RegExp('^Next '+expected+' hours$'));
+            assert.equal(await back.page.locator('#hourlyOptions [aria-pressed="true"]').getAttribute('data-hours'),String(expected));
+            assert.deepEqual(back.errors,[]);
+          }finally{await back.context.close();}
+        }
+      });
+    }
     await run('climate context cache retains partial checks and expires',config('context cache'),async({page})=>{
       const checkedAt=base-H;
       await page.evaluate(checkedAt=>{
