@@ -289,8 +289,8 @@ var OUTLOOK_CELLS=[
   {key:"drought",feed:"drought", card:"droughtCard", title:"Drought"}
 ];
 var OUTLOOK_FOLDS=["hazardsCard","cpcCard","droughtCard"];
-/* The desk shows the same readings as a list, one line per topic. Verified calm topics come first under
-   "All quiet"; anything elevated, missing or old goes under its own heading and keeps its card open.
+/* The desk shows the same readings as a list, one line per topic. Anything elevated comes first under
+   "Worth a look", then verified calm topics under "All quiet", then anything missing or old. Only calm cards fold.
    Storms, flooding and fire get a line each, and Rivers and Winter join them, so all their cards can
    fold. The classic layout keeps its five cells. */
 var OUTLOOK_LIST=new URLSearchParams(location.search).get("desk")!=="0";
@@ -398,30 +398,33 @@ function renderOutlook(){
   if(note) note.textContent="";
   if(changed&&typeof scheduleMasonry==="function") scheduleMasonry();
 }
-/* Quiet topics first, then what stands out, then what nobody could confirm. Buttons move only when a
+/* What stands out first, then the quiet topics, then what nobody could confirm. Buttons move only when a
    topic changes group, and a focused one keeps its focus. */
 function groupOutlook(row){
   var cells=OUTLOOK_CELLS.map(function(c){return document.getElementById("ol-"+c.key);});
   function group(b){ return b._quiet?"quiet":b.dataset.state==="elevated"?"elevated":"unsure"; }
-  function seen(b){ return !b.hidden; }
-  var quiet=cells.filter(function(b){return group(b)==="quiet";}), order=quiet;
-  [["elevated","outlookRest"],["unsure","outlookUnsure"]].forEach(function(g){
-    var list=cells.filter(function(b){return group(b)===g[0];}), shown=list.filter(seen);
+  function shown(g){ return cells.filter(function(b){return !b.hidden&&group(b)===g;}); }
+  var raised=shown("elevated").length, quiet=shown("quiet").length, unsure=shown("unsure");
+  // Calm outlooks never put "All quiet" on a page with an alert for this place.
+  var alerted=typeof callLocalAlert!=="undefined"&&callLocalAlert||typeof activeState!=="undefined"&&activeState.active;
+  var order=[];
+  [["elevated","outlookRest","Worth a look",raised&&(quiet||unsure.length)],
+   // With nothing above them, the quiet lines sit right under the card's own title.
+   ["quiet","outlookQuiet",alerted?"Nothing elevated":"All quiet",quiet&&raised],
+   ["unsure","outlookUnsure",unsure.every(function(b){return b.dataset.state==="loading";})?"Checking":"Not confirmed",unsure.length&&(quiet||raised)]
+  ].forEach(function(g){
     var head=document.getElementById(g[1]);
     if(!head){ head=document.createElement("h3"); head.id=g[1]; }
-    head.textContent=g[0]==="elevated"?"Worth a look"
-      :shown.every(function(b){return b.dataset.state==="loading";})?"Checking":"Not confirmed";
-    head.hidden=!shown.length||shown.length===cells.filter(seen).length;
-    order=order.concat(head,list);
+    if(head.textContent!==g[2]) head.textContent=g[2];
+    head.hidden=!g[3];
+    order=order.concat(head,cells.filter(function(b){return group(b)===g[0];}));
   });
   if(order.some(function(node,i){return row.children[i]!==node;})){
     var focused=document.activeElement;
     order.forEach(function(node){row.appendChild(node);});
     if(focused!==document.activeElement&&row.contains(focused)) focused.focus({preventScroll:true});
   }
-  // Calm outlooks never put "All quiet" on a page with an alert for this place.
-  var alerted=typeof callLocalAlert!=="undefined"&&callLocalAlert||typeof activeState!=="undefined"&&activeState.active;
-  var title=document.getElementById("outlookTitle"), words=quiet.some(seen)&&!alerted?"All quiet":"Outlook";
+  var title=document.getElementById("outlookTitle"), words=quiet&&!raised&&!alerted?"All quiet":"Outlook";
   if(title.textContent!==words) title.textContent=words;
 }
 /* A link to a folded card opens it first, so the browser has somewhere to go. */

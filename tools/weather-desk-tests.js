@@ -681,6 +681,7 @@ async function checkQuietAndStorm(start){
   try{
     await p.waitForFunction(()=>['risk','flood','fire','rivers','winter'].every(id=>document.getElementById('ol-'+id)?._quiet));
     assert.equal(await p.textContent('#outlookTitle'),'All quiet');
+    assert(await p.isHidden('#outlookQuiet'),'a calm day needs no second "All quiet"');
     assert.match((await state('rivers')).text,/All 6 gauges below action stage/);
     for(const id of ['riskCard','riversCard'])assert(await p.isHidden('#'+id),id+' folds behind its line');
     // A line opens its card, and so does any link to it.
@@ -720,9 +721,13 @@ async function checkQuietAndStorm(start){
     assert.equal((await state('winter')).quiet,false);assert.match((await state('winter')).text,/Chance Flurries/);
     // A failed check never sits under "Worth a look", and an elevated one never under "Not confirmed".
     assert.deepEqual(await p.evaluate(()=>['winter','rivers'].map(k=>{let e=document.getElementById('ol-'+k);while(e.tagName!=='H3')e=e.previousElementSibling;return e.textContent;})),['Worth a look','Not confirmed']);
+    // What stands out comes first. The calm lines keep their own heading under a neutral title.
+    const groups=()=>p.evaluate(()=>[outlookTitle.textContent,...[...document.querySelectorAll('#outlookCells h3')].filter(h=>!h.hidden).map(h=>h.textContent)]);
+    assert.deepEqual(await groups(),['Outlook','Worth a look','All quiet','Not confirmed']);
     s.change(config('quiet alert',{...calm,now:winter,alerts:[alert('Winter Weather Advisory',winter)]}));
     await p.evaluate(()=>loadAlerts());
-    assert.equal(await p.textContent('#outlookTitle'),'Outlook','never "All quiet" under an alert for this place');
+    const alerted=await groups();
+    assert.equal(alerted[0],'Outlook');assert(!alerted.includes('All quiet'),'never "All quiet" under an alert for this place: '+alerted);
     assert.deepEqual(s.errors,[]);
   }finally{await s.context.close();}
   const warn=alert('Tornado Warning',now), at=new Date(now-4*60000).toISOString().slice(0,19)+'+00:00';
