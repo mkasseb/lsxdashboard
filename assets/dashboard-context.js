@@ -410,16 +410,20 @@ function renderOutlook(){
 var outlookPressed=null;
 document.addEventListener("pointerdown",function(e){
   var cell=e.isPrimary&&e.button===0&&e.target.closest("#outlookCells .ol-cell");
-  if(cell) outlookPressed={cell:cell,x:e.clientX,y:e.clientY};
+  if(cell) outlookPressed={cell:cell,x:e.clientX,y:e.clientY,slip:e.pointerType==="mouse"?8:24};
 },true);
-function releaseOutlook(){
-  if(outlookPressed) requestAnimationFrame(function(){ outlookPressed=null; renderOutlook(); });
+/* A mouse click follows its pointerup before the next frame. A tap's click can come later, so wait for it. */
+function releaseOutlook(e){
+  var press=outlookPressed; if(!press) return;
+  function done(){ if(outlookPressed===press){ outlookPressed=null; renderOutlook(); } }
+  if(e.type==="pointerup"&&e.pointerType!=="mouse") setTimeout(done,500); else requestAnimationFrame(done);
 }
 /* A section above that changes height mid-press slides the line away, since WebKit does not hold the
    scroll position. The click then lands beside the line. A pointer that stayed put meant the line it pressed. */
 document.addEventListener("click",function(e){
-  var press=outlookPressed;
-  if(!press||!e.detail||press.cell.contains(e.target)||Math.abs(e.clientX-press.x)>8||Math.abs(e.clientY-press.y)>8) return;
+  var press=outlookPressed; if(!press||!e.detail) return;
+  if(press.cell.contains(e.target)){ releaseOutlook(e); return; }
+  if(Math.abs(e.clientX-press.x)>press.slip||Math.abs(e.clientY-press.y)>press.slip) return;
   outlookPressed=null; e.preventDefault(); e.stopPropagation();
   outlookOpen(press.cell.getAttribute("aria-controls"));
 },true);

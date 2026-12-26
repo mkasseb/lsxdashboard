@@ -2530,6 +2530,8 @@ async function main() {
         await page.clock.runFor(100);
         await expectText(page,'#ol-cpc .ol-v',new RegExp('^'+value+'$'));
       }
+      // Opening a card glides to it in real time, which the test clock cannot finish. Start every press from a still page.
+      await page.emulateMedia({reducedMotion:'reduce'});
       // A section above changes height mid-press. Chromium and Firefox hold the scroll position; WebKit
       // does not, so switch that off and the line slides from under the pointer in every engine.
       await page.evaluate(()=>{
@@ -2549,6 +2551,45 @@ async function main() {
         assert.equal(await page.locator('#cpcCard').isVisible(),opens,'card open after '+label);
         await page.clock.runFor(1000);
       }
+    });
+    // A tap's click follows its pointerup by more than a frame in some engines. The line may slide in either gap.
+    for(const [name,search] of [['desk',undefined],['classic','?desk=0']])await run('individual context outlook tap survives a page shift '+name,config('outlook tap',{search,touch:true}),async({page})=>{
+      await page.emulateMedia({reducedMotion:'reduce'});
+      await page.evaluate(()=>{
+        stopSchedule();window.tapLog=[];document.documentElement.style.overflowAnchor='none';
+        const pad=document.createElement('div');pad.id='testPad';document.getElementById('outlookCard').before(pad);
+        for(const type of ['pointerdown','pointerup','click'])document.addEventListener(type,e=>{
+          tapLog.push([type,(e.target.closest('.ol-cell')||e.target).id||e.target.className||e.target.tagName,Math.round(e.clientX),Math.round(e.clientY),Math.round(performance.now())].join(' '));
+          if(type===window.shiftOn){testPad.style.height=shiftTo+'px';document.body.getBoundingClientRect();}
+        },true);
+      });
+      for(const [on,to] of [['pointerdown',137],['pointerup',137],['pointerdown',380],['pointerup',380]]){
+        await page.evaluate(([on,to])=>{
+          window.tapLog=[];window.shiftOn='';testPad.style.height='200px';outlookOpened={};renderOutlook();
+          document.getElementById('ol-cpc').scrollIntoView({block:'center',behavior:'instant'});window.shiftTo=to;window.shiftOn=on;
+        },[on,to]);
+        await page.clock.runFor(1000);assert(await page.locator('#cpcCard').isHidden(),'the calm card starts folded');
+        const box=await page.locator('#ol-cpc').boundingBox();
+        await page.touchscreen.tap(box.x+box.width/2,box.y+box.height/2);
+        const got=await page.evaluate(()=>({open:Object.keys(outlookOpened).filter(k=>outlookOpened[k]),log:tapLog}));
+        assert.deepEqual(got.open,['cpcCard'],'a tap opens the line it pressed when the page shifts to '+to+' on '+on+': '+got.log.join(' | '));
+        assert(await page.locator('#cpcCard').isVisible());
+      }
+      // The late click itself, the same in every engine: the page shifts and the feed updates before it lands.
+      await page.evaluate(()=>{
+        window.shiftOn='';testPad.style.height='200px';outlookOpened={};renderOutlook();
+        const cell=document.getElementById('ol-cpc');cell.scrollIntoView({block:'center',behavior:'instant'});
+        const q=cell.getBoundingClientRect(),at={bubbles:true,cancelable:true,isPrimary:true,button:0,pointerType:'touch',clientX:q.x+q.width/2,clientY:q.y+q.height/2};
+        window.lateTap={...at,detail:1};
+        cell.dispatchEvent(new PointerEvent('pointerdown',at));cell.dispatchEvent(new PointerEvent('pointerup',at));
+      });
+      await page.clock.runFor(100);
+      assert.deepEqual(await page.evaluate(()=>{
+        testPad.style.height='380px';renderOutlook();
+        const under=document.elementFromPoint(lateTap.clientX,lateTap.clientY);
+        under.dispatchEvent(new MouseEvent('click',lateTap));
+        return [!!under.closest('#ol-cpc'),Object.keys(outlookOpened).filter(k=>outlookOpened[k])];
+      }),[false,['cpcCard']],'a late click still opens the line that was tapped');
     });
     await run('individual context reload keeps saved content accessible',config('context reload',{climateFixture:true,datedRecords:true}),async({page})=>{
       await page.evaluate(()=>requestContext('context'));
