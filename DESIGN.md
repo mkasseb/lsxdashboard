@@ -1455,8 +1455,10 @@ checked" stay in Your day.
 **All quiet is one line per calm topic.** `#outlookCells` keeps its buttons and IDs, drawn as a list. Storms, flooding
 and fire have a line each, and Rivers and Snow and ice join them.
 - Only a verified, current, calm reading goes under All quiet. Anything elevated goes under "Worth a look"; a gap, an
-  old check or a failure goes under "Not confirmed". Either way the card stays open. The section is called "Outlook",
-  not "All quiet", while an alert covers the place.
+  old check or a failure goes under "Not confirmed". Either way the card stays open.
+- "Worth a look" comes first, then All quiet, then "Not confirmed". The card is titled "All quiet" only when nothing is
+  elevated and no alert covers the place. Otherwise it is "Outlook", and the calm lines get their own heading:
+  "All quiet", or "Nothing elevated" under an alert.
 - The Risk, Rivers and Winter cards may now fold here, which replaces the older rule that Risk never folds. A card
   promoted under radar never folds.
 - Snow and ice is quiet only if WPC's amounts are low and the next 72 NWS hours are all present and name no wintry
