@@ -2507,6 +2507,99 @@ async function main() {
       assert(await page.locator('#fresh-reports').isVisible(),'A report outage stays on its card');
       assert.equal(await page.locator('#reportsCard #fresh-reports').count(),1);
     });
+    // WebKit drops a click whose pressed text was replaced, even by the same words. The text check
+    // catches that in every engine; the click check proves it in WebKit.
+    for(const [name,search] of [['desk',undefined],['classic','?desk=0']])await run('individual context outlook click survives an update '+name,config('outlook press',{search}),async({page})=>{
+      await page.evaluate(()=>{
+        stopSchedule();window.outlookHits=0;
+        document.getElementById('ol-cpc').addEventListener('click',()=>outlookHits++);
+      });
+      const calm=value=>({state:'calm',value,sub:'',verified:true});
+      for(const [label,value] of [['the same text','Steady'],['new text','Changed']]){
+        await page.evaluate(info=>{outlookHits=0;outlookOpened={};setOutlook('cpc',info);document.getElementById('ol-cpc').scrollIntoView({block:'center',behavior:'instant'});},calm('Steady'));
+        await page.clock.runFor(500);
+        const text=page.locator('#ol-cpc .ol-v'),box=await text.boundingBox();
+        await page.mouse.move(box.x+10,box.y+box.height/2);await page.mouse.down();
+        const kept=await page.evaluate(info=>{
+          const node=document.querySelector('#ol-cpc .ol-v').firstChild;setOutlook('cpc',info);
+          return node.isConnected&&node.data==='Steady';
+        },calm(value));
+        await page.mouse.up();
+        assert(kept,'the pressed text stays in place during an update with '+label);
+        assert.equal(await page.evaluate(()=>outlookHits),1,'the click arrives after an update with '+label);
+        await page.clock.runFor(100);
+        await expectText(page,'#ol-cpc .ol-v',new RegExp('^'+value+'$'));
+      }
+      // Opening a card glides to it in real time, which the test clock cannot finish. Start every press from a still page.
+      await page.emulateMedia({reducedMotion:'reduce'});
+      // A section above changes height mid-press. Chromium and Firefox hold the scroll position; WebKit
+      // does not, so switch that off and the line slides from under the pointer in every engine.
+      await page.evaluate(()=>{
+        document.documentElement.style.overflowAnchor='none';
+        const pad=document.createElement('div');pad.id='testPad';document.getElementById('outlookCard').before(pad);
+      });
+      for(const [label,height,drag,opens] of [['the line slides up',137,0,true],['the line slides down',380,0,true],['the pointer drags off the line',200,200,false]]){
+        await page.evaluate(()=>{testPad.style.height='200px';outlookOpened={};renderOutlook();document.getElementById('ol-cpc').scrollIntoView({block:'center',behavior:'instant'});});
+        await page.clock.runFor(500);assert(await page.locator('#cpcCard').isHidden(),'the calm card starts folded');
+        const box=await page.locator('#ol-cpc').boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;
+        await page.mouse.move(x,y);await page.mouse.down();
+        await page.evaluate(height=>{testPad.style.height=height+'px';},height);
+        const now=await page.locator('#ol-cpc').boundingBox();
+        assert.equal(y>now.y&&y<now.y+now.height,!opens,'the line moved only when it should: '+label);
+        if(drag)await page.mouse.move(x,y-drag);
+        await page.mouse.up();
+        assert.equal(await page.locator('#cpcCard').isVisible(),opens,'card open after '+label);
+        await page.clock.runFor(1000);
+      }
+    });
+    // A tap's click follows its pointerup by more than a frame in some engines. The line may slide in either gap.
+    for(const [name,search] of [['desk',undefined],['classic','?desk=0']])await run('individual context outlook tap survives a page shift '+name,config('outlook tap',{search,touch:true}),async({page})=>{
+      await page.emulateMedia({reducedMotion:'reduce'});
+      await page.evaluate(()=>{
+        stopSchedule();window.tapLog=[];document.documentElement.style.overflowAnchor='none';
+        const pad=document.createElement('div');pad.id='testPad';document.getElementById('outlookCard').before(pad);
+        for(const type of ['pointerdown','pointerup','click'])document.addEventListener(type,e=>{
+          tapLog.push([type,(e.target.closest('.ol-cell')||e.target).id||e.target.className||e.target.tagName,Math.round(e.clientX),Math.round(e.clientY),Math.round(performance.now())].join(' '));
+          if(type===window.shiftOn){testPad.style.height=shiftTo+'px';document.body.getBoundingClientRect();}
+        },true);
+      });
+      for(const [on,to] of [['pointerdown',137],['pointerup',137],['pointerdown',380],['pointerup',380]]){
+        await page.evaluate(([on,to])=>{
+          window.tapLog=[];window.shiftOn='';testPad.style.height='200px';outlookOpened={};renderOutlook();
+          document.getElementById('ol-cpc').scrollIntoView({block:'center',behavior:'instant'});window.shiftTo=to;window.shiftOn=on;
+        },[on,to]);
+        await page.clock.runFor(1000);assert(await page.locator('#cpcCard').isHidden(),'the calm card starts folded');
+        const box=await page.locator('#ol-cpc').boundingBox();
+        await page.touchscreen.tap(box.x+box.width/2,box.y+box.height/2);
+        const got=await page.evaluate(()=>({open:Object.keys(outlookOpened).filter(k=>outlookOpened[k]),log:tapLog}));
+        assert.deepEqual(got.open,['cpcCard'],'a tap opens the line it pressed when the page shifts to '+to+' on '+on+': '+got.log.join(' | '));
+        assert(await page.locator('#cpcCard').isVisible());
+      }
+      // The late click itself, the same in every engine: the page shifts and the feed updates before it lands.
+      await page.evaluate(()=>{
+        window.shiftOn='';testPad.style.height='200px';outlookOpened={};renderOutlook();
+        const cell=document.getElementById('ol-cpc');cell.scrollIntoView({block:'center',behavior:'instant'});
+        const q=cell.getBoundingClientRect(),at={bubbles:true,cancelable:true,isPrimary:true,button:0,pointerType:'touch',clientX:q.x+q.width/2,clientY:q.y+q.height/2};
+        window.lateTap={...at,detail:1};
+        cell.dispatchEvent(new PointerEvent('pointerdown',at));cell.dispatchEvent(new PointerEvent('pointerup',at));
+      });
+      await page.clock.runFor(100);
+      assert.deepEqual(await page.evaluate(()=>{
+        testPad.style.height='380px';renderOutlook();
+        const under=document.elementFromPoint(lateTap.clientX,lateTap.clientY);
+        under.dispatchEvent(new MouseEvent('click',lateTap));
+        return [!!under.closest('#ol-cpc'),Object.keys(outlookOpened).filter(k=>outlookOpened[k])];
+      }),[false,['cpcCard']],'a late click still opens the line that was tapped');
+      // WebKit can name a neighboring line in pointerdown just after the page shifts. The finger's own spot decides.
+      assert.deepEqual(await page.evaluate(()=>{
+        outlookOpened={};outlookPressed=null;renderOutlook();
+        const cell=document.getElementById('ol-cpc');cell.scrollIntoView({block:'center',behavior:'instant'});
+        const q=cell.getBoundingClientRect(),at={bubbles:true,cancelable:true,isPrimary:true,button:0,pointerType:'touch',clientX:q.x+q.width/2,clientY:q.y+q.height/2};
+        [...document.querySelectorAll('#outlookCells .ol-cell')].find(c=>c!==cell&&!c.hidden).dispatchEvent(new PointerEvent('pointerdown',at));
+        cell.dispatchEvent(new PointerEvent('pointerup',at));cell.dispatchEvent(new MouseEvent('click',{...at,detail:1}));
+        return Object.keys(outlookOpened).filter(k=>outlookOpened[k]);
+      }),['cpcCard'],'a pointerdown that names the wrong line never opens that line');
+    });
     await run('individual context reload keeps saved content accessible',config('context reload',{climateFixture:true,datedRecords:true}),async({page})=>{
       await page.evaluate(()=>requestContext('context'));
       await page.locator('#climateCard .context-toggle').click();

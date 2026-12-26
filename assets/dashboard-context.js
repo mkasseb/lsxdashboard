@@ -370,12 +370,18 @@ function renderOutlook(){
   OUTLOOK_CELLS.forEach(function(c){
     var s=outlookCurrent(c), b=document.getElementById("ol-"+c.key);
     var state=s?s.state:"loading";
+    var v=s?s.value:"Checking…", sub=s?(s.sub||""):"", swatch=s&&s.color&&state==="elevated"?riskSwatch(s.color):"";
+    // WebKit drops a click whose pressed text was replaced, even by the same words. Write only what
+    // changed, and leave a pressed list alone until the finger is up.
+    var paint=[v,sub,swatch].join("\n");
+    if(b._paint!==paint&&!outlookPressed){
+      b._paint=paint;
+      b.querySelector(".ol-v").textContent=v;
+      if(swatch) b.querySelector(".ol-v").insertAdjacentHTML("afterbegin",swatch);
+      b.querySelector(".ol-s").textContent=sub;
+      b.classList.toggle("has-swatch",!!swatch);
+    }
     b.setAttribute("data-state",state);
-    var v=s?s.value:"Checking…", sub=s?(s.sub||""):"";
-    b.querySelector(".ol-v").textContent=v;
-    if(s&&s.color&&state==="elevated") b.querySelector(".ol-v").insertAdjacentHTML("afterbegin",riskSwatch(s.color));
-    b.classList.toggle("has-swatch",!!(s&&s.color&&state==="elevated"));
-    b.querySelector(".ol-s").textContent=sub;
     var foldable=outlookCardFolds(c.card), open=!foldable||!!outlookOpened[c.card];
     var hidden=document.getElementById(c.card).closest("#contextPack.view-off,#contextPack > .view-off");
     b.setAttribute("aria-expanded",String(open&&!hidden));
@@ -401,13 +407,28 @@ function renderOutlook(){
 /* What stands out first, then the quiet topics, then what nobody could confirm. Buttons move only when a
    topic changes group, and a focused one keeps its focus. Moving a pressed button loses its tap, so the
    list holds still until the finger is up. The click follows pointerup before the next frame. */
-var outlookPressed=false;
+var outlookPressed=null;
 document.addEventListener("pointerdown",function(e){
-  if(OUTLOOK_LIST&&e.target.closest("#outlookCells")) outlookPressed=true;
+  // Just after the page shifts, WebKit can name a neighboring line here. Go by what is under the pointer.
+  var at=e.isPrimary&&e.button===0&&e.target.closest("#outlookCells")&&document.elementFromPoint(e.clientX,e.clientY);
+  var cell=at&&at.closest("#outlookCells .ol-cell");
+  if(cell) outlookPressed={cell:cell,x:e.clientX,y:e.clientY,slip:e.pointerType==="mouse"?8:24};
 },true);
-function releaseOutlook(){
-  if(outlookPressed) requestAnimationFrame(function(){ outlookPressed=false; renderOutlook(); });
+/* A mouse click follows its pointerup before the next frame. A tap's click can come later, so wait for it. */
+function releaseOutlook(e){
+  var press=outlookPressed; if(!press) return;
+  function done(){ if(outlookPressed===press){ outlookPressed=null; renderOutlook(); } }
+  if(e.type==="pointerup"&&e.pointerType!=="mouse") setTimeout(done,500); else requestAnimationFrame(done);
 }
+/* A section above that changes height mid-press slides the line away, since WebKit does not hold the
+   scroll position. The click then lands beside the line. A pointer that stayed put meant the line it pressed. */
+document.addEventListener("click",function(e){
+  var press=outlookPressed; if(!press||!e.detail) return;
+  if(press.cell.contains(e.target)){ releaseOutlook(e); return; }
+  if(Math.abs(e.clientX-press.x)>press.slip||Math.abs(e.clientY-press.y)>press.slip) return;
+  outlookPressed=null; e.preventDefault(); e.stopPropagation();
+  outlookOpen(press.cell.getAttribute("aria-controls"));
+},true);
 document.addEventListener("pointerup",releaseOutlook,true);
 document.addEventListener("pointercancel",releaseOutlook,true);
 window.addEventListener("blur",releaseOutlook);
