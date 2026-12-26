@@ -2507,6 +2507,30 @@ async function main() {
       assert(await page.locator('#fresh-reports').isVisible(),'A report outage stays on its card');
       assert.equal(await page.locator('#reportsCard #fresh-reports').count(),1);
     });
+    // WebKit drops a click whose pressed text was replaced, even by the same words. The text check
+    // catches that in every engine; the click check proves it in WebKit.
+    for(const [name,search] of [['desk',undefined],['classic','?desk=0']])await run('individual context outlook click survives an update '+name,config('outlook press',{search}),async({page})=>{
+      await page.evaluate(()=>{
+        stopSchedule();window.outlookHits=0;
+        document.getElementById('ol-cpc').addEventListener('click',()=>outlookHits++);
+      });
+      const calm=value=>({state:'calm',value,sub:'',verified:true});
+      for(const [label,value] of [['the same text','Steady'],['new text','Changed']]){
+        await page.evaluate(info=>{outlookHits=0;outlookOpened={};setOutlook('cpc',info);document.getElementById('ol-cpc').scrollIntoView({block:'center',behavior:'instant'});},calm('Steady'));
+        await page.clock.runFor(500);
+        const text=page.locator('#ol-cpc .ol-v'),box=await text.boundingBox();
+        await page.mouse.move(box.x+10,box.y+box.height/2);await page.mouse.down();
+        const kept=await page.evaluate(info=>{
+          const node=document.querySelector('#ol-cpc .ol-v').firstChild;setOutlook('cpc',info);
+          return node.isConnected&&node.data==='Steady';
+        },calm(value));
+        await page.mouse.up();
+        assert(kept,'the pressed text stays in place during an update with '+label);
+        assert.equal(await page.evaluate(()=>outlookHits),1,'the click arrives after an update with '+label);
+        await page.clock.runFor(100);
+        await expectText(page,'#ol-cpc .ol-v',new RegExp('^'+value+'$'));
+      }
+    });
     await run('individual context reload keeps saved content accessible',config('context reload',{climateFixture:true,datedRecords:true}),async({page})=>{
       await page.evaluate(()=>requestContext('context'));
       await page.locator('#climateCard .context-toggle').click();

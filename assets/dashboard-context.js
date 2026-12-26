@@ -370,12 +370,18 @@ function renderOutlook(){
   OUTLOOK_CELLS.forEach(function(c){
     var s=outlookCurrent(c), b=document.getElementById("ol-"+c.key);
     var state=s?s.state:"loading";
+    var v=s?s.value:"Checking…", sub=s?(s.sub||""):"", swatch=s&&s.color&&state==="elevated"?riskSwatch(s.color):"";
+    // WebKit drops a click whose pressed text was replaced, even by the same words. Write only what
+    // changed, and leave a pressed list alone until the finger is up.
+    var paint=[v,sub,swatch].join("\n");
+    if(b._paint!==paint&&!outlookPressed){
+      b._paint=paint;
+      b.querySelector(".ol-v").textContent=v;
+      if(swatch) b.querySelector(".ol-v").insertAdjacentHTML("afterbegin",swatch);
+      b.querySelector(".ol-s").textContent=sub;
+      b.classList.toggle("has-swatch",!!swatch);
+    }
     b.setAttribute("data-state",state);
-    var v=s?s.value:"Checking…", sub=s?(s.sub||""):"";
-    b.querySelector(".ol-v").textContent=v;
-    if(s&&s.color&&state==="elevated") b.querySelector(".ol-v").insertAdjacentHTML("afterbegin",riskSwatch(s.color));
-    b.classList.toggle("has-swatch",!!(s&&s.color&&state==="elevated"));
-    b.querySelector(".ol-s").textContent=sub;
     var foldable=outlookCardFolds(c.card), open=!foldable||!!outlookOpened[c.card];
     var hidden=document.getElementById(c.card).closest("#contextPack.view-off,#contextPack > .view-off");
     b.setAttribute("aria-expanded",String(open&&!hidden));
@@ -403,7 +409,7 @@ function renderOutlook(){
    list holds still until the finger is up. The click follows pointerup before the next frame. */
 var outlookPressed=false;
 document.addEventListener("pointerdown",function(e){
-  if(OUTLOOK_LIST&&e.target.closest("#outlookCells")) outlookPressed=true;
+  if(e.target.closest("#outlookCells")) outlookPressed=true;
 },true);
 function releaseOutlook(){
   if(outlookPressed) requestAnimationFrame(function(){ outlookPressed=false; renderOutlook(); });
