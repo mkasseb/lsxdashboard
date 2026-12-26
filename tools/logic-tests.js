@@ -166,10 +166,10 @@ function check(name, actual, expected) {
 }
 
 /* Restored outlook fragments must include the new official source anchors. */
-check('compact hourly layout migration bumps the snapshot key',
-  /var SNAP_KEY="lsxSnap_v27"/.test(SRC), true);
-check('the previous v25 snapshot is explicitly discarded',
-  /"lsxSnap_v25"\]\s*\.forEach\(function\(k\)\{ localStorage\.removeItem\(k\); \}\)/.test(SRC), true);
+check('the 72-hour chart default bumps the snapshot key',
+  /var SNAP_KEY="lsxSnap_v28"/.test(SRC), true);
+check('the previous v26 and v27 snapshots are explicitly discarded',
+  /"lsxSnap_v26","lsxSnap_v27"\]\s*\.forEach\(function\(k\)\{ localStorage\.removeItem\(k\); \}\)/.test(SRC), true);
 const snapshotParts = new Function(lift(/^var FEEDS=\{[\s\S]*?^\};/m, 'FEEDS')+'\n'+
   lift(/^var SNAP_PARTS=.*$/m, 'SNAP_PARTS')+'; return SNAP_PARTS;')();
 // KSUS, Dec 24 2026 at noon: 34°, gusts 26 mph, no wind speed. The page said "Feels like 34°"; the wind chill was 23°.

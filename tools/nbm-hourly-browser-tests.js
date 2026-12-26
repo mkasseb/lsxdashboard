@@ -61,7 +61,10 @@ async function primary(p){return p.evaluate(()=>({hrs:JSON.stringify(renderHourl
    await p.evaluate(()=>{snapSafeSeq=locSeq;saveSnapshot();});const saved=await p.evaluate(()=>JSON.parse(localStorage.getItem(SNAP_KEY)));
    assert(!saved.parts.hourly24,'Model-dependent chart is never saved as NWS-only HTML');
    let release;const held=new Promise(r=>release=r);await p.route('**/forecast/hourly',async r=>{await held;await r.fulfill({json:capture.forecast});});
-   await p.reload({waitUntil:'domcontentloaded'});await model(p);assert.equal(await p.locator('.nbm-hourly-band').count(),0);release();await p.waitForSelector('.nbm-hourly-band');
+   await p.reload({waitUntil:'domcontentloaded'});await model(p);assert.equal(await p.locator('.nbm-hourly-band').count(),0);release();
+   // No chart was saved, so the page is back on its 72-hour default. The model range returns with the 24-hour view.
+   await p.waitForSelector('#hourly24 .h24-wrap[data-hours="72"]');assert.equal(await p.locator('.nbm-hourly-band').count(),0);
+   await p.locator('#hourlyOptions [data-hours="24"]').click();await p.waitForSelector('.nbm-hourly-band');
    await p.unroute('**/forecast/hourly');await official(p);
    // Failed refresh retains last-good guidance; an older response cannot clear the failure state.
    let releaseModel;await p.unroute(route);await p.route(route,r=>new Promise(done=>{releaseModel=async()=>{await r.fulfill({json:data});done();};}));
