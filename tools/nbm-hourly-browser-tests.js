@@ -11,7 +11,8 @@ async function primary(p){return p.evaluate(()=>({hrs:JSON.stringify(renderHourl
  try{for(const width of [320,390,1440])for(const timezone of ['America/Chicago','Asia/Tokyo']){
   const s=await open(config('Hourly authentic recording',{now,timezone,touch:width<500}),width),p=s.page;
   try{
-   await official(p);const before=await primary(p);await model(p);assert.deepEqual(await primary(p),before);
+   await official(p);await p.evaluate(()=>document.querySelector('#hourlyOptions [data-hours="24"]').click()); // The model range belongs to the 24-hour view.
+   const before=await primary(p);await model(p);assert.deepEqual(await primary(p),before);
    assert.equal(await p.locator('.nbm-hourly-band').count(),1);assert.match(await p.locator('#nbmHourlyStatus').textContent(),/24\/24 hours matched/);
    assert.equal(await p.locator('#nbmHourlyStatus').isVisible(),false,'Healthy model bookkeeping stays in the disclosure');
    assert.match(await p.locator('.h24-svg').getAttribute('aria-label'),/NBM model range: the middle 50%.*P25–P75/);

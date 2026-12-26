@@ -245,7 +245,7 @@ function tGrad(a,b){
    instant someone flips the toggle, with nothing to re-render. */
 function tvAttr(t,cls){ var r=tRamp(t); return 'class="tv'+(cls?" "+cls:"")+'" style="--th:'+r.h+';--tk:'+r.k+'"'; }
 
-var forecastGrid={status:"loading",properties:null,gusts:[]}, hourlyHours=24;
+var forecastGrid={status:"loading",properties:null,gusts:[]}, hourlyHours=globalThis.WeatherDesk?72:24;
 function forecastClock(ms){
   return new Date(ms).toLocaleString("en-US",{timeZone:"America/Chicago",weekday:"short",hour:"numeric",minute:"2-digit"});
 }
@@ -946,6 +946,9 @@ function renderRiverRows(){
   el.innerHTML=html;
   if(card) card.classList.toggle("rivers-calm",state==="calm");
   setAttention("riversCard",state==="attention");
+  if(OUTLOOK_LIST) setOutlook("rivers",outlookRiverSummary(state,RIVERS.length,
+    RIVERS.every(function(r){return String(riverRows[r.id]).indexOf('data-action="1"')>=0;}),
+    RIVERS.filter(function(r){return String(riverRows[r.id]).indexOf('data-fc="fresh"')<0;}).map(function(r){return r.name;})));
   if(focus){var button=el.querySelector('[data-pin-gauge="'+focus+'"]');if(button) button.focus({preventScroll:true});}
 }
 /* "attention" when any live gauge is at action stage or above now, or forecast to reach a category;
@@ -1962,6 +1965,7 @@ function renderGlance(H,hourlyReady,candidates,opts){
   }
   renderGlance._leadHtml=leadHtml; paintNowTakeaway();
   if(typeof WeatherDesk!=="undefined"&&WeatherDesk) WeatherDesk.sync();
+  syncWinterOutlook();
   globalThis.AreaDesk?.renderMessages(); // the town's lead message depends on these hours
   paintAlertsChip(statusEl,feedState(feedChecks.alerts,now,FEEDS.alerts.age)!=="ready");
   box.classList.toggle("glance-open",!!renderGlance._open);

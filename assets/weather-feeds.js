@@ -1047,7 +1047,13 @@ function loadSpc(){
     if(probabilityNote) probabilityNote.textContent=complete?"Some tornado, wind or hail probabilities are from an earlier check.":"Some tornado, wind or hail probabilities are unavailable.";
     complete=complete&&chances.every(Boolean);
     syncRiskBreakdown(r.slice(0,9).every(function(v){return v===0;})&&!elevated,!complete,leveled||elevated);
-    if(typeof setOutlook==="function") setOutlook("risk",outlookKept(outlookRiskSummary(shown,threats),kept.at));
+    if(typeof setOutlook==="function"){
+      if(OUTLOOK_LIST){
+        // Day 2 ends at 12Z on the morning day 3 begins, so its end names the last day covered.
+        var second=threats[1]&&threats[1].period, topics=outlookRiskTopics(shown,threats,second?weatherTime(second.end,{weekday:"long"}):"");
+        Object.keys(topics).forEach(function(k){ setOutlook(k,outlookKept(topics[k],kept.at)); });
+      }else setOutlook("risk",outlookKept(outlookRiskSummary(shown,threats),kept.at));
+    }
     if(typeof renderTheCall==="function") renderTheCall();   // outlook levels can add/remove a verdict pill
   }).catch(function(){
     if(!fresh()) return;   // a superseded request must not paint an error over the new place
@@ -1056,7 +1062,10 @@ function loadSpc(){
     callRisk=null;                                           // never let a stale outlook keep a pill alive
     renderSpcThreats(null);
     syncRiskBreakdown(false);
-    if(typeof setOutlook==="function") setOutlook("risk",outlookRiskSummary(null));
+    if(typeof setOutlook==="function"){
+      if(OUTLOOK_LIST){ var none=outlookRiskTopics(null); Object.keys(none).forEach(function(k){ setOutlook(k,none[k]); }); }
+      else setOutlook("risk",outlookRiskSummary(null));
+    }
     if(typeof renderTheCall==="function") renderTheCall();
   }).finally(function(){
     signal.removeEventListener("abort",abort);

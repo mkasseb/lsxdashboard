@@ -8,6 +8,7 @@ const native=JSON.parse(require('zlib').gunzipSync(fs.readFileSync('tools/fixtur
 try{for(const [temp,bounds] of [[36,[28,35,40]],[86,[82,87,94]]]){
  const s=await open(config('Synthetic removed threshold commentary',{now,temp,rh:20,wind:'1 mph',aqi:35}),390),p=s.page;
  try{
+  await p.evaluate(()=>document.querySelector('#hourlyOptions [data-hours="24"]').click()); // The model range belongs to the 24-hour view.
   const before=await p.evaluate(()=>({nws:document.getElementById('callCard').innerText,hourly:JSON.stringify(smart.hourlyAll),model:JSON.stringify(renderTheCall._nbmContext.model)}));
   const d=structuredClone(native);d.hours.forEach(h=>h.kelvin=h.kelvin.map(()=>bounds.map(f=>(f-32)/1.8+273.15)));
   await p.route('**/data/nbm-hourly.json',r=>r.fulfill({json:d}));await p.evaluate(()=>loadNbmHourly());
