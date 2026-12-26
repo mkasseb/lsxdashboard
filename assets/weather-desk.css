@@ -716,6 +716,59 @@
   .desk #outlookCard :is(.ol-t,.ol-v,.ol-s){grid-area:auto/1}
 }
 
+/* Warning day: one red panel with the warning, what to do and the time left, then radar with the towns ahead. */
+.desk.lsx-active:not(.area-mode){
+  --warn-bg:#a81d2c;
+  & #main .redesign-grid:has(#activeBar:not([hidden])) #alertsCard.bannered:not(.calm){background:var(--warn-bg);color:#fff;padding-top:14px;margin-bottom:-22px}
+  & #alertsCard :is(#fresh-alerts,.feed-status){color:#fff}
+  & #main #alertsCard #alerts .alert.hits-me:is(.lv-warning,.lv-emergency){
+    background:none;border:0;box-shadow:none;color:#fff;
+    & :is(.ab-head,.ab-title,.ab-sub,.a2-ico,.a-chev,.alert-more,.alert-more *){color:#fff}
+    & .ab-title{font-size:clamp(26px,3.4vw,44px);line-height:1.08;letter-spacing:-.045em}
+    & .priority-action{font-size:clamp(17px,1.7vw,21px);line-height:1.35}
+  }
+  & #main #activeBar{background:var(--warn-bg);color:#fff;border:0;border-radius:0;margin:0 calc(-1 * var(--gutter));padding:6px var(--gutter) 18px}
+  & #main #activeBar :is(a,button,.storm-countdown){color:#fff}
+  & #main #activeBar .storm-countdown:before{content:"Warning: "}
+  & #main #activeBar .active-toggle{background:none;border:0;text-decoration:underline;text-underline-offset:3px}
+}
+#stormEta{
+  display:flex;align-items:center;gap:6px 20px;padding:12px 20px;border-radius:14px;background:#7e0f1d;color:#fff;
+  & strong{font:800 clamp(34px,4vw,52px)/1 var(--fd);letter-spacing:-.05em;white-space:nowrap}
+  & p{margin:0;font:600 15px/1.4 var(--fd)}
+  & b{display:block;font-weight:800}
+  &.no-time strong,&[hidden]{display:none}
+}
+.desk:not(.lsx-active) #arrivalsCard,.desk.area-mode #arrivalsCard,.desk #arrivalsCard[hidden]{display:none}
+.desk #main .top-band #arrivalsCard{
+  order:2;align-self:stretch;background:var(--panel);border:0;border-radius:0;margin:0;padding:18px var(--gutter);
+  & h2{margin:0}
+  & ol{list-style:none;margin:10px 0 0;padding:0}
+  & li{display:flex;justify-content:space-between;gap:12px;padding:12px 14px;border-bottom:1px solid var(--border);font:650 16px var(--fd);font-variant-numeric:tabular-nums}
+  & li.is-here{background:var(--text);color:var(--panel);border:0;border-radius:12px;font-weight:800}
+  & .arrivals-note{margin:12px 0 0;color:var(--muted);font:500 13px/1.45 var(--fd)}
+}
+.desk.lsx-active .top-band>.now-stack{order:3}
+#radar .leaflet-tooltip.storm-town{
+  padding:3px 8px;border:0;border-radius:7px;background:rgba(255,255,255,.94);color:#0c2743;box-shadow:0 1px 4px #0003;font:750 12px/1.3 var(--fd);white-space:nowrap;
+  &:before{display:none}
+  &.is-here{background:#0c2743;color:#fff}
+}
+@media(min-width:1001px){
+  .desk.lsx-active:not(.area-mode) .top-band:has(#arrivalsCard:not([hidden])){
+    grid-template-columns:minmax(0,2fr) minmax(320px,1fr);
+    & .now-stack{grid-column:1/-1}
+    & #arrivalsCard{padding-left:24px}
+  }
+}
+@media(max-width:900px){
+  .desk.lsx-active:not(.area-mode) #main .redesign-grid:has(#activeBar:not([hidden])) #alertsCard.bannered:not(.calm){margin-bottom:-16px}
+}
+@media(max-width:600px){
+  #stormEta{width:100%;gap:14px;padding:12px 14px}
+  #stormEta p{font-size:14px}
+}
+
 /* On a phone the radar belongs on the first screen, so a calm day spends fewer lines above it. The alert line keeps
    its full wording for screen readers, and the station name moves into Details beside the button. */
 @media(max-width:600px){

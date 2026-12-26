@@ -1,16 +1,17 @@
 #!/usr/bin/env node
 'use strict';
-/* The headline sentence and the All quiet lines. All pure: no browser. */
+/* The headline sentence, the All quiet lines and the storm arrival estimate. All pure: no browser. */
 process.env.TZ='America/Chicago';
 const assert=require('node:assert/strict'),fs=require('fs'),path=require('path');
 const read=f=>fs.readFileSync(path.join(__dirname,'..','assets',f),'utf8');
 const lift=(src,name)=>{const m=src.match(new RegExp('^function '+name+'\\([^\\n]*\\)\\{[\\s\\S]*?^\\}','m'));assert(m,name+' not found');return m[0];};
-const context=read('dashboard-context.js'),dash=read('dashboard.js');
+const context=read('dashboard-context.js'),dash=read('dashboard.js'),storm=read('storm-arrival.js');
 const api=new Function('window','document','location','navigator','localStorage',[
   read('weather-contracts.js'),read('weather-core.js'),
-  ...['spcRisk','eroRisk','fireRisk'].map(n=>lift(dash,n)),
+  ...['ptInRing','ptInPolygon','ptInGeometry','spcRisk','eroRisk','fireRisk'].map(n=>lift(dash,n)),
   context.match(/^var OUTLOOK_DAYS=.*$/m)[0],...['winterLine','outlookRiskTopics','outlookRiverSummary','outlookWinterSummary'].map(n=>lift(context,n)),
-  'return {plainHeadline,bottomLineHours,outlookRiskTopics,outlookRiverSummary,outlookWinterSummary};'
+  storm.slice(0,storm.indexOf('var StormArrival=')),
+  'return {plainHeadline,bottomLineHours,outlookRiskTopics,outlookRiverSummary,outlookWinterSummary,stormMotion,stormReaches,stormHeading,stormArrivals};'
 ].join('\n'))({},{},{},{},{});
 const H=3600000, hourOf=d=>+new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',hour:'numeric',hourCycle:'h23'}).format(d);
 let count=0;
@@ -70,4 +71,32 @@ const wpc=v=>({known:6,total:6,days:[1,2,3].map(()=>({ice:0,snow:[v,0,0]}))});
 same(api.outlookWinterSummary(wpc(0),null).state,'calm');same(api.outlookWinterSummary(wpc(1),null).state,'elevated');same(api.outlookWinterSummary(null,null).state,'unavailable');
 same(api.outlookWinterSummary(wpc(0),{condition:'Chance Flurries',d:new Date(noon)}).state,'elevated','snow in the hourly forecast is never "quiet"');
 
+// ---- storm arrival
+const now=Date.parse('2026-05-15T23:16:00Z'),props=v=>({parameters:{eventMotionDescription:[v]}});
+const text='2026-05-15T18:12:00-05:00...storm...260DEG...35KT...38.75,-90.98',m=api.stormMotion(props(text),now);
+same([m.toward,Math.round(m.mph),m.points],[80,40,[[38.75,-90.98]]]);
+same(api.stormHeading(m.toward),'east');same(api.stormHeading(350),'north');
+// The example in the NWS CAP guide has three points and no separator between them.
+same(api.stormMotion(props('2010-08-05T08:46:00-05:00...storm...062DEG...16KT...38.62,-90.82 38.40,-90.91 38.25,-90.79'),Date.parse('2010-08-05T13:50:00Z')).points.length,3);
+// As api.weather.gov sends them, copied from real warnings in December 2026.
+same(api.stormMotion(props('2026-12-23T06:24:00-00:00...storm...240DEG...40KT...36.95,-93.19 36.83,-93.11 36.73,-93.07'),Date.parse('2026-12-23T06:30:00Z')).points.length,3);
+same(api.stormMotion(props('2026-12-25T03:47:00-00:00...storm...266DEG...22KT...37.95,-88.84'),Date.parse('2026-12-25T03:49:00Z')).toward,86);
+for(const bad of [undefined,'','storm','2026-05-15T18:12:00-05:00...storm...260DEG...0KT...38.75,-90.98','2026-05-15T18:12:00-05:00...storm...400DEG...35KT...38.75,-90.98',
+  '2026-05-15T17:40:00-05:00...storm...260DEG...35KT...38.75,-90.98','2026-05-15T18:12:00-05:00...storm...260DEG...35KT...30.62,-90.82','2026-05-15T18:12:00-05:00...storm...260DEG...35KT...'])
+  same(api.stormMotion(props(bad),now),null,'no estimate from '+bad);
+// 20 miles due east at 40 mph is 30 minutes.
+const east={time:now,toward:90,mph:40,points:[[38.75,-91]]},degree=69.17*Math.cos(38.75*Math.PI/180);
+same(Math.round((api.stormReaches(east,38.75,-91+20/degree)-now)/60000),30);
+same(api.stormReaches(east,38.75+6/69,-90.7),null,'six miles off the track gets no time');
+assert(api.stormReaches(east,38.75,-91.2)<now);count++;
+// A north to south line reaches a town between its two points, though neither point passes near it.
+const line={...east,points:[[39.1,-91],[38.4,-91]]};
+same(Math.round((api.stormReaches(line,38.75,-91+20/degree)-now)/60000),30);
+const area={type:'Polygon',coordinates:[[[-91.05,38.68],[-90.35,38.72],[-90.40,38.95],[-91.02,38.83],[-91.05,38.68]]]};
+const towns=new Function(read('lsx-towns.js')+';return LSX_TOWNS;')();
+const list=api.stormArrivals(m,area,now+H,{lat:38.797,lon:-90.786},towns,now);
+same(list.towns.map(x=>x.name),['Wentzville',"O'Fallon",'St. Peters','St. Charles']);
+assert(list.towns.every((x,i,a)=>!i||x.at>=a[i-1].at)&&list.here>now);count++;
+same(api.stormArrivals(m,area,now+5*60000,{lat:38.797,lon:-90.786},towns,now),{here:null,towns:[]},'nothing is timed past the end of the warning');
+assert(towns.length>200&&towns.every(x=>/^(MO|IL)$/.test(x[1])&&x[2]>37&&x[2]<41&&x[3]>-93&&x[3]<-88));count++;
 console.log('ok    plain day: '+count+' checks');
