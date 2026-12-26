@@ -709,6 +709,19 @@ async function checkQuietAndStorm(start){
       raw.textDescription='Light Rain';renderTheCall(true);
       const text=document.getElementById('dayAheadText').textContent;raw.textDescription=was;renderTheCall(true);return text;
     }),/^Around \d+° by/);
+    // A topic that changes group mid-tap must not swallow the tap on another line.
+    for(const press of ['ol-cpc','ol-fire']){
+      const card=press==='ol-cpc'?'#cpcCard':'#riskCard';
+      await p.evaluate(()=>{outlookOpened={};renderOutlook();});assert(await p.isHidden(card));
+      await p.evaluate(id=>document.getElementById(id).scrollIntoView({block:'center'}),press);await p.clock.runFor(500);
+      const box=await p.locator('#'+press).boundingBox();
+      await p.mouse.move(box.x+60,box.y+box.height/2);await p.mouse.down();
+      await p.evaluate(()=>{window.heldTopic=outlookState.hz814;setOutlook('hz814',null);setOutlook('hz37',{state:'elevated',value:'Test',sub:'',verified:true});});
+      await p.mouse.up();assert(await p.isVisible(card),press+' opens although the list changed mid-tap');
+      await p.clock.runFor(100);
+      assert.deepEqual(await p.evaluate(()=>[...document.querySelectorAll('#outlookCells h3')].filter(h=>!h.hidden).map(h=>h.textContent).slice(0,2)),['Worth a look','All quiet'],'the list settles after the tap');
+      await p.evaluate(()=>{setOutlook('hz814',heldTopic);setOutlook('hz37',heldTopic);});
+    }
     // An outage leaves the quiet list at once and shows the card.
     s.change(config('quiet outage',{...calm,now:winter,river:undefined}));
     await p.evaluate(()=>{outlookOpened={};return loadRivers();});
