@@ -672,7 +672,7 @@ async function checkScene(start){
   console.log('PASS scenery, type size and risk colours');
 }
 
-/* The All quiet list and its folded cards. */
+/* The All quiet list, its folded cards, and the warning day with arrival times. */
 async function checkQuietAndStorm(start){
   const calm={search:'',storage:{lsxDeskScope:'town'},now,temp:50,condition:'Clear',pop:0,river:[10,9,8],riverStage:10,riverCategory:'none',maps:true};
   const winter=Date.parse('2026-12-21T21:00:00Z');
@@ -725,7 +725,38 @@ async function checkQuietAndStorm(start){
     assert.equal(await p.textContent('#outlookTitle'),'Outlook','never "All quiet" under an alert for this place');
     assert.deepEqual(s.errors,[]);
   }finally{await s.context.close();}
-  console.log('PASS all quiet list and folded cards');
+  const warn=alert('Tornado Warning',now), at=new Date(now-4*60000).toISOString().slice(0,19)+'+00:00';
+  warn.properties.parameters.eventMotionDescription=[at+'...storm...260DEG...35KT...38.75,-90.98'];
+  for(const width of [390,1440]){
+    const s=await start(config('arrival times',{...calm,alerts:[warn]}),width),p=s.page;
+    try{
+      await p.waitForSelector('html.lsx-active');await p.waitForSelector('#arrivalsCard li');
+      assert.match(await p.textContent('#stormEta strong'),/^1[1-3] min$/);
+      assert.match(await p.textContent('#stormEta p'),/^Reaches Lake St\. Louis about .*Moving east at 40 mph$/);
+      assert.equal(await p.locator('#arrivalsCard li').count(),5);
+      await p.waitForSelector('#radar .storm-town.is-here');
+      assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'fits at '+width);
+      const y=await p.evaluate(()=>['#alertsCard','#stormEta','#radarCard','#arrivalsCard'].map(q=>document.querySelector(q).getBoundingClientRect().top));
+      assert(y[0]<y[1]&&y[1]<y[2]&&(width===390?y[2]<y[3]:Math.abs(y[2]-y[3])<2),'warning, time left, radar, towns: '+y);
+      // Without a readable motion, or once updates fail, the times go and the warning stays.
+      s.change(config('no motion',{...calm,alerts:[alert('Tornado Warning',now)]}));
+      await p.evaluate(()=>loadAlerts());
+      assert(await p.isHidden('#stormEta'));assert(await p.isHidden('#arrivalsCard'));
+      await p.clock.runFor(500); // Leaflet fades its labels out
+      assert.equal(await p.locator('#radar .storm-town').count(),0);
+      assert.match(await p.innerText('#alertsCard'),/Tornado Warning/);
+      s.change(config('motion again',{...calm,alerts:[warn]}));await p.evaluate(()=>loadAlerts());
+      assert(await p.isVisible('#stormEta'));
+      // The area view keeps the warning and shows no times. Coming back restores them.
+      await p.click('#areaButton');assert(await p.isHidden('#stormEta'));
+      await p.clock.runFor(500);assert.equal(await p.locator('#radar .storm-town').count(),0);
+      assert.match(await p.innerText('#areaAlerts'),/Tornado Warning/);
+      await p.click('#townButton');await p.waitForSelector('#stormEta');
+      await p.click('#activeToggle');assert(await p.isHidden('#arrivalsCard'));
+      assert.deepEqual(s.errors,[]);
+    }finally{await s.context.close();}
+  }
+  console.log('PASS all quiet list, folded cards and storm arrival times');
 }
 
 async function checkDesk(start=open){
