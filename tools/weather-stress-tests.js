@@ -2300,29 +2300,6 @@ async function main() {
       await page.evaluate(()=>{document.querySelector('.masonry').style.width='';layoutMasonry();});
       await noCardOverlap(page);assert.equal(await summary.getAttribute('aria-expanded'),'false');
     },1280);
-    // TEMPORARY: records why the first tap on an outlook line sometimes opens nothing in WebKit. Remove before merge.
-    if(browserName==='webkit'||process.env.TAP_TRACE)for(let n=0;n<40;n++)await run('individual context tap trace '+n+(n%4<2?' loading':' settled'),config('individual context',{touch:true,aqi:35}),async({page})=>{
-      const settled=n%4>=2,t0=Date.now();
-      await page.evaluate(()=>{
-        window.EV=[];const cell=()=>{const c=document.getElementById('ol-cpc'),r=c.getBoundingClientRect();return 'cell '+Math.round(r.top)+'..'+Math.round(r.bottom)+' sy'+Math.round(scrollY)+' press='+(outlookPressed&&outlookPressed.cell.id);};
-        const real=()=>Math.round(new Event('x').timeStamp);
-        window.note=m=>EV.push(real()+' '+m+' | '+cell());
-        for(const t of ['touchstart','touchend','touchcancel','pointerdown','pointerup','pointercancel','mousedown','mouseup','click','scroll'])window.addEventListener(t,e=>note([t,e.pointerType,'primary='+e.isPrimary,'b='+e.button,'d='+e.detail,(e.target.closest?.('.ol-cell')||e.target).id||e.target.className||e.target.nodeName,Math.round(e.clientX)+','+Math.round(e.clientY)].join(' ')),true);
-        for(const f of ['outlookOpen','resetOutlook','layoutMasonry']){const was=window[f];window[f]=function(){note('call '+f+' '+(arguments[0]||''));return was.apply(this,arguments);};}
-        const sizes=new Map();new ResizeObserver(es=>es.forEach(e=>{const id=e.target.id,h=Math.round(e.target.offsetHeight),o=sizes.get(id);sizes.set(id,h);if(o!==undefined&&o!==h)note('size '+id+' '+o+'>'+h);})).observe(document.body);
-        const ro=new ResizeObserver(es=>es.forEach(e=>{const id=e.target.id,h=Math.round(e.target.offsetHeight),o=sizes.get(id);sizes.set(id,h);if(o!==undefined&&o!==h)note('size '+id+' '+o+'>'+h);}));
-        document.querySelectorAll('.card[id]').forEach(c=>ro.observe(c));note('start');
-      });
-      const top=()=>page.locator('#ol-cpc').evaluate(e=>Math.round(e.getBoundingClientRect().top+scrollY));
-      if(settled){let last=await top(),same=0;for(let i=0;i<60&&same<10;i++){await page.waitForTimeout(100);const now=await top();same=now===last?same+1:0;last=now;}await page.evaluate(()=>note('settled'));}
-      if(!await page.locator('#cpcCard').evaluate(e=>e.hidden)){console.log('TRACE',n,'card already open');return;}
-      await page.locator('#outlookCells [aria-controls="cpcCard"]').first().tap();
-      const now=await page.locator('#cpcCard').isVisible();await page.evaluate(()=>note('checked'));
-      await page.waitForTimeout(1000);const later=await page.locator('#cpcCard').isVisible();
-      console.log('TRACE',n,settled?'settled':'loading','open now',now,'open 1s later',later,(Date.now()-t0)+'ms');
-      if(!now||n<4){const ev=await page.evaluate(()=>EV),at=ev.findIndex(e=>/checked/.test(e));console.log(ev.slice(Math.max(0,at-35),at+1).concat(ev.slice(at+1).filter(e=>!/ scroll /.test(e)).slice(0,20)).join('\n').replace(/undefined/g,'-'));}
-      assert(now,'trace '+n+' opened on tap');
-    },n%2?390:320);
     for(const width of [320,390,1280])await run('individual context touch and layout '+width,config('individual context',{touch:true,aqi:35}),async({page})=>{
       assert.equal(await page.locator('#compactView').count(),0);
       // Calm outlook cards fold behind the outlook row; a touch on their cell brings them back.
