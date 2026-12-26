@@ -687,16 +687,42 @@ async function checkQuietAndStorm(start){
     await p.click('#ol-rivers');assert(await p.isVisible('#riversCard'));
     await p.evaluate(()=>{const a=document.createElement('a');a.href='#riskCard';a.id='riskJump';document.querySelector('#main').append(a);a.click();});
     assert(await p.isVisible('#riskCard'),'a link opens a folded card');
+    // A saved link or an edited address opens it too.
+    await p.evaluate(()=>{outlookOpened={};renderOutlook();});assert(await p.isHidden('#riversCard'));
+    await p.evaluate(()=>{location.hash='riversCard';});await p.waitForFunction(()=>!riversCard.hidden);
+    // The gauges are the same in every town, so a town change never leaves them "Checking".
+    await p.evaluate(()=>setLocation({name:'St. Charles, MO',lat:38.78,lon:-90.48,precision:'representative'},{save:true}));
+    assert.equal((await state('rivers')).quiet,true);
+    await p.waitForFunction(()=>document.getElementById('ol-winter')._quiet);
+    // Without the hourly forecast nobody has ruled out snow.
+    const gap=await p.evaluate(()=>{
+      const kept=smart.hourlyAll, cell=document.getElementById('ol-winter');
+      smart.hourlyAll=kept.slice(0,40);syncWinterOutlook();smart.hourlyAll=kept;
+      return {quiet:cell._quiet,text:cell.textContent};
+    });
+    assert.equal(gap.quiet,false);assert.match(gap.text,/NWS hourly forecast not confirmed/);
+    // Rain at the station right now outranks a forecast that says dry.
+    assert.match(await p.textContent('#dayAheadText'),/^Dry /);
+    assert.match(await p.evaluate(()=>{
+      const raw=heroNow.observation.raw, was=raw.textDescription;
+      raw.textDescription='Light Rain';renderTheCall(true);
+      const text=document.getElementById('dayAheadText').textContent;raw.textDescription=was;renderTheCall(true);return text;
+    }),/^Around \d+° by/);
     // An outage leaves the quiet list at once and shows the card.
     s.change(config('quiet outage',{...calm,now:winter,river:undefined}));
     await p.evaluate(()=>{outlookOpened={};return loadRivers();});
     assert.equal((await state('rivers')).quiet,false);
     assert(await p.isVisible('#riversCard'));
-    assert.match(await p.textContent('#outlookRest'),/Not confirmed|Worth a look/);
+    assert.equal(await p.textContent('#outlookUnsure'),'Not confirmed');assert(await p.isHidden('#outlookRest'));
     // Snow under WPC's lowest amounts is still snow.
     s.change(config('flurries',{...calm,now:winter,condition:'Chance Flurries',pop:20}));
     await p.evaluate(()=>loadForecast());
     assert.equal((await state('winter')).quiet,false);assert.match((await state('winter')).text,/Chance Flurries/);
+    // A failed check never sits under "Worth a look", and an elevated one never under "Not confirmed".
+    assert.deepEqual(await p.evaluate(()=>['winter','rivers'].map(k=>{let e=document.getElementById('ol-'+k);while(e.tagName!=='H3')e=e.previousElementSibling;return e.textContent;})),['Worth a look','Not confirmed']);
+    s.change(config('quiet alert',{...calm,now:winter,alerts:[alert('Winter Weather Advisory',winter)]}));
+    await p.evaluate(()=>loadAlerts());
+    assert.equal(await p.textContent('#outlookTitle'),'Outlook','never "All quiet" under an alert for this place');
     assert.deepEqual(s.errors,[]);
   }finally{await s.context.close();}
   console.log('PASS all quiet list and folded cards');
@@ -894,3 +920,4 @@ if(require.main===module)(async()=>{
   setBrowser(browser);
   try{await checkDesk();}finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
+module.exports.checkQuietAndStorm=checkQuietAndStorm;

@@ -1440,9 +1440,11 @@ These apply to the town view of the desk. The classic layout and the St. Louis a
 **One plain sentence leads.** `plainHeadline()` turns the next 24 NWS hours into "Dry today. Light rain possible
 tonight." It sits above the temperature. The peak chance and the next temperature change follow it.
 - An hour is dry only under a 20% chance and with no precipitation in its wording. All 24 hours must be present with
-  a known chance, or there is no sentence and the old temperature line stands. "Dry" never covers a gap.
+  a known chance, or there is no sentence and the old temperature line stands. "Dry" never covers a gap, and never
+  leads while the station reports rain, snow or thunder.
 - Chance words: "possible" under 55%, "likely" from 55%, nothing from 75%. The more serious kind names the period,
-  and a graver hazard later in the window always takes the second sentence.
+  and a graver hazard later in the window always takes the second sentence. So does a wet day after a dry night.
+- When the likeliest hour brings something the sentence did not name, the peak says so: "Snow chance peaks at 90%".
 - The regional NWS strip shows only for a hazard, or when messages are stale or missing. On other days a short "NWS
   messages" link under the headline takes its place. An alert, the storm layout or a takeaway still outranks the headline.
 
@@ -1453,8 +1455,10 @@ checked" stay in Your day.
 **All quiet is one line per calm topic.** `#outlookCells` keeps its buttons and IDs, drawn as a list. Storms, flooding
 and fire have a line each, and Rivers and Snow and ice join them.
 - Only a verified, current, calm reading goes under All quiet. Anything elevated goes under "Worth a look"; a gap, an
-  old check or a failure goes under "Not confirmed". Either way the card stays open.
+  old check or a failure goes under "Not confirmed". Either way the card stays open. The section is called "Outlook",
+  not "All quiet", while an alert covers the place.
 - The Risk, Rivers and Winter cards may now fold here, which replaces the older rule that Risk never folds. A card
   promoted under radar never folds.
-- Snow and ice is quiet only if WPC's amounts are low and the next 72 NWS hours name no wintry weather.
-- A line, or any link to a folded card, opens the card.
+- Snow and ice is quiet only if WPC's amounts are low and the next 72 NWS hours are all present and name no wintry
+  weather.
+- A line, a link or a saved address opens a folded card.

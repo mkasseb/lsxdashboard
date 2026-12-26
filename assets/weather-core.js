@@ -846,17 +846,23 @@ function plainHeadline(H,now){
     var what=cap(best.wx.name)+(best.h.pop>=75?" ":best.h.pop>=55?" likely ":" possible ");
     return q&&say(q).indexOf(what)===0?what+when(p)+" and "+when(q)+".":what+when(p)+".";
   }
-  var at=parts.findIndex(function(p){return p.wet.length;});
+  // What the peak hour brings, when the sentence named something else. The odds must not attach to that.
+  function unsaid(s){ var name=plainWeather(peak).name; return s.toLowerCase().indexOf(name)<0?name:""; }
+  var title, at=parts.findIndex(function(p){return p.wet.length;});
   if(at<0) return {title:"Dry "+list(parts)+".",peak:null};
   // A more serious hazard later in the window takes the second sentence. It is never left out.
   var graver=parts.slice(at+1).filter(function(p){return p.wet.length&&worst(p).wx.rank>Math.max(2,worst(parts[at]).wx.rank);})
     .sort(function(a,b){return worst(b).wx.rank-worst(a).wx.rank;})[0];
-  if(graver) return {title:say(parts[at])+" "+say(graver),peak:peak};
+  if(graver){ title=say(parts[at])+" "+say(graver); return {title:title,peak:peak,kind:unsaid(title)}; }
   var next=parts[at+1], both=next&&next.wet.length?next:null;
-  var title=(at?"Dry "+list(parts.slice(0,at))+". ":"")+say(parts[at],both);
+  title=(at?"Dry "+list(parts.slice(0,at))+". ":"")+say(parts[at],both);
   // Two sentences at most: what comes first, then what follows it.
-  if(!at&&next&&title.indexOf(" and ")<0) title+=both?" "+say(both):" Dry "+next.label+".";
-  return {title:title,peak:peak};
+  // A dry night never stands in for the wet day after it.
+  if(!at&&next&&title.indexOf(" and ")<0){
+    var later=both||parts.slice(2).find(function(p){return p.wet.length;});
+    title+=later?" "+say(later):" Dry "+next.label+".";
+  }
+  return {title:title,peak:peak,kind:unsaid(title)};
 }
 
 /* Each item describes an actual forecast hour or solar event. Gaps do not imply

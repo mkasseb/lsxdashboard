@@ -707,8 +707,8 @@
   & .ol-s{grid-column:2;font:500 13px/1.35 var(--fd)}
   & .ol-s:empty{display:none}
   & .ol-cell .ol-s::after{content:none}
-  & #outlookRest{margin:20px 0 6px;font:800 17px var(--fd);letter-spacing:-.02em}
-  & #outlookRest[hidden]{display:none}
+  & :is(#outlookRest,#outlookUnsure){margin:20px 0 6px;font:800 17px var(--fd);letter-spacing:-.02em}
+  & :is(#outlookRest,#outlookUnsure)[hidden]{display:none}
 }
 @media(max-width:600px){
   .desk #outlookCard .ol-cell{grid-template-columns:minmax(0,1fr) 20px}

@@ -126,11 +126,14 @@ var WeatherDesk=(function(){
       if(day) high="Tomorrow’s high "+day.temperature+"°";
     }
     // One plain sentence leads when all 24 hours support it. The change in temperature follows it.
+    // Rain, snow or thunder at the station right now overrules a dry first sentence.
+    const seen=heroNow.observation?.raw;
+    const wet=seen&&currentObservationFresh(seen,now)&&/rain|drizzle|shower|snow|flurr|sleet|ice pellets|hail|thunder/i.test(seen.textDescription||"");
     const plain=plainHeadline(H,now);
-    if(plain){
+    if(plain&&!(wet&&/^Dry/.test(plain.title))){
       const windy=next.find(h=>h.mph>=25), foggy=next.find(h=>h.fog);
       return [plain.title,
-        plain.peak&&"Chance peaks at "+plain.peak.pop+"% around "+hourWord(plain.peak.d,new Date(now)),
+        plain.peak&&(plain.kind?plain.kind.charAt(0).toUpperCase()+plain.kind.slice(1)+" chance peaks at ":"Chance peaks at ")+plain.peak.pop+"% around "+hourWord(plain.peak.d,new Date(now)),
         windy?"Strong winds around "+hourWord(windy.d,new Date(now)):foggy&&foggy.condition+" around "+hourWord(foggy.d,new Date(now)),
         lead,!plain.peak&&high].filter(Boolean).join(" · ");
     }

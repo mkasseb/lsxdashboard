@@ -35,6 +35,9 @@ for(const [iso,row,wanted] of [
   // A graver hazard later in the window is never left out behind plain rain.
   [morning,(h,i)=>i<4?['Rain',80]:i>19?['Snow',80]:null,'Rain this morning. Snow after midnight.'],
   [morning,h=>h===15?['T-storms Likely',60]:h===16?['Rain',90]:null,'Storms likely this afternoon. Dry tonight.'],
+  // The dry night between two wet days never hides the second one.
+  [noon,h=>h===15?['Chance Rain',30]:h===8?['Rain',90]:null,'Rain possible this afternoon. Rain tomorrow morning.'],
+  [noon,h=>h===15?['Chance T-storms',40]:h===8?['Snow',80]:null,'Storms possible this afternoon. Snow tomorrow morning.'],
   // Wording counts even under 20%, and a chance counts even without wording.
   [noon,(h,i)=>i===4?['Slight Chance Flurries',12]:null,'Snow possible this afternoon. Dry tonight.'],
   [noon,(h,i)=>i===4?['Cloudy',25]:null,'Precipitation possible this afternoon. Dry tonight.'],
@@ -43,6 +46,10 @@ for(const [iso,row,wanted] of [
 ]) same(say(iso,row),wanted,iso+' '+wanted);
 {const [list,now]=hours(noon,dry);same(api.plainHeadline(list.filter((_,i)=>i!==9),now),null,'missing hour');same(api.plainHeadline(list.slice(0,20),now),null,'short feed');}
 same(api.plainHeadline(...hours(night,between(18,2,['Chance Light Rain',33]))).peak.pop,33);
+// The odds name their own weather when the sentence led with something graver.
+const peakKind=row=>api.plainHeadline(...hours(noon,row)).kind;
+same(peakKind((h,i)=>i===1?['Slight Chance Freezing Rain',20]:i<5&&i?['Snow',90]:null),'snow');
+same(peakKind(between(15,18,['Rain',90])),'');
 
 // ---- All quiet lines
 const zeros=Array(9).fill(0),known=[{values:[0,0,0]},{values:[0,0,0]}];

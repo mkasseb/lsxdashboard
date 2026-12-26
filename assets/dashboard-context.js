@@ -315,7 +315,12 @@ function setOutlook(key,info){
   renderOutlook();
 }
 function resetOutlook(){
-  outlookState={}; outlookOpened={};
+  // Only local feeds check again for the new place. The river gauges are the same everywhere.
+  Object.keys(outlookState).forEach(function(k){
+    var c=OUTLOOK_CELLS.find(function(cell){return cell.key===k;});
+    if(!c||FEEDS[c.feed].local) delete outlookState[k];
+  });
+  outlookOpened={};
   renderOutlook();
 }
 /* A summary is only as good as its feed's last check. Once that check is overdue (or the page is
@@ -393,24 +398,30 @@ function renderOutlook(){
   if(note) note.textContent="";
   if(changed&&typeof scheduleMasonry==="function") scheduleMasonry();
 }
-/* Quiet topics first, then the rest under one honest heading. Buttons move only when a topic changes
-   group, and a focused one keeps its focus. */
+/* Quiet topics first, then what stands out, then what nobody could confirm. Buttons move only when a
+   topic changes group, and a focused one keeps its focus. */
 function groupOutlook(row){
   var cells=OUTLOOK_CELLS.map(function(c){return document.getElementById("ol-"+c.key);});
-  var quiet=cells.filter(function(b){return b._quiet;}), rest=cells.filter(function(b){return !b._quiet;});
-  var shown=rest.filter(function(b){return !b.hidden;});
-  var head=document.getElementById("outlookRest");
-  if(!head){ head=document.createElement("h3"); head.id="outlookRest"; }
-  var state=function(s){return shown.some(function(b){return b.dataset.state===s;});};
-  head.textContent=state("elevated")?"Worth a look":state("partial")||state("unavailable")?"Not confirmed":"Checking";
-  head.hidden=!shown.length||!quiet.length;
-  var order=quiet.concat(head,rest);
+  function group(b){ return b._quiet?"quiet":b.dataset.state==="elevated"?"elevated":"unsure"; }
+  function seen(b){ return !b.hidden; }
+  var quiet=cells.filter(function(b){return group(b)==="quiet";}), order=quiet;
+  [["elevated","outlookRest"],["unsure","outlookUnsure"]].forEach(function(g){
+    var list=cells.filter(function(b){return group(b)===g[0];}), shown=list.filter(seen);
+    var head=document.getElementById(g[1]);
+    if(!head){ head=document.createElement("h3"); head.id=g[1]; }
+    head.textContent=g[0]==="elevated"?"Worth a look"
+      :shown.every(function(b){return b.dataset.state==="loading";})?"Checking":"Not confirmed";
+    head.hidden=!shown.length||shown.length===cells.filter(seen).length;
+    order=order.concat(head,list);
+  });
   if(order.some(function(node,i){return row.children[i]!==node;})){
     var focused=document.activeElement;
     order.forEach(function(node){row.appendChild(node);});
     if(focused!==document.activeElement&&row.contains(focused)) focused.focus({preventScroll:true});
   }
-  var title=document.getElementById("outlookTitle"), words=quiet.length?"All quiet":"Outlook";
+  // Calm outlooks never put "All quiet" on a page with an alert for this place.
+  var alerted=typeof callLocalAlert!=="undefined"&&callLocalAlert||typeof activeState!=="undefined"&&activeState.active;
+  var title=document.getElementById("outlookTitle"), words=quiet.some(seen)&&!alerted?"All quiet":"Outlook";
   if(title.textContent!==words) title.textContent=words;
 }
 /* A link to a folded card opens it first, so the browser has somewhere to go. */
@@ -423,6 +434,13 @@ function unfoldOutlook(id){
 document.addEventListener("click",function(e){
   var a=e.target.closest('a[href^="#"]'); if(a) unfoldOutlook(a.hash.slice(1));
 },true);
+// A saved link, or an address edited by hand, opens its card too.
+window.addEventListener("hashchange",function(){
+  var id=location.hash.slice(1), card=document.getElementById(id);
+  if(!card||!card.classList.contains("outlook-folded")) return;
+  unfoldOutlook(id); card.scrollIntoView({block:"start"});
+});
+if(OUTLOOK_FOLDS.indexOf(location.hash.slice(1))>=0) outlookOpened[location.hash.slice(1)]=true;
 function outlookOpen(id){
   var card=document.getElementById(id); if(!card) return;
   if(typeof DashboardView!=="undefined") DashboardView.reveal(card);
@@ -499,16 +517,21 @@ function outlookWinterSummary(g,soon){
   return g.known===g.total?{state:"elevated",value:"Snow or ice chances",sub:"WPC, next 3 days",verified:true}
     :{state:"partial",value:"Some guidance missing",sub:"",verified:false};
 }
-/* Runs after WPC guidance and after each hourly forecast: either can change the answer. */
+/* Runs after WPC guidance and after each hourly forecast: either can change the answer. Quiet needs both. */
 function syncWinterOutlook(){
-  if(!OUTLOOK_LIST||!deferredFeeds.winter||renderWinter._shown===undefined) return;
-  var now=Date.now(), soon=null;
+  if(!OUTLOOK_LIST) return;
+  if(!deferredFeeds.winter||renderWinter._shown===undefined) return renderOutlook();
+  var now=Date.now(), soon=null, hours=[];
   if(feedState(feedChecks.hourly,now,FEEDS.hourly.age)==="ready")
-    forecastWindowHours(smart.hourlyAll,72,now).some(function(p){
-      if(!/snow|sleet|wintry|freezing (?:rain|drizzle)|ice pellets|flurr/i.test(p.shortForecast||"")) return false;
-      soon={condition:p.shortForecast,d:new Date(p.startTime)}; return true;
-    });
-  setOutlook("winter",outlookWinterSummary(renderWinter._shown,soon));
+    hours=forecastWindowHours(smart.hourlyAll,72,now).filter(function(p){return p.shortForecast;});
+  hours.some(function(p){
+    if(!/snow|sleet|wintry|freezing (?:rain|drizzle)|ice pellets|flurr/i.test(p.shortForecast)) return false;
+    soon={condition:p.shortForecast,d:new Date(p.startTime)}; return true;
+  });
+  var info=outlookWinterSummary(renderWinter._shown,soon);
+  if(info.state==="calm"&&hours.length<72)
+    info=feedChecking.hourly?null:{state:"partial",value:info.value,sub:"NWS hourly forecast not confirmed",verified:false};
+  setOutlook("winter",info);
 }
 function outlookHazardSummary(list,complete,answered,source){
   source=source||"Hazards outlook";
