@@ -1433,7 +1433,7 @@ hours, with no floor. On a clear December 25 it led with Columbia feeling like 2
 - On a 390px phone the radar, its Loop button and its legend must clear the bottom bar. An NWS message that leads
   is therefore set tighter there. Only a message of four lines or more may push the legend under the bar.
 
-## December 2026: a plain headline and an All quiet list
+## December 2026: a plain headline, an All quiet list and storm arrival times
 
 These apply to the town view of the desk. The classic layout and the St. Louis area view are unchanged.
 
@@ -1462,3 +1462,13 @@ and fire have a line each, and Rivers and Snow and ice join them.
 - Snow and ice is quiet only if WPC's amounts are low and the next 72 NWS hours are all present and name no wintry
   weather.
 - A line, a link or a saved address opens a folded card.
+
+**Storm arrival times are estimates, show only in the town view, and fail closed.** `stormMotion()` reads `eventMotionDescription`, the position,
+direction and speed in tornado and severe thunderstorm warnings. The direction is where the storm comes from.
+- No time is shown when the motion is missing, unreadable, over 30 minutes old, under 10 mph, more than 5 miles to one
+  side of the town, or past the end of the warning, or when alerts cannot be verified. The warning, its instructions
+  and its own countdown never depend on this.
+- The time is for the storm's tracked point, so the card says wind and hail can arrive first.
+- The words say "about". Past the estimate it says "The storm may be at Lake St. Louis now", never that it has passed.
+- Towns come from `lsx-towns.js`, up to four, inside the warned area and still ahead. The dashed track stops at
+  the edge of that area.

@@ -732,6 +732,8 @@ function applyActiveMode(){
     countdown.removeAttribute("data-exp"); countdown.textContent="";
   }
   countdown.hidden=!timed;
+  // Town view only: the area view has no card to say that these times are estimates.
+  globalThis.StormArrival?.sync(on&&verified&&!root.classList.contains("area-mode")?w:null);
   var action=on?"Show the usual layout":"Show the storm layout";
   if(toggle.textContent!==action) toggle.textContent=action;
   if(reports) reports.hidden=!on;
