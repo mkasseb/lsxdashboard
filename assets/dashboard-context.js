@@ -399,8 +399,20 @@ function renderOutlook(){
   if(changed&&typeof scheduleMasonry==="function") scheduleMasonry();
 }
 /* What stands out first, then the quiet topics, then what nobody could confirm. Buttons move only when a
-   topic changes group, and a focused one keeps its focus. */
+   topic changes group, and a focused one keeps its focus. Moving a pressed button loses its tap, so the
+   list holds still until the finger is up. The click follows pointerup before the next frame. */
+var outlookPressed=false;
+document.addEventListener("pointerdown",function(e){
+  if(OUTLOOK_LIST&&e.target.closest("#outlookCells")) outlookPressed=true;
+},true);
+function releaseOutlook(){
+  if(outlookPressed) requestAnimationFrame(function(){ outlookPressed=false; renderOutlook(); });
+}
+document.addEventListener("pointerup",releaseOutlook,true);
+document.addEventListener("pointercancel",releaseOutlook,true);
+window.addEventListener("blur",releaseOutlook);
 function groupOutlook(row){
+  if(outlookPressed) return;
   var cells=OUTLOOK_CELLS.map(function(c){return document.getElementById("ol-"+c.key);});
   function group(b){ return b._quiet?"quiet":b.dataset.state==="elevated"?"elevated":"unsure"; }
   function shown(g){ return cells.filter(function(b){return !b.hidden&&group(b)===g;}); }
@@ -419,11 +431,9 @@ function groupOutlook(row){
     head.hidden=!g[3];
     order=order.concat(head,cells.filter(function(b){return group(b)===g[0];}));
   });
-  if(order.some(function(node,i){return row.children[i]!==node;})){
-    var focused=document.activeElement;
-    order.forEach(function(node){row.appendChild(node);});
-    if(focused!==document.activeElement&&row.contains(focused)) focused.focus({preventScroll:true});
-  }
+  var focused=document.activeElement;
+  order.forEach(function(node,i){ if(row.children[i]!==node) row.insertBefore(node,row.children[i]||null); });
+  if(focused!==document.activeElement&&row.contains(focused)) focused.focus({preventScroll:true});
   var title=document.getElementById("outlookTitle"), words=quiet&&!raised&&!alerted?"All quiet":"Outlook";
   if(title.textContent!==words) title.textContent=words;
 }
