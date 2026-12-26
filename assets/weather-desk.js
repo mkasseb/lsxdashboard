@@ -7,9 +7,8 @@ var WeatherDesk=(function(){
   const template=get("deskTemplate").content;
   const take=id=>template.querySelector("#"+id);
   const card=get("currentCard"), band=document.querySelector(".top-band");
-  const station=take("deskStation"), hours=take("deskHours"), rail=hours.querySelector("#deskRail");
-  const date=document.createElement("span"), mobile=matchMedia("(max-width: 900px)");
-  const hourlyLink=document.querySelector('#jumpNav a[href="#h24Card"]');
+  const station=take("deskStation"), changed=take("deskChanges");
+  const date=document.createElement("span");
   root.classList.add("desk");
   document.querySelector(".logo").replaceWith(template.querySelector(".desk-mark"));
   document.querySelector(".brand-word").textContent="Weather";
@@ -18,29 +17,25 @@ var WeatherDesk=(function(){
   heading.firstChild.textContent="";
   heading.prepend(date);
   card.prepend(take("deskScene"));
-  card.append(get("dayAhead"),station);
+  card.append(station);
   station.textContent="Details";
   station.setAttribute("aria-label","Station details");
   station.onclick=()=>station.setAttribute("aria-expanded",String(card.classList.toggle("desk-expanded")));
 
-  // One "Next 24 hours" section: the hourly strip, then the rows. The card and the strip keep
-  // their IDs, so saved links work. It sits before the map on a phone and under the stage on desktop.
-  const day=get("glanceCard"), tools=take("deskTools");
-  get("glanceTitle").textContent=get("dayAhead").querySelector("a").textContent="Next 24 hours";
-  get("glanceScope").replaceWith(tools);
-  get("glance").before(hours);
+  // The headline reads first, then the temperature. Your day follows the radar on every screen: the
+  // 72-hour chart under it already has the hours. The card keeps its ID, so saved links work.
+  const day=get("glanceCard"), when=get("dayAhead");
+  heading.after(when);
+  when.querySelector("a").remove();
+  const messages=document.createElement("a");
+  messages.id="dayMessages";messages.href="#callCard";
+  when.append(messages);
+  get("glance").before(changed);
   const more=document.createElement("div");
   more.className="desk-more";
   more.append(get("weatherTimeline"),get("glanceWhy"));
   day.append(more);
-  function placeDay(){
-    const focused=document.activeElement;
-    if(mobile.matches) card.after(day);
-    else band.after(day);
-    if(day.contains(focused)) focused.focus({preventScroll:true});
-  }
-  placeDay();
-  mobile.addEventListener("change",placeDay);
+  band.after(day);
 
   // The warning control updates the text of its link on transitions.
   const icons=["alert","sun","target","stats","record","info"];
@@ -100,55 +95,8 @@ var WeatherDesk=(function(){
       radarProduct().title)+(skyOn.sat?" + satellite":""):skyOn.sat?"Satellite":"Map";
   }
 
-  let source, stamp, selected, slots=[];
+  let source, stamp, slots=[];
   const hour=3600000;
-  const clock=h=>weatherTime(h.d,{hour:"numeric"});
-  const precip=h=>h.pop==null?"—":h.pop+"%";
-  function edges(){
-    get("deskPrev").disabled=rail.scrollLeft<=1;
-    get("deskNext").disabled=rail.scrollLeft+rail.clientWidth>=rail.scrollWidth-1;
-  }
-  rail.addEventListener("scroll",edges,{passive:true});
-  new ResizeObserver(edges).observe(rail);
-  function read(h){
-    selected=+h.d;
-    for(const b of rail.querySelectorAll("button")){
-      const active=Number(b.dataset.time)===selected;
-      b.setAttribute("aria-pressed",String(active));
-      b.tabIndex=active?0:-1;
-    }
-    const name=weatherTime(h.d,{weekday:"short",hour:"numeric",timeZoneName:"short"});
-    get("deskReading").textContent=[name,h.t+"°",h.condition||"Conditions unavailable",
-      h.pop==null?"Precip. unavailable":precip(h)+" precip.",h.wind?"Wind "+h.wind:"Wind unavailable"].join("  ·  ");
-  }
-  function choose(button,focus){
-    if(!button) return;
-    const h=slots.find(item=>item&&+item.d===Number(button.dataset.time));
-    if(!h) return;
-    read(h);
-    if(focus) button.focus({preventScroll:true});
-    const left=button.offsetLeft, right=left+button.offsetWidth;
-    if(left<rail.scrollLeft||right>rail.scrollLeft+rail.clientWidth)
-      rail.scrollLeft=left-(rail.clientWidth-button.offsetWidth)/2;
-    // Forward the exact timestamp to the full forecast, including after a gap.
-    const cursor=get("hourlyCursor");
-    if(cursor){
-      const i=forecastWindowHours(renderHourly24._hrs,hourlyHours,Date.now()).findIndex(p=>Date.parse(p.startTime)===selected);
-      if(i>=0){cursor.value=i;cursor.dispatchEvent(new Event("input"));}
-    }
-  }
-  rail.addEventListener("click",e=>choose(e.target.closest("button"),false));
-  rail.addEventListener("keydown",e=>{
-    const buttons=Array.from(rail.querySelectorAll("button")), i=buttons.indexOf(e.target);
-    const next={ArrowLeft:i-1,ArrowRight:i+1,Home:0,End:buttons.length-1}[e.key];
-    if(i<0||next==null||e.altKey||e.metaKey||e.ctrlKey) return;
-    e.preventDefault();
-    choose(buttons[next],true);
-  });
-  for(const [id,direction] of [["deskPrev",-1],["deskNext",1]]){
-    get(id).onclick=()=>rail.scrollBy({left:direction*rail.clientWidth*.85});
-  }
-
   // During the Central fall-back hour, the same clock label denotes two instants.
   function repeated(d){
     const wall=weatherParts(d);
@@ -171,70 +119,36 @@ var WeatherDesk=(function(){
     const turn=far<4?next[5]:next.find(h=>h.t===extreme), change=turn.t-H[0].t;
     const trend=far<4?"Around ":change>0?"Warming to ":change<=-10?"Dropping to ":"Cooling to ";
     const lead=trend+turn.t+"° by "+hourWord(turn.d,new Date(now));
+    let high="";
+    if(feedState(feedChecks.daily,now,FEEDS.daily.age)==="ready"){
+      const tomorrow=weatherParts(weatherDay(now).getTime()+86400000).key;
+      const day=smart.days?.find(d=>d.day&&forecastCalendarKey(d.day)===tomorrow)?.day;
+      if(day) high="Tomorrow’s high "+day.temperature+"°";
+    }
+    // One plain sentence leads when all 24 hours support it. The change in temperature follows it.
+    const plain=plainHeadline(H,now);
+    if(plain){
+      const windy=next.find(h=>h.mph>=25), foggy=next.find(h=>h.fog);
+      return [plain.title,
+        plain.peak&&"Chance peaks at "+plain.peak.pop+"% around "+hourWord(plain.peak.d,new Date(now)),
+        windy?"Strong winds around "+hourWord(windy.d,new Date(now)):foggy&&foggy.condition+" around "+hourWord(foggy.d,new Date(now)),
+        lead,!plain.peak&&high].filter(Boolean).join(" · ");
+    }
     const details=[];
     const concern=next.find(h=>h.thund||h.wint)||next.find(h=>h.fog||h.mph>=25);
     if(concern) details.push((concern.thund||concern.wint||concern.fog?concern.condition:"Strong winds")+" around "+hourWord(concern.d,new Date(now)));
     else if(turn.condition) details.push(turn.condition);
-    if(feedState(feedChecks.daily,now,FEEDS.daily.age)==="ready"){
-      const tomorrow=weatherParts(weatherDay(now).getTime()+86400000).key;
-      const day=smart.days?.find(d=>d.day&&forecastCalendarKey(d.day)===tomorrow)?.day;
-      if(day) details.push("Tomorrow’s high "+day.temperature+"°");
-    }
+    if(high) details.push(high);
     return [lead,...details].join(" · ");
-  }
-  // Report the first continuous stretch of elevated hourly probabilities.
-  // Gaps, wintry precipitation and thunder must never turn into a dry forecast.
-  function timing(list){
-    const first=list.findIndex(h=>h&&h.pop>=30);
-    if(first<0){
-      if(list.some(h=>!h||h.pop==null)) return "Some hourly precipitation chances are unavailable";
-      if(list.some(h=>h.thund||h.wint||/rain|drizzle|shower/i.test(h.condition))) return "Precipitation possible · Hourly chances below 30%";
-      return "Precipitation chances below 30% for the next 24 hours";
-    }
-    let end=first;
-    while(list[end+1]?.pop>=30) end++;
-    const group=list.slice(first,end+1);
-    const rain=group.every(h=>!h.wint&&/rain|shower|drizzle/i.test(h.condition));
-    const type=rain?"Rain":"Precipitation";
-    const peak=Math.max(...group.map(h=>h.pop));
-    const a=group[0].d, b=group.at(-1).end, base=new Date();
-    const span=repeated(a)||repeated(b)?hourWord(a,base)+"–"+hourWord(b,base):windowSpan(a,b,base);
-    return type+" possible · "+span+
-      " · Up to "+peak+"%"+(group.some(h=>h.thund)?" · Thunderstorms possible":"");
-  }
-  function paint(start,valid){
-    const focused=rail.contains(document.activeElement);
-    const scroll=rail.scrollLeft;
-    const byTime=new Map(valid.map(h=>[+h.d,h]));
-    slots=Array.from({length:24},(_,i)=>byTime.get(start+i*hour));
-    get("deskTiming").textContent=timing(slots);
-    const temps=valid.map(h=>h.t),hi=Math.max(...temps),lo=Math.min(...temps);
-    // Give each column its own half-segments. Missing hours break the line.
-    const y=h=>24-(h.t-(lo+hi)/2)*34/Math.max(8,hi-lo);
-    const half=(a,b)=>b?(y(a)+y(b))/2:y(a);
-    rail.innerHTML=slots.map((h,i)=>{
-      if(!h) return '<span class="desk-gap">'+esc(clock({d:start+i*hour}))+'<br>—</span>';
-      const label=repeated(h.d)
-        ?weatherTime(h.d,{hour:"numeric",timeZoneName:"short"}):clock(h);
-      const line=(slots[i-1]?'M0 '+half(h,slots[i-1])+' L':'M')+'50 '+y(h)+(slots[i+1]?' L100 '+half(h,slots[i+1]):'');
-      return '<button type="button" data-time="'+(+h.d)+'" aria-description="'+esc(h.condition+' · '+(h.pop==null?"Precipitation unavailable":"Chance of precipitation"))+'">'+
-        '<span>'+esc(label)+'</span>'+(h.condition?wxImg(h.condition,h.day,32):'<span>—</span>')+'<b>'+h.t+'°</b>'+
-        '<svg viewBox="0 0 100 48" preserveAspectRatio="none" aria-hidden="true"><path d="'+line+'"/></svg>'+
-        '<i style="top:'+y(h)+'px"></i><span>'+precip(h)+'</span></button>';
-    }).join("");
-    read(byTime.get(selected)||valid[0]);
-    rail.scrollLeft=scroll;
-    edges();
-    if(focused) rail.querySelector('[aria-pressed="true"]').focus({preventScroll:true});
   }
   // Remember just one public NWS grid. Never store device coordinates or a town history.
   const historyKey="lsxDeskHourly_v1";
   let previous=null, viewed=null;
   function compare(){
-    const panel=get("deskChanges");
+    const panel=changed;
     panel.hidden=true;
     const feed=globalThis.nwsLocalForecast, now=Date.now();
-    if(root.classList.contains("area-mode")||hours.hidden||!feed?.grid||feed.generation!==locSeq||
+    if(root.classList.contains("area-mode")||!slots.some(Boolean)||!feed?.grid||feed.generation!==locSeq||
        feed.hourly?.properties.periods!==source||feedState(feedChecks.hourly,now,FEEDS.hourly.age)!=="ready") return;
     const issued=feedChecks.hourly.issuedAt;
     if(!issued) return;
@@ -272,12 +186,9 @@ var WeatherDesk=(function(){
   }
   function reset(){
     root.dataset.townRadar="normal";
-    stamp=source=selected=null;
+    stamp=source=null;
     slots=[];
-    hours.hidden=tools.hidden=true;
-    rail.replaceChildren();
-    get("deskReading").textContent="";
-    hourlyLink.setAttribute("href","#h24Card");
+    changed.hidden=true;
     card.classList.remove("desk-expanded");
     station.setAttribute("aria-expanded","false");
   }
@@ -307,14 +218,9 @@ var WeatherDesk=(function(){
     root.dataset.townRadar=soon.some(h=>h.thund)?"warning":
       soon.some(h=>h.pop>=30||h.wint||/snow|rain|shower|drizzle/i.test(h.condition))?"wet":
       alertsClear&&soon.length===6&&soon.every((h,i)=>+h.d===start+i*hour&&h.pop!=null&&h.pop<20)?"quiet":"normal";
-    hours.hidden=tools.hidden=!valid.length;
-    hourlyLink.setAttribute("href",hours.hidden?"#h24Card":"#deskHours");
-    if(valid.length){paint(start,valid);compare();}
-    else{
-      rail.replaceChildren();
-      get("deskReading").textContent=get("deskTiming").textContent="";
-      get("deskChanges").hidden=true;
-    }
+    const byTime=new Map(valid.map(h=>[+h.d,h]));
+    slots=Array.from({length:24},(_,i)=>byTime.get(start+i*hour));
+    compare();
   }
   // Only readings actually seen this Central day, scoped to the reporting station.
   const highs=new Map();
@@ -327,5 +233,5 @@ var WeatherDesk=(function(){
     }
     return high;
   }
-  return {compare,briefing,sync,reset,radarTitle,syncEchoNote,observedHigh};
+  return {messages,compare,briefing,sync,reset,radarTitle,syncEchoNote,observedHigh};
 })();

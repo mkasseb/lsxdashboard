@@ -786,6 +786,79 @@ function dayAheadText(H,now){
   return temp+" · "+chance+".";
 }
 
+/* The town page's one plain sentence about the next 24 hours: "Dry today. Light rain possible tonight."
+   It reads only complete hourly evidence. A missing hour, chance or temperature returns null, because
+   "dry" must never cover a gap. An hour is dry only under a 20% chance with no precipitation in its
+   wording. The chance words follow NWS practice: likely from 55%, no qualifier from 75%. */
+function plainWeather(h){
+  var s=h.condition||"", light=/\blight\b/i.test(s)?"light ":"";
+  if(h.thund) return {name:"storms",rank:4};
+  if(/freezing (?:rain|drizzle)|ice pellets/i.test(s)) return {name:"freezing rain",rank:6};
+  if(/sleet|wintry/i.test(s)) return {name:"a wintry mix",rank:5};
+  if(/snow|flurr|blizzard/i.test(s)) return /rain|drizzle/i.test(s)?{name:"rain or snow",rank:3}:{name:light+"snow",rank:3};
+  if(/drizzle/i.test(s)&&!/rain/i.test(s)) return {name:"drizzle",rank:1};
+  if(/showers?/i.test(s)) return {name:"showers",rank:2};
+  if(/rain/i.test(s)) return {name:light+"rain",rank:2};
+  return h.pop>=20||/precip|hail/i.test(s)?{name:"precipitation",rank:2}:null;
+}
+function plainHeadline(H,now){
+  var hour=3600000, start=Math.floor(now/hour)*hour, today=weatherParts(now);
+  if(H.length<24) return null;
+  var parts=[], peak=null;
+  function dayOf(ms){ return weatherParts(ms).key; }
+  var tomorrow=dayOf(weatherDay(now).getTime()+26*hour);
+  for(var i=0;i<24;i++){
+    var h=H[i];
+    if(+h.d!==start+i*hour||!Number.isFinite(h.t)||h.pop==null) return null;
+    var day=h.hr>=6&&h.hr<18, key=dayOf(+h.d-6*hour)+(day?"d":"n"), wx=plainWeather(h);
+    var part=parts[parts.length-1];
+    if(!part||part.key!==key) parts.push(part={key:key,day:day,date:dayOf(h.d),first:h.hr,hours:0,wet:[]});
+    part.hours++;
+    if(wx) part.wet.push({h:h,wx:wx});
+    if(wx&&(!peak||h.pop>peak.pop)) peak=h;
+  }
+  parts.forEach(function(p){
+    p.label=p.day?(p.date===today.key?"today":"tomorrow")
+      :p.first<6&&p.date===today.key?"overnight":p.date===today.key?"tonight":"tomorrow night";
+  });
+  function cap(s){ return s.charAt(0).toUpperCase()+s.slice(1); }
+  /* "Overnight" is implied by the day after it, and a few hours at the end of the window prove little. */
+  function list(ps){
+    var use=ps.filter(function(p,i){return ps.length===1||p.label!=="overnight"&&(!i||p!==parts[parts.length-1]||p.hours>3);});
+    var names=use.map(function(p){return p.label==="tomorrow"&&p.hours<12?"tomorrow morning":p.label;});
+    return names.length>2?"through "+names[names.length-1]:names.join(" and ");
+  }
+  /* Narrow a day to its morning or afternoon, and a night to its evening, when every wet hour is there. */
+  function when(p){
+    var hrs=p.wet.map(function(x){return x.h.hr;}), all=function(f){return hrs.every(f);};
+    if(p.day){
+      var half=all(function(x){return x>=12;})?"afternoon":all(function(x){return x<12;})?"morning":"";
+      return !half?p.label:(p.label==="today"?"this ":"tomorrow ")+half;
+    }
+    return p.label==="tonight"&&all(function(x){return x<6;})?"after midnight":p.label;
+  }
+  // The more serious kind names the period, even when plain rain is likelier.
+  function worst(p){
+    return p.wet.reduce(function(a,b){return b.wx.rank>a.wx.rank||b.wx.rank===a.wx.rank&&b.h.pop>a.h.pop?b:a;});
+  }
+  function say(p,q){
+    var best=worst(p);
+    var what=cap(best.wx.name)+(best.h.pop>=75?" ":best.h.pop>=55?" likely ":" possible ");
+    return q&&say(q).indexOf(what)===0?what+when(p)+" and "+when(q)+".":what+when(p)+".";
+  }
+  var at=parts.findIndex(function(p){return p.wet.length;});
+  if(at<0) return {title:"Dry "+list(parts)+".",peak:null};
+  // A more serious hazard later in the window takes the second sentence. It is never left out.
+  var graver=parts.slice(at+1).filter(function(p){return p.wet.length&&worst(p).wx.rank>Math.max(2,worst(parts[at]).wx.rank);})
+    .sort(function(a,b){return worst(b).wx.rank-worst(a).wx.rank;})[0];
+  if(graver) return {title:say(parts[at])+" "+say(graver),peak:peak};
+  var next=parts[at+1], both=next&&next.wet.length?next:null;
+  var title=(at?"Dry "+list(parts.slice(0,at))+". ":"")+say(parts[at],both);
+  // Two sentences at most: what comes first, then what follows it.
+  if(!at&&next&&title.indexOf(" and ")<0) title+=both?" "+say(both):" Dry "+next.label+".";
+  return {title:title,peak:peak};
+}
+
 /* Each item describes an actual forecast hour or solar event. Gaps do not imply
    an onset, a freeze crossing or an end. Never assign a storm probability from PoP. */
 function timelineEvents(hours,gusts,now,suns){

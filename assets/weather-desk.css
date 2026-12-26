@@ -23,7 +23,7 @@
 .desk{
   & body{padding:0 0 38px;background:var(--bg);font-family:var(--fd);line-height:1.45}
   /* Figures that sit in columns or change in place keep one width. */
-  & :is(time,.h24-svg,.day,.spc-row,.spc-threat-row,.cn-grid,.rain-item,.river-row,.storm-countdown,.frametime,#deskRail,#fresh-alerts,#nowCheck){font-variant-numeric:tabular-nums}
+  & :is(time,.h24-svg,.day,.spc-row,.spc-threat-row,.cn-grid,.rain-item,.river-row,.storm-countdown,.frametime,#fresh-alerts,#nowCheck){font-variant-numeric:tabular-nums}
   & :is(header,.jump-wrap,.grid.redesign-grid,footer){width:100%;max-width:var(--maxw);margin-inline:auto}
   & :is(header,.jump-wrap){padding-inline:var(--gutter);border:0;margin-block:0}
   & header{background:var(--head,var(--navy));color:var(--head-text,white);box-shadow:inset 0 -1px var(--head-rule,transparent);padding-block:max(10px,env(safe-area-inset-top)) 10px;gap:0 22px}
@@ -122,18 +122,18 @@
 }
 .desk #main .now-stack #currentCard{
   --pad:var(--gutter);
-  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(198px,1fr) auto;
+  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(198px,1fr) auto;
   flex:1;container-type:normal;background:var(--band,var(--navy));border:0;margin:0;border-radius:0;padding:0;
   --text:var(--band-text,#f7fbff);--muted:var(--band-soft,#bfd2e5);--accent:var(--band-link,var(--ice));--border:var(--band-line,#38526a);color:var(--text);
   & #current,& #current .cc-main{display:contents}
   & > h2,& :is(.cc-main>div:nth-child(2),.cc-icon,.cc-today,.cc-observation-source,.cc-grid,.cc-expo,.cc-ctx,#deskStation,.cc-take,#dayAhead,.feed-status,.empty,.loading,.stn){grid-column:1;min-width:0;position:relative;margin:0 var(--pad)}
-  & #deskScene{grid-area:1/1/3/2;position:relative;overflow:hidden;background:linear-gradient(160deg,var(--sky),var(--horizon) 94%)}
+  & #deskScene{grid-area:2/1/4/2;position:relative;overflow:hidden;background:linear-gradient(160deg,var(--sky),var(--horizon) 94%)}
   & #deskScene svg{position:absolute;bottom:0;right:0;width:100%;height:100%}
   & #deskScene:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,var(--sky) 0%,color-mix(in srgb,var(--sky) 94%,transparent) 40%,transparent 65%)}
   & .desk-clouds{opacity:.52}
-  & > h2{grid-row:1;display:flex;justify-content:space-between;padding-top:24px;color:var(--ink);font:750 14px var(--fd);letter-spacing:.01em}
+  & > h2{grid-row:2;display:flex;justify-content:space-between;padding-top:24px;color:var(--ink);font:750 14px var(--fd);letter-spacing:.01em}
   & h2 #ccStation{color:var(--ink);font-size:12px}
-  & .cc-main>div:nth-child(2){grid-row:2;align-self:center;max-width:48%;padding-block:10px 22px;color:var(--ink)}
+  & .cc-main>div:nth-child(2){grid-row:3;align-self:center;max-width:48%;padding-block:10px 22px;color:var(--ink)}
   & .cc-temp{font:650 clamp(100px,9.2vw,154px)/1 var(--fd);letter-spacing:-.09em;margin-left:-.044em;color:inherit}
   & .cc-desc{font:800 clamp(23px,2.2vw,32px)/1.15 var(--fd);margin:6px 0;letter-spacing:-.045em;color:inherit;overflow-wrap:anywhere}
   & .desk-wind span{display:block}
@@ -144,7 +144,7 @@
   & #current .cc-expo :is(.k,.v,.s,.aqi-modeled),& #current .cc-ctx :is(.stn,.cc-sun,.muted){color:var(--text)}
   & #current .cc-expo .v{color:var(--text)!important}
   & #current .cc-expo :is(.cc-uv,.aqi-mini){background:transparent}
-  & .cc-today{grid-row:3;padding:13px 0 0;color:var(--band-soft,var(--ice))}
+  & .cc-today{grid-row:4;padding:13px 0 0;color:var(--band-soft,var(--ice))}
   & .cc-range{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 14px;margin:0}
   & .cr-end,& .cr-lbl,& .cr-delta{color:var(--band-soft,var(--ice));font:600 13px var(--fd)}
   & .cr-end strong{color:var(--band-text,inherit);font-size:16px}
@@ -152,13 +152,14 @@
   & .cr-lbl{font-size:12px;letter-spacing:.08em;text-transform:uppercase}
   & .cc-sun{position:relative;margin:6px 0 0;flex-wrap:wrap;color:var(--band-soft,var(--ice))}
   & .cc-sun b{color:inherit}
-  & #dayAhead,& #ccTake{grid-row:4}
+  & #dayAhead,& #ccTake{grid-row:1}
   &:has(#ccTake:not(:empty)) #dayAhead{display:none}
-  & #dayAhead:not([hidden]),& #ccTake:not(:empty){padding-block:12px 8px}
-  & #dayAhead a,& .glance-label{display:block;width:fit-content;color:var(--lead,var(--amber));font:800 12px var(--fd);letter-spacing:.12em;text-transform:uppercase;margin:0 0 6px;text-decoration:none}
-  & #dayAhead a:after{content:" ↓";font-family:Arial,sans-serif}
+  & #dayAhead:not([hidden]),& #ccTake:not(:empty){padding-block:20px 16px}
+  & #dayMessages{display:flex;width:fit-content;align-items:center;min-height:44px;margin-bottom:-12px;color:var(--band-link,var(--ice));font:700 14px var(--fd);text-underline-offset:3px}
+  & #dayMessages[hidden]{display:none}
+  & .glance-label{display:block;width:fit-content;color:var(--lead,var(--amber));font:800 12px var(--fd);letter-spacing:.12em;text-transform:uppercase;margin:0 0 6px;text-decoration:none}
   & #dayAheadText,& .glance-detail,& .glance-action{color:var(--band-text,#e2eff9);font:500 15px/1.45 var(--fd)}
-  & #dayAheadText strong,& .glance-headline{display:block;font:800 clamp(22px,2vw,30px)/1.19 var(--fd);letter-spacing:-.04em;color:var(--band-text,#fff);margin-bottom:5px}
+  & #dayAheadText strong,& .glance-headline{display:block;font:800 clamp(27px,3.1vw,48px)/1.1 var(--fd);letter-spacing:-.045em;color:var(--band-text,#fff);margin-bottom:8px;text-wrap:balance}
   & .glance-lead{display:block;border:none;background:none;padding:0}
   & .glance-lead-ico{display:none}
   & #current .cc-observation-source{grid-row:5;align-self:center;margin-right:calc(94px + var(--pad));padding:12px 0;color:var(--muted);font:500 12px/1.45 var(--fd)}
@@ -171,7 +172,7 @@
   & .cc-ctx{grid-row:9}
   &:not(.desk-expanded):has(.cc-grid) :is(.cc-grid,.cc-expo,.cc-ctx,.cc-sun,.cr-delta){display:none}
   & .feed-status:not([hidden]){padding-block:8px;color:var(--lead,#ffda89)}
-  & .empty,& .loading{grid-row:2;align-self:center;max-width:50%;color:var(--ink);padding:16px 0;text-align:left;line-height:1.5}
+  & .empty,& .loading{grid-row:3;align-self:center;max-width:50%;color:var(--ink);padding:16px 0;text-align:left;line-height:1.5}
 }
 .desk body:not([data-wx=sun]) #deskScene .desk-sun{display:none}
 .desk[data-theme=dark] #main #currentCard #deskScene .desk-clouds{opacity:.16}
@@ -242,31 +243,6 @@
 }
 .desk.lsx-active .top-band{grid-template-columns:minmax(0,1fr)}
 .desk.lsx-active body:not(.radar-full) #main .top-band #radarCard #rsRadar .imgwrap{min-height:min(55vh,540px)}
-/* An hour has one evenly spaced column, including across gaps in the feed. */
-.desk #deskTools{
-  display:flex;align-items:center;gap:8px;
-  &[hidden]{display:none}
-  & button{display:grid;place-content:center;min-width:44px;min-height:44px;background:var(--inset);color:var(--text);border:0;border-radius:50%;font:500 26px/1 var(--fd);cursor:pointer}
-  & button:disabled{opacity:.4;cursor:default}
-  & a{display:flex;align-items:center;min-height:44px;color:var(--accent);font:750 14px var(--fd);text-decoration:none;margin-right:8px;white-space:nowrap}
-}
-.desk #deskHours{
-  min-width:0;margin-top:8px;color:var(--text);scroll-margin-top:calc(var(--jump-h) + 64px);
-  & #deskRail{display:grid;position:relative;overflow-x:auto;grid-auto-flow:column;grid-auto-columns:clamp(73px,7.14%,112px);scrollbar-width:thin;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scrollbar-color:var(--border) transparent;padding-bottom:5px}
-  & #deskRail :is(button,.desk-gap){display:grid;grid-template-rows:24px 36px 28px 48px 22px;align-items:center;justify-items:center;scroll-snap-align:start;white-space:normal;margin:0;padding:7px 0;border:0;border-radius:14px;background:none;color:var(--muted);font:700 13px var(--fd);cursor:pointer}
-  & #deskRail button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--solid,var(--curve));background:var(--solid,var(--navy));color:#fff;--text:white;--curve:var(--rail-line,var(--amber));--rain:var(--ice)}
-  & #deskRail button:focus-visible{outline-offset:-3px;outline:3px solid var(--lead,var(--amber))}
-  & #deskRail button[aria-pressed=true]:focus-visible{outline-color:var(--amber)}
-  & #deskRail button:hover:not([aria-pressed=true]){background:var(--inset)}
-  & #deskRail button>:first-child{line-height:1}
-  & #deskRail b{font:800 21px/1 var(--fd);color:var(--text);letter-spacing:-.04em}
-  & #deskRail button>:last-child{color:var(--rain)}
-  & #deskRail button>svg[viewBox="0 0 100 48"]{grid-area:4/1;width:100%;height:48px;stroke:var(--curve);stroke-width:3px;fill:none}
-  & #deskRail i{grid-area:4/1;align-self:start;position:relative;margin-top:-4px;width:8px;height:8px;background:var(--curve);border-radius:50%}
-  & #deskReading{margin-top:8px;padding:11px 14px;border-radius:12px;background:var(--inset);font:650 15px/1.55 var(--fd);color:var(--text)}
-}
-/* The rows below say when rain falls; the strip's own line speaks only when they do not. */
-.desk #glanceCard:has(#glance [data-rain]) #deskTiming{display:none}
 .desk:not(.lsx-active) .top-band+#glanceCard{margin-top:-22px}
 
 /* Shared NWS temperature scale with the low and high on either side. */
@@ -302,12 +278,11 @@
 }
 @media(max-width:900px){
   .desk .top-band{grid-template-columns:minmax(0,1fr)}
-  .desk #main .now-stack #currentCard{grid-template-rows:auto minmax(172px,1fr) auto;--pad:var(--gutter)}
+  .desk #main .now-stack #currentCard{grid-template-rows:auto auto minmax(172px,1fr) auto;--pad:var(--gutter)}
   .desk #main .now-stack #currentCard #deskScene svg{width:min(100%,625px)}
   .desk #main .now-stack #currentCard .cc-temp{font-size:100px}
   .desk #main .now-stack #currentCard > h2{padding-top:18px}
   .desk #main .now-stack #currentCard .cc-main>div:nth-child(2){padding:10px 0 14px}
-  .desk #deskHours #deskRail{grid-auto-columns:clamp(64px,16.66%,93px)}
   .desk #main .redesign-grid{gap:16px}
   .desk #alertsCard{margin-bottom:-16px}
   .desk #main .top-band #radarCard{border-top:1px solid var(--border)}
@@ -327,7 +302,6 @@
     & header .check-word{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
     & #stickyPlace{white-space:normal;overflow-wrap:anywhere;line-height:1.2}
     & header #refresh{flex-shrink:1}
-    & #main .now-stack #currentCard #dayAhead a{display:none}
     & #main .now-stack #currentCard .cc-observation-source{font-size:12px}
     & #main .now-stack #currentCard .cc-range{gap:3px 9px}
     & #main .now-stack #currentCard .cc-sun{font-size:13px}
@@ -342,15 +316,9 @@
     & #jumpNav.menu-ready #jumpExtra{inset:auto 8px calc(100% + 8px) auto}
     & #jumpNav #jumpExtra a{justify-content:flex-start;padding-inline:14px}
     & body.radar-full #jumpNav{display:none}
-    & #deskTools button{display:none}
-    & #deskTools a{font-size:13px;margin:0}
     & #main #glanceCard{padding-block:10px 8px}
-    & #deskHours{margin-top:0}
     & #glance .glance-list{gap:0}
     & #glance .glance-list li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:0 10px;padding:9px 0;border-top:1px solid var(--border)}
-    & #deskHours #deskReading{font-size:14px}
-    & #deskHours #deskRail button{grid-template-rows:20px 32px 24px 48px 20px}
-    & #deskHours #deskRail button[aria-pressed=true]{background:var(--solid,#123958)}
     & #alertsCard.calm .calmrow{font-size:12px}
     & #alertsCard.calm #fresh-alerts{font-size:12px;margin-left:18px}
     & #alertsCard.calm{gap:2px}
@@ -361,7 +329,7 @@
 }
 @media(max-width:600px){
   .desk #main .now-stack #currentCard{
-    grid-template-rows:auto minmax(136px,1fr) auto;
+    grid-template-rows:auto auto minmax(136px,1fr) auto;
     & > h2{padding-top:10px}
     & .cc-main>div:nth-child(2){padding:4px 0 10px;max-width:54%}
     & .desk-wind{font-size:13px}
@@ -373,7 +341,7 @@
     & .cc-desc{font-size:22px}
     & .cc-feels{font-size:14px}
     & .cr-end,& .cr-lbl,& .cr-delta{font-size:12px}
-    & #dayAhead:not([hidden]),& #ccTake:not(:empty){padding:9px 0 3px}
+    & #dayAhead:not([hidden]),& #ccTake:not(:empty){padding:12px 0 10px}
     & #dayAheadText,& .glance-detail{font-size:14px}
   }
   .desk #townTeaser{padding-block:7px;font-size:14px}
@@ -591,7 +559,6 @@
 }
 
 /* Local planning and metro controls. */
-.desk #deskTiming{margin:0 0 10px;padding:8px 12px;border-left:3px solid var(--accent);background:var(--inset);color:var(--text);font:700 14px/1.45 var(--fd)}
 .desk.area-mode .area-head{display:flex;align-items:center;justify-content:space-between;gap:6px}
 .desk.area-mode #areaTitle{margin:0}
 .desk.area-mode #areaSwitch{background:transparent;color:var(--band-link,var(--ice));border:0;text-decoration:underline;text-underline-offset:3px;cursor:pointer;font:700 14px var(--fd);min-height:44px;padding:0 4px}
@@ -720,4 +687,43 @@
   & #layerPick :is(legend,label),& #layerOver legend,& .radar-options>p{display:none}
   & :is(#layerPick,#layerOver){min-width:0;margin:0;padding:0;border:0}
   & :is(#radarProduct,#rsFull,.radar-options .rs-tab){min-height:44px}
+}
+
+/* All quiet: one line per topic. Each line is a button to its full card. */
+.desk #outlookCard{
+  & h2{margin-bottom:4px}
+  & .ol-row{display:block;background:none;border:0;border-radius:0;overflow:visible}
+  & .ol-cell{
+    display:grid;grid-template-columns:minmax(150px,.55fr) minmax(0,1fr) 20px;gap:2px 16px;align-items:center;width:100%;min-height:52px;
+    padding:10px 0;border-top:1px solid var(--border);background:none;
+    &:hover .ol-t{text-decoration:underline;text-underline-offset:3px}
+    &:after{content:"";grid-area:1/3/3/4;justify-self:center;width:7px;height:7px;border:solid var(--accent);border-width:0 2px 2px 0;transform:rotate(-45deg)}
+    &[hidden]{display:none}
+  }
+  & .ol-t{grid-area:1/1/3/2;font:750 15px/1.3 var(--fd);letter-spacing:0;text-transform:none;color:var(--text)}
+  & .ol-v{grid-column:2;font:500 15px/1.35 var(--fd);color:var(--text)}
+  & .ol-v::before{content:none}
+  & .ol-cell[data-state=elevated] .ol-v{color:var(--text);font-weight:750}
+  & .ol-s{grid-column:2;font:500 13px/1.35 var(--fd)}
+  & .ol-s:empty{display:none}
+  & .ol-cell .ol-s::after{content:none}
+  & #outlookRest{margin:20px 0 6px;font:800 17px var(--fd);letter-spacing:-.02em}
+  & #outlookRest[hidden]{display:none}
+}
+@media(max-width:600px){
+  .desk #outlookCard .ol-cell{grid-template-columns:minmax(0,1fr) 20px}
+  .desk #outlookCard .ol-cell:after{grid-area:1/2/4/3}
+  .desk #outlookCard :is(.ol-t,.ol-v,.ol-s){grid-area:auto/1}
+}
+
+/* On a phone the radar belongs on the first screen, so a calm day spends fewer lines above it. The alert line keeps
+   its full wording for screen readers, and the station name moves into Details beside the button. */
+@media(max-width:600px){
+  .desk:not(.area-mode) #alertsCard.calm .cmut{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .desk #main .now-stack #currentCard{
+    & #dayMessages{min-height:32px;margin-bottom:-6px}
+    & #deskStation:not([hidden]){grid-row:4;align-self:center}
+    & .cc-today{padding:8px 94px 8px 0}
+    &:not(.desk-expanded):has(.cc-grid) .cc-observation-source{display:none}
+  }
 }

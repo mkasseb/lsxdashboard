@@ -414,6 +414,8 @@ async function mockMeteogramForecast(page) {
   });
   return forecasts;
 }
+// A calm card folds behind its All quiet line. Open it the way a link to it does.
+async function unfold(page,id){await page.evaluate(id=>unfoldOutlook(id),id);}
 async function noOverflow(page) {
   const faults=await page.locator('.spc-threat-value').evaluateAll(els=>els.filter(el=>{
     const r=el.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(el);
@@ -651,7 +653,7 @@ async function main() {
     });
     await run('quiet outlook stays compact and expands for elevated or missing categories',config('quiet outlook'),async session=>{
       const {page}=session, breakdown=page.locator('#riskBreakdown'), toggle=breakdown.locator('summary');
-      await expectText(page,'#riskQuiet',/through day 3/);
+      await expectText(page,'#riskQuiet',/through day 3/);await unfold(page,'riskCard');
       const riskHome=()=>page.locator('#riskCard').evaluate(e=>e.parentElement.classList.contains('masonry')?'masonry':e.parentElement.id||e.parentElement.className);
       assert.equal(await riskHome(),'masonry','A verified quiet outlook stays in context');
       assert(await page.locator('#attention').isHidden());
@@ -690,6 +692,7 @@ async function main() {
       assert(await page.locator('#attention').isHidden());
     },320);
     for(const width of [320,1280])await run('risk explanations work by tap and remain open after refresh at '+width+'px',config('risk help'),async({page})=>{
+      await page.waitForFunction(()=>document.getElementById('riskCard').hidden);await unfold(page,'riskCard');
       // Finish the lazy context work before exercising an ordinary disclosure click.
       // A separate case below deliberately races the press with a radar retry.
       await page.evaluate(()=>Promise.all([requestContext('stations'),requestContext('context')]));
@@ -739,6 +742,7 @@ async function main() {
       await page.locator('#radar [data-retry-maps]').waitFor();
       // Keep the lazy station observer from starting this retry before pointerdown.
       await page.evaluate(()=>{deferredFeeds.stations=true;});
+      await page.waitForFunction(()=>document.getElementById('riskCard').hidden);await unfold(page,'riskCard');
       const summary=page.locator('#riskHelp summary');await summary.scrollIntoViewIfNeeded();
       let release;
       await page.route('**/leaflet/1.9.4/leaflet.min.js',async route=>{await new Promise(resolve=>release=resolve);await route.fulfill({status:503,body:''});});
@@ -1421,7 +1425,7 @@ async function main() {
       search:'?lat=38.81000&lon=-90.86000&kind=city&place='+encodeURIComponent('A long shared location name '.repeat(4)),weekRain:true
     }),async({page})=>{
       await openLocationPanel(page);await page.locator('#locationTools summary').click();await page.locator('#favoriteToggle').click();
-      await page.locator('#briefWhy summary').click();
+      await page.locator('#briefWhy summary').click();await unfold(page,'riskCard');
       await page.locator('#riskHelp summary').click();
       for(const theme of ['light','dark']){await page.evaluate(theme=>applyTheme(theme),theme);await noOverflow(page);}
       assert.equal(new URL(await page.locator('#locationLink').inputValue()).searchParams.get('place'),'A long shared location name '.repeat(4).trim());
@@ -1515,7 +1519,7 @@ async function main() {
     });
     await run('calm gauges collapse to one verified line and an outage is never calm',config('river calm',{river:[10,9,8],riverStage:10,riverCategory:'none'}),async session=>{
       const {page}=session;
-      await expectText(page,'#rivers',/All 6 gauges below action stage/);
+      await expectText(page,'#rivers',/All 6 gauges below action stage/);await unfold(page,'riversCard');
       assert(await page.locator('#riversCard').evaluate(e=>e.classList.contains('rivers-calm')&&e.parentElement.classList.contains('masonry')));
       assert(await page.locator('#attention').isHidden());
       assert.equal(await page.locator('#rivers .river-row').count(),6,'Every gauge stays one tap away');
@@ -1564,6 +1568,7 @@ async function main() {
     await run('a current issuance with no usable forecast points is not counted as clear',config('river empty forecast',{river:[],riverStage:10,riverCategory:'no_flooding'}),async({page})=>{
       await expectText(page,'.river-calm-line',/no forecasts verified against action stage/);
       const home=await riverHome(page);assert(home.calm&&!/none forecast to reach it/.test(home.line),JSON.stringify(home));
+      await unfold(page,'riversCard');
       await page.locator('#rivers .river-all summary').click();
       await expectText(page,'#rivers',/Forecast issued with no usable stages/);
     },1280);
@@ -1571,6 +1576,7 @@ async function main() {
       await expectText(page,'.river-calm-line',/no forecasts verified against action stage/);
       const home=await riverHome(page);assert(home.calm&&!home.promoted,JSON.stringify(home));
       assert.match(home.line,/gauges with no flooding reported/);
+      await unfold(page,'riversCard');
       await page.locator('#rivers .river-all summary').click();
       await expectText(page,'#rivers',/Action-stage threshold unavailable for forecast comparison/);
     },1280);
@@ -1942,7 +1948,7 @@ async function main() {
       assert.equal(await page.evaluate(()=>feedChecks.daily.status),'unavailable');
     });
     await run('missing hour keeps a visible chart gap and limits favorable advice',config('hour gap',{hourlyGap:true,aqi:35}),async({page})=>{
-      await expectText(page,'#hourly24',/23 forecast hours.*gaps/);
+      await expectText(page,'#hourly24',/71 forecast hours.*gaps/);
       assert.equal((await page.locator('.h24-line').getAttribute('d')).split('M ').length-1,2);
       assert(!/Excellent outdoor|dry all day/.test(await page.locator('#callRow').innerText()));
       await expectGuidance(page,/Rain chance incomplete/);
@@ -2261,7 +2267,7 @@ async function main() {
       // the disclosure when unrelated startup layout finishes before pointerdown.
       await summary.evaluate(el=>el.addEventListener('pointerdown',()=>{
         window.pressedDisclosureGuard=masonryPointerActive;
-        const m=document.querySelector('.masonry');m.style.width='900px';layoutMasonry();
+        const m=document.querySelector('.masonry');m.style.width=(m.clientWidth-40)+'px';layoutMasonry();
       },{once:true}));
       await summary.click();
       assert.equal(await page.evaluate(()=>window.pressedDisclosureGuard),true,
@@ -2273,7 +2279,7 @@ async function main() {
     for(const width of [320,390,1280])await run('individual context touch and layout '+width,config('individual context',{touch:true,aqi:35}),async({page})=>{
       assert.equal(await page.locator('#compactView').count(),0);
       // Calm outlook cards fold behind the outlook row; a touch on their cell brings them back.
-      for(const id of ['droughtCard','cpcCard'])if(await page.locator('#'+id).evaluate(e=>e.hidden)){
+      for(const id of ['droughtCard','cpcCard','riskCard','riversCard'])if(await page.locator('#'+id).evaluate(e=>e.hidden)){
         await page.locator('#outlookCells [aria-controls="'+id+'"]').first().tap();assert(await page.locator('#'+id).isVisible(),id+' opens from its outlook cell on touch');
       }
       // The discussion and station plot start folded. Climate has gaps in this fixture, so it stays open.

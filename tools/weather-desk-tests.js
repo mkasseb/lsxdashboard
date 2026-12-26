@@ -81,22 +81,21 @@ async function checkPlanning(start){
   try{
     await p.waitForSelector('#areaSwitch');
     await p.evaluate(()=>setLocation({name:'Chesterfield, MO',station:'KSUS',lat:38.65,lon:-90.55,precision:'representative'},{save:true}));
-    await p.waitForFunction(()=>/below 30%/.test(deskTiming.textContent));
+    await p.waitForFunction(()=>/^Dry /.test(document.querySelector('#dayAheadText').textContent));
     assert(await p.isVisible('#currentCard'));
-    // The rain row in Next 24 hours says this, so the desk does not say it twice.
-    assert(await p.isHidden('#deskTiming'));assert(await p.isVisible('#glance [data-rain]'));
+    assert(await p.isVisible('#glance [data-rain]'));
     assert.match(await p.innerText('#dayAheadText'),/Tomorrow’s high/);
     assert.equal(await p.evaluate(()=>document.documentElement.dataset.townRadar),'quiet');
     assert(await p.isHidden('#deskChanges'));
     const later=now+10*60000;
     s.change({...c,now:later,temp:72,delayedRain:true});
     await p.clock.setSystemTime(new Date(later));
-    await p.evaluate(()=>loadForecast());
-    assert.match(await p.innerText('#deskTiming'),/Rain possible.*80%/);
+    await p.evaluate(()=>Promise.all([loadForecast(),loadAlerts()]));
+    assert.match(await p.textContent('#dayAheadText'),/Rain.*Chance peaks at 80%/);
     assert(await p.isVisible('#deskChanges'));
     assert.match(await p.innerText('#deskChanges'),/5% → 80%[\s\S]*64° → 72°/);
     await p.evaluate(()=>setLocation({name:'St. Charles, MO',lat:38.78,lon:-90.48,precision:'representative'},{save:true}));
-    await p.waitForFunction(()=>deskTiming.textContent);
+    await p.waitForFunction(()=>document.querySelector('#dayAheadText').textContent);
     assert(await p.isHidden('#deskChanges'));
     assert.deepEqual(s.errors,[]);
     console.log('PASS personalized town, briefing, rain timing and same-grid changes');
@@ -232,12 +231,12 @@ async function checkRadarAndTime(start){
     const fallback=Date.parse('2026-11-01T00:15:00-05:00');
     await p.clock.setSystemTime(new Date(fallback));
     s.change({...c,now:fallback});
-    await p.evaluate(async()=>{
+    const repeated=await p.evaluate(async()=>{
       await loadForecast();
       smart.hourlyAll=smart.hourlyAll.map((h,i)=>({...h,probabilityOfPrecipitation:{value:i===1?70:0},shortForecast:i===1?'Rain':'Clear'}));
-      WeatherDesk.sync();
+      return WeatherDesk.briefing(bottomLineHours(forecastWindowHours(smart.hourlyAll,24,Date.now())),Date.now());
     });
-    assert.match(await p.innerText('#deskTiming'),/1 AM CDT–1 AM CST/);
+    assert.match(repeated,/70% around 1 AM C[DS]T/);
     assert.deepEqual(s.errors,[]);
     console.log('PASS metro warnings and watches, search dismissal, report age, rain, afternoon and DST clocks');
   }finally{await s.context.close();}
@@ -360,13 +359,12 @@ async function checkRadarTransitions(start){
     periods[3]=periods[2];
     await p.evaluate(()=>loadForecast());
     assert.equal(await mode(),'normal');
-    assert.match(await p.innerText('#deskTiming'),/unavailable/);
+    assert(await p.isHidden('#dayAhead'),'a gap never reads as dry');
     periods[3]=fourth;
     for(const issued of [now-24*3600000,null,now+3600000]){
       hourly.properties.updateTime=issued&&new Date(issued).toISOString();
       await p.evaluate(()=>loadForecast());
       assert.equal(await mode(),'normal','unverified forecast cannot shrink the radar');
-      assert(await p.isHidden('#deskTiming'));
       assert(await p.isHidden('#dayAhead'));
       assert(await p.isHidden('#deskChanges'));
     }
@@ -380,7 +378,7 @@ async function checkRadarTransitions(start){
     s.change({...c,condition:'Rain',pop:80,now:now+120000});
     await p.evaluate(()=>loadForecast());
     assert.equal(await mode(),'wet');
-    assert.match(await p.innerText('#deskTiming'),/80%/);
+    assert.match(await p.textContent('#dayAheadText'),/^Rain .*80%/);
     assert.deepEqual(s.errors,[]);
     console.log('PASS town radar responds to changing precipitation, stale issues and recovery');
   }finally{await s.context.close();}
@@ -404,7 +402,7 @@ Synthetic weather discussion.
     assert.match(await p.innerText('#areaTeaser'),/3 messages[\s\S]*tornadoes/);
     await p.click('#townButton');
     await p.waitForSelector('.desk-wind');
-    await p.waitForSelector('#deskRail button');
+    await p.waitForSelector('#dayAheadText strong');
     await p.evaluate(()=>document.fonts.ready);
     assert.match(await p.innerText('#townTeaser'),/Regional · NWS St. Louis[\s\S]*3 messages[\s\S]*tornadoes/);
     assert.match(await p.textContent('.desk-wind'),/Wind SW 10 mph No gusts reported/);
@@ -416,9 +414,9 @@ Synthetic weather discussion.
         return {bottom:innerWidth<=600?rect('#jumpNav').top:innerHeight,change:rect('#dayAheadText strong').bottom,temp:rect('#current .cc-temp').bottom,
           wind:rect('.desk-wind').bottom,top:rect('#townTeaser').top,overflow:document.documentElement.scrollWidth-innerWidth};
       });
-      assert(layout.overflow<=1&&layout.top>=0&&layout.wind<=layout.bottom&&
-        // Order on a phone: hazard, temperature, next big change. The shortest phones reach the temperature.
-        layout.temp<=layout.bottom&&(width!==390||layout.change<=layout.bottom),width+' '+JSON.stringify(layout));
+      assert(layout.overflow<=1&&layout.top>=0&&layout.change<=layout.temp&&
+        // Order on a phone: hazard, headline, temperature. The shortest phones reach the temperature.
+        layout.temp<=layout.bottom&&(width===320||layout.wind<=layout.bottom),width+' '+JSON.stringify(layout));
       assert(await p.locator('#townTeaser span').evaluate(e=>{
         const text=e.firstChild, at=text.data.indexOf('tornadoes'), range=document.createRange();
         range.setStart(text,at);range.setEnd(text,at+9);
@@ -510,7 +508,7 @@ async function checkTownLead(start){
     try{
       await lead(fire);
       await p.waitForFunction(()=>document.querySelector('#dayAheadText strong'));
-      assert.match(await p.textContent('#dayAheadText'),/^Warming to 50° by 2pm · Mostly Sunny · Tomorrow’s high/);
+      assert.match(await p.textContent('#dayAheadText'),/^Dry through tomorrow morning\. · Warming to 50° by 2pm · Tomorrow’s high/);
       for(const theme of ['light','dark']){
         await p.evaluate(t=>applyTheme(t),theme);
         assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),theme+' fits at '+width);
@@ -553,26 +551,26 @@ async function checkTownLead(start){
   console.log('PASS town lead: NWS hazard for today, and the turning point with its own hour');
 }
 
-/* One "Next 24 hours" section, header-row disclosures, and what a cell says while it waits. */
+/* Headline, radar, Your day, 72 hours, header-row disclosures, and what a cell says while it waits. */
 async function checkShorterPage(start){
   for(const width of [390,1440]){
     const s=await start(frontDay({storage:{lsxDeskScope:'town'}}),width),p=s.page;
     try{
-      await p.waitForSelector('#deskRail button');
+      await p.waitForSelector('#glance .glance-list li',{state:'attached'});
       const seen=await p.evaluate(()=>{
         const shown=q=>[...document.querySelectorAll(q)].filter(e=>e.offsetParent);
         const y=q=>document.querySelector(q).getBoundingClientRect().top;
         return {names:shown('h2').map(h=>h.textContent.trim()).filter(t=>/hour|your day|outlook$/i.test(t)),
-          order:['#alertsCard','#townTeaser','#currentCard .cc-temp','#dayAheadText','#deskHours','#glance','#radarCard'].map(y),
-          joined:document.querySelector('#glanceCard').contains(document.querySelector('#deskHours')),
+          order:['#alertsCard','#townTeaser','#dayAheadText','#currentCard .cc-temp','#radarCard','#glance','#h24Card','#outlookCard'].map(y),
           painted:getComputedStyle(document.querySelector('#glanceCard')).animationName,
           width:document.querySelector('#glanceCard').clientWidth,page:document.documentElement.clientWidth};
       });
-      assert.deepEqual(seen.names.filter(t=>/hour/i.test(t)),['Next 24 hours','Hourly forecast'],'one name each at '+width);
-      assert(seen.joined);assert.equal(seen.painted,'none');assert.equal(seen.width,seen.page,'the section spans the page');
-      if(width===390)assert.deepEqual(seen.order,[...seen.order].sort((a,b)=>a-b),'phone order: alerts, hazard, temperature, change, next 24 hours, radar');
-      assert.match(await p.textContent('#dayAheadText'),/Dropping to \d+° by \d+pm/i);
-      for(const id of ['h24Card','deskHours','glanceCard']){
+      assert.deepEqual(seen.names.filter(t=>/hour|day$/i.test(t)),['Your day','Hourly forecast'],'one name each at '+width);
+      assert.equal(await p.evaluate(()=>hourlyHours),72,'the chart opens on all 72 hours');
+      assert.equal(seen.painted,'none');assert.equal(seen.width,seen.page,'the section spans the page');
+      if(width===390)assert.deepEqual(seen.order,[...seen.order].sort((a,b)=>a-b),'phone order: alerts, hazard, headline, temperature, radar, your day, 72 hours, all quiet');
+      assert.match(await p.textContent('#dayAheadText'),/Rain .*Snow|Snow|Dropping to \d+° by \d+pm/i);
+      for(const id of ['h24Card','glanceCard']){
         await p.evaluate(id=>{location.hash='';location.hash=id;},id);
         assert(await p.locator('#'+id).isVisible(),'#'+id+' still opens');
       }
@@ -674,6 +672,36 @@ async function checkScene(start){
   console.log('PASS scenery, type size and risk colours');
 }
 
+/* The All quiet list and its folded cards. */
+async function checkQuietAndStorm(start){
+  const calm={search:'',storage:{lsxDeskScope:'town'},now,temp:50,condition:'Clear',pop:0,river:[10,9,8],riverStage:10,riverCategory:'none',maps:true};
+  const winter=Date.parse('2026-12-21T21:00:00Z');
+  const s=await start(config('quiet list',{...calm,now:winter}),390),p=s.page;
+  const state=id=>p.evaluate(id=>({quiet:document.getElementById('ol-'+id)._quiet,text:document.getElementById('ol-'+id).textContent}),id);
+  try{
+    await p.waitForFunction(()=>['risk','flood','fire','rivers','winter'].every(id=>document.getElementById('ol-'+id)?._quiet));
+    assert.equal(await p.textContent('#outlookTitle'),'All quiet');
+    assert.match((await state('rivers')).text,/All 6 gauges below action stage/);
+    for(const id of ['riskCard','riversCard'])assert(await p.isHidden('#'+id),id+' folds behind its line');
+    // A line opens its card, and so does any link to it.
+    await p.click('#ol-rivers');assert(await p.isVisible('#riversCard'));
+    await p.evaluate(()=>{const a=document.createElement('a');a.href='#riskCard';a.id='riskJump';document.querySelector('#main').append(a);a.click();});
+    assert(await p.isVisible('#riskCard'),'a link opens a folded card');
+    // An outage leaves the quiet list at once and shows the card.
+    s.change(config('quiet outage',{...calm,now:winter,river:undefined}));
+    await p.evaluate(()=>{outlookOpened={};return loadRivers();});
+    assert.equal((await state('rivers')).quiet,false);
+    assert(await p.isVisible('#riversCard'));
+    assert.match(await p.textContent('#outlookRest'),/Not confirmed|Worth a look/);
+    // Snow under WPC's lowest amounts is still snow.
+    s.change(config('flurries',{...calm,now:winter,condition:'Chance Flurries',pop:20}));
+    await p.evaluate(()=>loadForecast());
+    assert.equal((await state('winter')).quiet,false);assert.match((await state('winter')).text,/Chance Flurries/);
+    assert.deepEqual(s.errors,[]);
+  }finally{await s.context.close();}
+  console.log('PASS all quiet list and folded cards');
+}
+
 async function checkDesk(start=open){
   await checkTownSummary(start);
   await checkFrontDay(start);
@@ -689,6 +717,7 @@ async function checkDesk(start=open){
   await checkDefault(start);
   await checkRegionStations(start);
   await checkPlanning(start);
+  await checkQuietAndStorm(start);
   await require("./area-desk-tests").checkArea(start);
   for(const width of [320,390,768,1366]){
     // The trimmed recording only includes periods. Supply a known issue time for layout checks.
@@ -770,10 +799,9 @@ async function checkDesk(start=open){
         assert(await p.isVisible('#areaBrief'));
       }
       await p.click('#townButton');
-      await p.locator('#deskRail button').first().waitFor();
+      await p.locator('#dayAheadText strong').waitFor();
       await p.evaluate(()=>document.fonts.ready);
       await fits();
-      assert.equal(await p.locator('#deskRail button').count(),24);
       assert(await p.evaluate(()=>{
         const src=document.querySelector('.cc-observation-source').getBoundingClientRect();
         return src.right<=document.querySelector('#deskStation').getBoundingClientRect().left;
@@ -781,17 +809,9 @@ async function checkDesk(start=open){
       await p.click('#deskStation');
       assert(await p.isVisible('#current .cc-grid'));
       await p.click('#deskStation');
-      await p.click('#jumpNav a[href="#deskHours"]');
-      const active=p.locator('#deskRail button[aria-pressed=true]');
-      const hour=p.locator('#deskRail button').nth(2);
-      if(c.touch) await hour.tap();
-      else await hour.click();
-      assert.equal(await active.getAttribute('data-time'),await hour.getAttribute('data-time'));
-      await active.press('End');
-      assert.equal(await active.getAttribute('data-time'),await p.locator('#deskRail button').last().getAttribute('data-time'));
-      await active.press('ArrowLeft');
-      assert.equal(Number(await active.getAttribute('data-time')),await p.evaluate(()=>renderHourly24._selectedTime));
-      await active.press('Home');
+      await p.click('#jumpNav a[href="#h24Card"]');
+      assert.equal(await p.evaluate(()=>hourlyHours),72);
+      await p.click('#hourlyOptions [data-hours="24"]');
       await p.click('#hourlyOptions [data-hours="72"]');
       assert.equal(await p.evaluate(()=>hourlyHours),72);
       const day=p.locator('#daily .day').first();
@@ -846,7 +866,7 @@ async function checkDesk(start=open){
       await p.check('#viewForm input[value="essential"]');
       await p.click('#viewSave');
       assert(await p.isHidden('#obsCard'));
-      assert(await p.isVisible('#deskHours'));
+      assert(await p.isVisible('#dayAhead'));
 
       session.change({...c,alerts:[alert('Severe Thunderstorm Warning',now)]});
       await p.evaluate(()=>loadAlerts());
@@ -860,8 +880,7 @@ async function checkDesk(start=open){
       await p.click('#activeToggle');
       await p.waitForFunction(()=>!document.documentElement.classList.contains('lsx-active'));
       await p.evaluate(()=>{feedChecks.hourly.successAt=Date.now()-FEEDS.hourly.age-1;freshnessCheck();});
-      await p.waitForSelector('#deskHours',{state:'hidden'});
-      assert.equal(await p.locator('#deskRail button').count(),0);
+      await p.waitForSelector('#dayAhead',{state:'hidden'});
       assert(await p.isVisible('#jumpNav a[href="#h24Card"]'));
       assert.deepEqual(session.errors,[]);
       console.log('PASS weather desk '+width);
