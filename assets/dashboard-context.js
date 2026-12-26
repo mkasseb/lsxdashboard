@@ -289,6 +289,25 @@ var OUTLOOK_CELLS=[
   {key:"drought",feed:"drought", card:"droughtCard", title:"Drought"}
 ];
 var OUTLOOK_FOLDS=["hazardsCard","cpcCard","droughtCard"];
+/* The desk shows the same readings as a list, one line per topic. Verified calm topics come first under
+   "All quiet"; anything elevated, missing or old goes under its own heading and keeps its card open.
+   Storms, flooding and fire get a line each, and Rivers and Winter join them, so all their cards can
+   fold. The classic layout keeps its five cells. */
+var OUTLOOK_LIST=new URLSearchParams(location.search).get("desk")!=="0";
+if(OUTLOOK_LIST){
+  OUTLOOK_CELLS=[
+    {key:"risk",   feed:"risk",    card:"riskCard",    title:"Severe storms"},
+    {key:"flood",  feed:"risk",    card:"riskCard",    title:"Flash flooding"},
+    {key:"fire",   feed:"risk",    card:"riskCard",    title:"Fire weather"},
+    {key:"rivers", feed:"rivers",  card:"riversCard",  title:"Rivers"},
+    {key:"winter", feed:"winter",  card:"winterCard",  title:"Snow and ice", on:function(){return deferredFeeds.winter;}},
+    {key:"hz37",   feed:"hazards", card:"hazardsCard", title:"Hazards, days 3 to 7"},
+    {key:"hz814",  feed:"hazards", card:"hazardsCard", title:"Hazards, days 8 to 14"},
+    {key:"drought",feed:"drought", card:"droughtCard", title:"Drought"},
+    {key:"cpc",    feed:"cpc",     card:"cpcCard",     title:"Week ahead"}
+  ];
+  OUTLOOK_FOLDS=OUTLOOK_FOLDS.concat(["riskCard","riversCard","winterCard"]);
+}
 var outlookState={}, outlookOpened={};
 /* state: "calm" | "elevated" | "info" | "partial" | "unavailable"; verified: every input answered. */
 function setOutlook(key,info){
@@ -296,7 +315,12 @@ function setOutlook(key,info){
   renderOutlook();
 }
 function resetOutlook(){
-  outlookState={}; outlookOpened={};
+  // Only local feeds check again for the new place. The river gauges are the same everywhere.
+  Object.keys(outlookState).forEach(function(k){
+    var c=OUTLOOK_CELLS.find(function(cell){return cell.key===k;});
+    if(!c||FEEDS[c.feed].local) delete outlookState[k];
+  });
+  outlookOpened={};
   renderOutlook();
 }
 /* A summary is only as good as its feed's last check. Once that check is overdue (or the page is
@@ -321,6 +345,8 @@ function outlookCurrent(c){
 function outlookCardFolds(card){
   if(document.getElementById("outlookCard").classList.contains("view-off")) return false;
   if(OUTLOOK_FOLDS.indexOf(card)<0) return false;
+  // A card moved up under radar is a hazard. Its line never replaces it.
+  if(document.getElementById(card).classList.contains("promoted")) return false;
   var cells=OUTLOOK_CELLS.filter(function(c){ return c.card===card; });
   return cells.every(function(c){
     var s=outlookCurrent(c);
@@ -354,12 +380,17 @@ function renderOutlook(){
     var hidden=document.getElementById(c.card).closest("#contextPack.view-off,#contextPack > .view-off");
     b.setAttribute("aria-expanded",String(open&&!hidden));
     // No aria-label: the visible title, reading and "Show card" are the accessible name.
+    if(c.on) b.hidden=!c.on();
+    b._quiet=!!(s&&s.verified&&(s.state==="calm"||s.state==="info"));
   });
+  if(OUTLOOK_LIST) groupOutlook(row);
   var changed=false;
   OUTLOOK_FOLDS.forEach(function(id){
     var card=document.getElementById(id); if(!card) return;
     var fold=outlookCardFolds(id)&&!outlookOpened[id];
     if(fold) folded++;
+    // Out of season syncWinterDemand() hides this card. There is no line to stand in for it.
+    if(id==="winterCard"&&!deferredFeeds.winter){ card.classList.remove("outlook-folded"); return; }
     if(card.hidden!==fold){ card.hidden=fold; card.classList.toggle("outlook-folded",fold); changed=true; }
   });
   var note=document.getElementById("outlookNote");
@@ -367,6 +398,49 @@ function renderOutlook(){
   if(note) note.textContent="";
   if(changed&&typeof scheduleMasonry==="function") scheduleMasonry();
 }
+/* Quiet topics first, then what stands out, then what nobody could confirm. Buttons move only when a
+   topic changes group, and a focused one keeps its focus. */
+function groupOutlook(row){
+  var cells=OUTLOOK_CELLS.map(function(c){return document.getElementById("ol-"+c.key);});
+  function group(b){ return b._quiet?"quiet":b.dataset.state==="elevated"?"elevated":"unsure"; }
+  function seen(b){ return !b.hidden; }
+  var quiet=cells.filter(function(b){return group(b)==="quiet";}), order=quiet;
+  [["elevated","outlookRest"],["unsure","outlookUnsure"]].forEach(function(g){
+    var list=cells.filter(function(b){return group(b)===g[0];}), shown=list.filter(seen);
+    var head=document.getElementById(g[1]);
+    if(!head){ head=document.createElement("h3"); head.id=g[1]; }
+    head.textContent=g[0]==="elevated"?"Worth a look"
+      :shown.every(function(b){return b.dataset.state==="loading";})?"Checking":"Not confirmed";
+    head.hidden=!shown.length||shown.length===cells.filter(seen).length;
+    order=order.concat(head,list);
+  });
+  if(order.some(function(node,i){return row.children[i]!==node;})){
+    var focused=document.activeElement;
+    order.forEach(function(node){row.appendChild(node);});
+    if(focused!==document.activeElement&&row.contains(focused)) focused.focus({preventScroll:true});
+  }
+  // Calm outlooks never put "All quiet" on a page with an alert for this place.
+  var alerted=typeof callLocalAlert!=="undefined"&&callLocalAlert||typeof activeState!=="undefined"&&activeState.active;
+  var title=document.getElementById("outlookTitle"), words=quiet.some(seen)&&!alerted?"All quiet":"Outlook";
+  if(title.textContent!==words) title.textContent=words;
+}
+/* A link to a folded card opens it first, so the browser has somewhere to go. */
+function unfoldOutlook(id){
+  var card=OUTLOOK_FOLDS.indexOf(id)>=0&&document.getElementById(id);
+  if(!card||!card.classList.contains("outlook-folded")) return;
+  outlookOpened[id]=true; renderOutlook();
+  if(typeof layoutMasonry==="function") layoutMasonry();
+}
+document.addEventListener("click",function(e){
+  var a=e.target.closest('a[href^="#"]'); if(a) unfoldOutlook(a.hash.slice(1));
+},true);
+// A saved link, or an address edited by hand, opens its card too.
+window.addEventListener("hashchange",function(){
+  var id=location.hash.slice(1), card=document.getElementById(id);
+  if(!card||!card.classList.contains("outlook-folded")) return;
+  unfoldOutlook(id); card.scrollIntoView({block:"start"});
+});
+if(OUTLOOK_FOLDS.indexOf(location.hash.slice(1))>=0) outlookOpened[location.hash.slice(1)]=true;
 function outlookOpen(id){
   var card=document.getElementById(id); if(!card) return;
   if(typeof DashboardView!=="undefined") DashboardView.reveal(card);
@@ -407,6 +481,57 @@ function outlookRiskSummary(r,threats){
   var general=[0,1,2].some(function(i){return r[i]===2;});
   if(complete&&r.slice(0,9).every(function(v){return v===0;})) return {state:"calm",value:"Nothing elevated",sub:"Storms, flood & fire",verified:true};
   return {state:"partial",value:"Nothing elevated",sub:general?"General storms possible":"Some outlooks missing",verified:false};
+}
+/* One summary per risk column for the desk's list. `through` names the last day covered, or "". */
+function outlookRiskTopics(r,threats,through){
+  var out={};
+  [["risk",0,spcRisk,5,"storm risk"],["flood",3,eroRisk,4,"flood risk"],["fire",6,fireRisk,3,"fire risk"]].forEach(function(t){
+    var vals=(r||[]).slice(t[1],t[1]+3), known=vals.filter(function(v){return v!=null;}).length;
+    if(!known){ out[t[0]]={state:"unavailable",value:"Unavailable",sub:"",verified:false}; return; }
+    var complete=known===3, best=null;
+    if(t[0]==="risk") complete=complete&&(threats||[]).length===2&&threats.every(function(d){return d&&d.values.every(function(v){return v!=null;});});
+    vals.forEach(function(v,i){
+      var info=t[2](v);
+      if(info.lvl>0&&(!best||info.lvl>best.info.lvl)) best={info:info,day:OUTLOOK_DAYS[i]};
+    });
+    if(best) out[t[0]]={state:"elevated",value:best.info.t.replace(/ Risk$/,"")+" "+t[4]+" "+best.info.lvl+"/"+t[3],color:best.info.bg,sub:"Highest "+best.day,verified:complete};
+    else if(t[0]==="risk"&&(threats||[]).some(function(d){return d&&d.values.some(function(v){return v>0;});}))
+      out.risk={state:"elevated",value:"Low severe chances",sub:"Tornado, wind or hail above zero",verified:complete};
+    else if(!complete) out[t[0]]={state:"partial",value:"Nothing elevated",sub:"Some outlooks missing",verified:false};
+    else if(t[0]==="risk"&&vals.indexOf(2)>=0) out.risk={state:"info",value:"Storms possible "+OUTLOOK_DAYS[vals.indexOf(2)]+", none expected to be severe",sub:"",verified:true};
+    else out[t[0]]={state:"calm",value:"No elevated risk "+(through?"through "+through:"for 3 days"),sub:"",verified:true};
+  });
+  return out;
+}
+function outlookRiverSummary(state,count,below,gaps){
+  if(state==="attention") return {state:"elevated",value:"At or forecast to reach action stage",sub:"",verified:true};
+  if(state!=="calm") return {state:"partial",value:"Some gauges not confirmed",sub:"",verified:false};
+  return {state:"calm",value:"All "+count+" gauges "+(below?"below action stage":"report no flooding"),
+    sub:gaps.length===count?"No current forecasts to compare":gaps.length?"No current forecast for "+gaps.join(", "):"",verified:true};
+}
+/* `soon` is the first wintry hour in the NWS hourly forecast. Snow under WPC's lowest category is still snow. */
+function outlookWinterSummary(g,soon){
+  if(!g) return {state:"unavailable",value:"Unavailable",sub:"",verified:false};
+  if(soon) return {state:"elevated",value:soon.condition,sub:"NWS hourly forecast, "+weatherTime(soon.d,{weekday:"short",hour:"numeric"}),verified:g.known===g.total};
+  if(winterLine(g)) return {state:"calm",value:"4+ inches of snow or \u00bc+ inch of ice unlikely for 3 days",sub:"",verified:true};
+  return g.known===g.total?{state:"elevated",value:"Snow or ice chances",sub:"WPC, next 3 days",verified:true}
+    :{state:"partial",value:"Some guidance missing",sub:"",verified:false};
+}
+/* Runs after WPC guidance and after each hourly forecast: either can change the answer. Quiet needs both. */
+function syncWinterOutlook(){
+  if(!OUTLOOK_LIST) return;
+  if(!deferredFeeds.winter||renderWinter._shown===undefined) return renderOutlook();
+  var now=Date.now(), soon=null, hours=[];
+  if(feedState(feedChecks.hourly,now,FEEDS.hourly.age)==="ready")
+    hours=forecastWindowHours(smart.hourlyAll,72,now).filter(function(p){return p.shortForecast;});
+  hours.some(function(p){
+    if(!/snow|sleet|wintry|freezing (?:rain|drizzle)|ice pellets|flurr/i.test(p.shortForecast)) return false;
+    soon={condition:p.shortForecast,d:new Date(p.startTime)}; return true;
+  });
+  var info=outlookWinterSummary(renderWinter._shown,soon);
+  if(info.state==="calm"&&hours.length<72)
+    info=feedChecking.hourly?null:{state:"partial",value:info.value,sub:"NWS hourly forecast not confirmed",verified:false};
+  setOutlook("winter",info);
 }
 function outlookHazardSummary(list,complete,answered,source){
   source=source||"Hazards outlook";
@@ -953,6 +1078,7 @@ function renderWinter(g){
   }).join("")+'</div>';
   if(el.innerHTML!==html) el.innerHTML=html;
   syncContextCards();
+  syncWinterOutlook();
   if(typeof scheduleMasonry==="function") scheduleMasonry();
 }
 /* Winter guidance is asked for only in season or with a WSSI impact; leaving both stops polling,
@@ -960,9 +1086,9 @@ function renderWinter(g){
 function syncWinterDemand(){
   var want=winterDemand(Date.now(),typeof callRisk!=="undefined"&&callRisk?callRisk.wssi:null);
   var card=document.getElementById("winterCard");
-  if(card&&card.hidden===want){ card.hidden=!want; if(typeof scheduleMasonry==="function") scheduleMasonry(); }
+  if(card&&card.hidden===want&&!card.classList.contains("outlook-folded")){ card.hidden=!want; if(typeof scheduleMasonry==="function") scheduleMasonry(); }
   if(want&&!feedRequested("winter")&&typeof requestContext==="function") requestContext("winter");
-  else if(!want&&deferredFeeds.winter) deferredFeeds.winter=false;
+  else if(!want&&deferredFeeds.winter){ deferredFeeds.winter=false; renderOutlook(); }
 }
 /* Road conditions matter during the storm layout and under a covering winter alert. */
 /* Any covering, unexpired winter-precipitation warning counts, not only the single strongest alert:

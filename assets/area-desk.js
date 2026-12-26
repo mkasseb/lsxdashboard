@@ -524,10 +524,15 @@ var AreaDesk=WeatherDesk&&(function(){
     // A town leads with the message about its own next 24 hours, then with a hazard NWS flags for today
     // unless the message places it somewhere else.
     const hourly=ok&&feedState(feedChecks.hourly,now,FEEDS.hourly.age)==="ready"?bottomLineHours(forecastWindowHours(smart.hourlyAll,24,now)):[];
-    townTeaser.hidden=ok&&!active.length;
     const today=nwsTodayHazards(active,issuedAt,now).filter(t=>!messageElsewhere(t,current));
     const townLead=ok?townLeadMessage(active,hourly,today):fallback, townText=townTeaser.querySelector("span");
     if(townText.textContent!==townLead) townText.textContent=townLead;
+    // The strip is for a hazard or a problem. Without one, the headline carries a short link instead.
+    const calm=ok&&(!active.length||!nwsHazards([townLead]).length);
+    townTeaser.hidden=calm&&!get("dayAhead").hidden||ok&&!active.length;
+    const link=WeatherDesk.messages, words=ok&&active.length?"NWS messages, "+clock(m.issuedAt):"";
+    link.hidden=!words||!townTeaser.hidden;
+    if(link.textContent!==words) link.textContent=words;
     townTeaser.querySelector("strong").textContent="Regional · NWS St. Louis"+(ok?" · "+
       (weatherParts(m.issuedAt).key===weatherParts(now).key?"":weatherTime(m.issuedAt,{weekday:"short"})+" ")+clock(m.issuedAt):"");
     const text=ok?nwsMessageLists(m,now,'area-message-list'):

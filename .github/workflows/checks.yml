@@ -21,6 +21,7 @@ jobs:
           node-version: '22'
       - run: python3 tools/check.py
       - run: node tools/logic-tests.js
+      - run: node tools/plain-day-tests.js
       - run: node tools/weather-contract-tests.js
       - run: node tools/observation-backup-tests.js
       - run: node tools/model-data-tests.js

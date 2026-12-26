@@ -225,6 +225,7 @@ async function main() {
       assert.equal(await p.locator('#fresh-current').isVisible(),false);
       assert.equal(await sources.evaluate(e=>e.open),false,'Refresh preserves the chosen disclosure state');
       assert(await p.locator('#fresh-alerts').isVisible(),'Alert freshness stays visible');
+      await p.evaluate(()=>document.querySelector('#hourlyOptions [data-hours="24"]').click());
       assert(await p.locator('#nbmHourlyStatus').isVisible(),'Unavailable model data stays visible');
     });
     await run('a folded outlook card reopens when its feed goes overdue', async p => {
