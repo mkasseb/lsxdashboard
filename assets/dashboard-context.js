@@ -409,7 +409,9 @@ function renderOutlook(){
    list holds still until the finger is up. The click follows pointerup before the next frame. */
 var outlookPressed=null;
 document.addEventListener("pointerdown",function(e){
-  var cell=e.isPrimary&&e.button===0&&e.target.closest("#outlookCells .ol-cell");
+  // Just after the page shifts, WebKit can name a neighboring line here. Go by what is under the pointer.
+  var at=e.isPrimary&&e.button===0&&e.target.closest("#outlookCells")&&document.elementFromPoint(e.clientX,e.clientY);
+  var cell=at&&at.closest("#outlookCells .ol-cell");
   if(cell) outlookPressed={cell:cell,x:e.clientX,y:e.clientY,slip:e.pointerType==="mouse"?8:24};
 },true);
 /* A mouse click follows its pointerup before the next frame. A tap's click can come later, so wait for it. */

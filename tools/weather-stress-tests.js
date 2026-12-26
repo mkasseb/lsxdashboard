@@ -2613,6 +2613,15 @@ async function main() {
         under.dispatchEvent(new MouseEvent('click',lateTap));
         return [!!under.closest('#ol-cpc'),Object.keys(outlookOpened).filter(k=>outlookOpened[k])];
       }),[false,['cpcCard']],'a late click still opens the line that was tapped');
+      // WebKit can name a neighboring line in pointerdown just after the page shifts. The finger's own spot decides.
+      assert.deepEqual(await page.evaluate(()=>{
+        outlookOpened={};outlookPressed=null;renderOutlook();
+        const cell=document.getElementById('ol-cpc');cell.scrollIntoView({block:'center',behavior:'instant'});
+        const q=cell.getBoundingClientRect(),at={bubbles:true,cancelable:true,isPrimary:true,button:0,pointerType:'touch',clientX:q.x+q.width/2,clientY:q.y+q.height/2};
+        [...document.querySelectorAll('#outlookCells .ol-cell')].find(c=>c!==cell&&!c.hidden).dispatchEvent(new PointerEvent('pointerdown',at));
+        cell.dispatchEvent(new PointerEvent('pointerup',at));cell.dispatchEvent(new MouseEvent('click',{...at,detail:1}));
+        return Object.keys(outlookOpened).filter(k=>outlookOpened[k]);
+      }),['cpcCard'],'a pointerdown that names the wrong line never opens that line');
     });
     await run('individual context reload keeps saved content accessible',config('context reload',{climateFixture:true,datedRecords:true}),async({page})=>{
       await page.evaluate(()=>requestContext('context'));
