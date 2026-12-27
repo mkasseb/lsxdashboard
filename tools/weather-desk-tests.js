@@ -735,7 +735,7 @@ async function checkQuietAndStorm(start){
       const raw=heroNow.observation.raw, was=raw.textDescription;
       raw.textDescription='Light Rain';renderTheCall(true);
       const text=document.getElementById('dayAheadText').textContent;raw.textDescription=was;renderTheCall(true);return text;
-    }),/^Around \d+° by/);
+    }),/^Around \d+° at/);
     // A topic that changes group mid-tap must not swallow the tap on another line.
     for(const press of ['ol-cpc','ol-fire']){
       const card=press==='ol-cpc'?'#cpcCard':'#riskCard';
