@@ -610,7 +610,7 @@ var STATE_ABBR={"Alabama":"AL","Alaska":"AK","Arizona":"AZ","Arkansas":"AR","Cal
 function abbrState(s){ return STATE_ABBR[s]||s; }
 function cleanPlace(s){ return String(s||"").replace(/[<>]/g,"").replace(/\s+/g," ").trim().slice(0,80); }
 function locationPanelFolds(){
-  return !!(window.matchMedia&&window.matchMedia("(max-width:800px)").matches);
+  return !!(window.matchMedia&&window.matchMedia("(max-width:940px)").matches);
 }
 /* Folding the panel must never strand focus inside it: whatever had focus in the header moves to
    the place name that reopens it. */
@@ -647,7 +647,7 @@ function initLocationUI(){
   var inp=document.getElementById("locSearch"), form=document.getElementById("locForm"), box=document.getElementById("locSug");
   ensureLsxCounties();   // warm the LSX county whitelist so the first search is instant
   document.getElementById("geoBtn").addEventListener("click",function(){ useMyLocation(true); });
-  /* On phones the search row and saved-location tools fold into the header until the place name
+  /* On phones and upright tablets the search row and saved-location tools fold into the header until the place name
      is tapped, so weather starts on the first screen. Opening unhides them before focusing:
      focus cannot land in a display:none input. Desktop always shows them; the class is inert. */
   document.getElementById("stickyLocation").addEventListener("click",function(e){
@@ -657,11 +657,11 @@ function initLocationUI(){
     header.classList.add("loc-open");
     inp.scrollIntoView({block:"center"});inp.focus({preventScroll:true});
   });
-  /* Crossing into the phone layout folds the panel. If focus is inside it (the reader is typing a
+  /* Crossing into the folded header (940px) folds the panel. If focus is inside it (the reader is typing a
      search when the window narrows or the phone rotates), open it instead: hiding a focused input
      drops focus to <body>. */
   if(window.matchMedia){
-    var phone=window.matchMedia("(max-width:800px)"), header=document.querySelector("header");
+    var phone=window.matchMedia("(max-width:940px)"), header=document.querySelector("header");
     var onPhone=function(){
       if(!phone.matches) return;
       var a=document.activeElement;
