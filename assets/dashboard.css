@@ -1306,7 +1306,8 @@
   .h24-wrap{position:relative;width:100%}
   .h24-svg{display:block;width:100%;height:auto}
   .h24-svg text{font-family:inherit}
-  .h24-svg .h24-tl{font-size:12.5px;font-weight:800;font-variant-numeric:tabular-nums}
+  /* The outline keeps a label readable where the feels-like line runs behind it. */
+  .h24-svg .h24-tl{font-size:12.5px;font-weight:800;font-variant-numeric:tabular-nums;paint-order:stroke;stroke:var(--bg);stroke-width:3.5px;stroke-linejoin:round}
   .h24-svg .h24-time{font-size:12px;font-weight:700;fill:var(--muted)}
   .h24-svg .h24-time.is-now{fill:var(--accent)}
   .h24-svg .h24-poplbl{font-size:12px;font-weight:700}

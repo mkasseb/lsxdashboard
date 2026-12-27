@@ -640,6 +640,49 @@ function nwsWallTime(value){
   return {key:m[1]+"-"+m[2]+"-"+m[3],month:month-1,day:day,hour:hour};
 }
 
+/* The hours that carry each day's high and low, for the chart's labels. A labeled hour is where the
+   forecast really turns: the edge of the window, or an hour beside a missing one, may only be on the
+   way to something higher or lower. When a cold evening falls below the morning low, the morning low
+   is still the one to label. Only a complete day with no turn (a front) is labeled at its own ends.
+   Equal hours count once, at the hour the temperature is first reached. */
+function hourlyExtremes(hrs){
+  var n=hrs.length, marked=[];
+  var t=hrs.map(function(h){return h.temperature;}), wall=hrs.map(function(h){return nwsWallTime(h.startTime);});
+  function joined(i){ return i>0&&i<n&&Date.parse(hrs[i].startTime)-Date.parse(hrs[i-1].startTime)===3600000; }
+  // sign 1 looks for a high, -1 for a low.
+  function turns(i,sign){
+    if(!joined(i)||(t[i]-t[i-1])*sign<=0) return false;
+    while(joined(i+1)&&t[i+1]===t[i]) i++;
+    return joined(i+1)&&(t[i]-t[i+1])*sign>0;
+  }
+  // How far the temperature moves away on both sides before it passes this point. A wiggle moves 1 or 2°.
+  function swing(i,sign){
+    function side(step){
+      var most=0;
+      for(var j=i;joined(step>0?j+1:j);){ j+=step; var away=(t[i]-t[j])*sign; if(away<0) break; most=Math.max(most,away); }
+      return most;
+    }
+    return Math.min(side(-1),side(1));
+  }
+  for(var a=0,b;a<n;a=b+1){
+    b=a;
+    if(!wall[a]) continue;
+    var whole=wall[a].hour===0;
+    while(b+1<n&&wall[b+1]&&wall[b+1].key===wall[a].key){ b++; if(!joined(b)) whole=false; }
+    whole=whole&&wall[b].hour===23;
+    [1,-1].forEach(function(sign){
+      var most=a, turn=-1;
+      for(var i=a;i<=b;i++){
+        if((t[i]-t[most])*sign>0) most=i;
+        if(turns(i,sign)&&(turn<0||(t[i]-t[turn])*sign>0)) turn=i;
+      }
+      var at=turn>=0&&(t[turn]===t[most]||swing(turn,sign)>=3)?turn:whole?most:-1;
+      if(at>=0&&marked.indexOf(at)<0) marked.push(at);
+    });
+  }
+  return marked.sort(function(x,y){return x-y;});
+}
+
 function hourlyByDate(hrs){
   var map={};
   (hrs||[]).forEach(function(pp){
