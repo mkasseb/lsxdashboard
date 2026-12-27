@@ -515,11 +515,15 @@ async function checkTownLead(start){
         if(process.env.DESK_ARTIFACTS) await p.screenshot({path:process.env.DESK_ARTIFACTS+'/town-lead-'+width+'-'+theme+'.png'});
       }
       if(width===390){
-        const say=(temps,at)=>p.evaluate(({temps,at})=>{
+        // `seen` is the station's reading and `age` its age in minutes. Without one the forecast stands alone.
+        const say=(temps,at,seen,age)=>p.evaluate(({temps,at,seen,age})=>{
           const start=Math.floor(at/3600000)*3600000;
+          window.reading=window.reading||structuredClone(heroNow.observation);
+          const raw=structuredClone(reading.raw);raw.properties.timestamp=new Date(at-age*60000).toISOString();
+          heroNow.observation=seen===null?null:{...reading,raw,t:seen};
           return WeatherDesk.briefing(bottomLineHours(temps.map((t,i)=>({startTime:new Date(start+i*3600000).toISOString(),endTime:new Date(start+(i+1)*3600000).toISOString(),
             temperature:t,probabilityOfPrecipitation:{value:0},shortForecast:'Sky '+i}))),at).split(' · ').slice(0,2).join(' · ');
-        },{temps,at:at||noon});
+        },{temps,at:at||noon,seen:seen===undefined?null:seen,age:age||5});
         for(const [temps,wanted] of [
           [day,'Warming to 50° by 2pm · Sky 2'],
           [[43,45,46,47,48,50],'Warming to 50° by 5pm · Sky 5'],
@@ -530,8 +534,31 @@ async function checkTownLead(start){
           [[43,46,50,50,50,50],'Warming to 50° by 2pm · Sky 2'],
           [[45,50,48,45,42,40],'Cooling to 40° by 5pm · Sky 5'],
           [[45,50,52,48,44,41],'Warming to 52° by 2pm · Sky 2'],
-          [[47,49,50,49,48,47],'Around 47° by 5pm · Sky 5']
+          [[47,49,50,49,48,47],'Warming to 50° by 2pm · Sky 2'],
+          [[50,49,48,48,49,50],'Cooling to 48° by 2pm · Sky 2'],
+          [[50,51,50,50,49,50],'Around 50° at 5pm · Sky 5']
         ]) assert.equal(await say(temps),wanted,temps.join(' '));
+        const evening=Date.parse('2026-12-27T00:20:00Z'), falling=[42,41,40,39,39,38];
+        for(const [seen,temps,wanted,at,age] of [
+          // Both seen live on December 26. The headline had said "Around 48° by 5pm" and "Cooling to 38° by 11pm".
+          [49,[50,51,52,51,50,48],'Warming to 52° by 2pm · Sky 2'],
+          [38,falling,'Around 38° at 11pm · Sky 5',evening],
+          // A forecast that runs warm this evening is not a reason to say the town is warming.
+          [36,falling,'Around 38° at 11pm · Sky 5',evening],
+          [39,falling,'Around 38° at 11pm · Sky 5',evening],
+          [44,falling,'Cooling to 38° by 11pm · Sky 5',evening],
+          [49,falling,'Dropping to 38° by 11pm · Sky 5',evening],
+          [50,[43,44,45,46,47,48],'Around 48° at 5pm · Sky 5'],
+          [44,[43,45,46,47,48,50],'Warming to 50° by 5pm · Sky 5'],
+          // A reading past its two hours no longer says what it is now.
+          [38,falling,'Cooling to 38° by 11pm · Sky 5',evening,125]
+        ]) assert.equal(await say(temps,at,seen,age),wanted,seen+' now, then '+temps.join(' '));
+        // On the page: a new reading changes the headline, and so does a reading that gets too old.
+        const headline=()=>p.textContent('#dayAheadText');
+        await p.evaluate(()=>{const raw=structuredClone(reading.raw);raw.properties.timestamp=new Date(Date.now()-5*60000).toISOString();heroNow.observation={...reading,raw,t:50};freshnessCheck();});
+        assert.match(await headline(),/· Around 47° at 5pm ·/);
+        await p.evaluate(()=>{heroNow.observation.raw.properties.timestamp=new Date(Date.now()-125*60000).toISOString();freshnessCheck();});
+        assert.match(await headline(),/· Warming to 50° by 2pm ·/);
         // Midnight on November 1: the turning point is in the hour that happens twice.
         const fall=Date.parse('2026-11-01T05:10:00Z');
         assert.match(await say([50,47,44,47,49,50],fall),/^Cooling to 44° by 1\sAM CST/);

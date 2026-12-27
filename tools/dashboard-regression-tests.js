@@ -170,6 +170,36 @@ async function main() {
         }
       }
     });
+    await run('hourly chart labels each daily high and low without overlap', async p => {
+      const shapes={mild:{low:34,high:49,wind:'5 mph'},bitter:{low:-9,high:4,wind:'20 mph'},hot:{low:86,high:101,wind:'5 mph'}};
+      for(const [name,shape] of Object.entries(shapes)){
+        for(const width of [320,390,1440]){
+          await p.setViewportSize({width,height:900});await p.clock.runFor(400);
+          for(const hours of [24,48,72]){
+            const chart=await p.evaluate(({shape,hours})=>{
+              // Low at 6am, high at 2pm, so neither falls on a labeled step of the longer charts.
+              const curve=h=>h<=6?shape.low+(6-h)*.6:h<=14?shape.low+(shape.high-shape.low)*(h-6)/8:shape.high-(shape.high-shape.low)*(h-14)/13;
+              hourlyHours=hours;
+              renderHourly24(smart.hourlyAll.map(h=>({...h,windSpeed:shape.wind,temperature:Math.round(curve(nwsWallTime(h.startTime).hour))})));
+              const el=document.querySelector('#hourly24 .h24-svg'),W=el.viewBox.baseVal.width,slot=(W-32)/(hours-1);
+              const hrs=forecastWindowHours(renderHourly24._hrs,hours,Date.now());
+              return {W,labels:[...el.querySelectorAll('.h24-tl')].map(e=>{const b=e.getBBox(),i=Math.round((+e.getAttribute('x')-16)/slot);
+                  return {i,text:e.textContent,forecast:hrs[i].temperature+'°',x:b.x,y:b.y,r:b.x+b.width,b:b.y+b.height};}),
+                turns:hrs.map((h,i)=>({i,hour:nwsWallTime(h.startTime).hour})).filter(t=>(t.hour===6||t.hour===14)&&t.i>0&&t.i<hrs.length-1).map(t=>t.i)};
+            },{shape,hours});
+            const at=name+' '+width+'px '+hours+' hours: '+JSON.stringify(chart.labels.map(l=>l.i+' '+l.text));
+            for(const i of chart.turns)assert(chart.labels.some(l=>l.i===i),'hour '+i+' needs a label, '+at);
+            for(const l of chart.labels){
+              assert.equal(l.text,l.forecast,'a label shows its own hour, '+at);
+              assert(l.x>=0&&l.r<=chart.W&&l.y>=0,'labels stay inside the chart, '+at);
+            }
+            chart.labels.forEach((a,j)=>chart.labels.slice(j+1).forEach(b=>
+              assert(a.r<=b.x||b.r<=a.x||a.b<=b.y||b.b<=a.y,'labels do not touch, '+at)));
+            assert(chart.labels.length>=Math.max(3,chart.turns.length),'the chart still reads well, '+at);
+          }
+        }
+      }
+    });
     await run('hourly chart leaves quiet and unavailable weather unmarked', async p => {
       await p.evaluate(()=>{
         const data=smart.hourlyAll.map(h=>({...h,windDirection:null,windSpeed:null,shortForecast:'Rain Showers'}));

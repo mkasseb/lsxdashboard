@@ -112,13 +112,17 @@ var WeatherDesk=(function(){
   }
   function briefing(H,now){
     if(!dayAheadText(H,now)) return "";
-    const next=H.slice(0,6), away=h=>Math.abs(h.t-H[0].t);
-    // Name the reading farthest from now at the hour it is first reached. A peak or low can fall
-    // before the sixth hour. When a rise and a fall match, the later one is the bigger swing.
-    const far=Math.max(...next.map(away)), extreme=[...next].reverse().find(h=>away(h)===far).t;
-    const turn=far<4?next[5]:next.find(h=>h.t===extreme), change=turn.t-H[0].t;
-    const trend=far<4?"Around ":change>0?"Warming to ":change<=-10?"Dropping to ":"Cooling to ";
-    const lead=trend+turn.t+"° by "+hourWord(turn.d,new Date(now));
+    // The change starts from the station's reading while it is fresh, or else from the forecast for this hour.
+    const seen=heroNow.observation?.raw, fresh=!!seen&&currentObservationFresh(seen,now);
+    const next=H.slice(0,6), start=fresh&&Number.isFinite(heroNow.observation.t)?heroNow.observation.t:H[0].t;
+    // Name the temperature farthest from now at the hour it is first reached. A peak or low can fall
+    // before the sixth hour. When a rise and a fall match, the later one is the bigger swing. The
+    // forecast must be heading that way itself: an hour it had too warm is not a town warming up.
+    const away=h=>Math.abs(h.t-start), real=next.filter(h=>away(h)>=2&&(h.t-start)*(h.t-H[0].t)>0);
+    const far=Math.max(...real.map(away)), extreme=real.reverse().find(h=>away(h)===far);
+    const turn=extreme?next.find(h=>h.t===extreme.t):next[5], change=turn.t-start;
+    const trend=!extreme?"Around ":change>0?"Warming to ":change<=-10?"Dropping to ":"Cooling to ";
+    const lead=trend+turn.t+"° "+(extreme?"by ":"at ")+hourWord(turn.d,new Date(now));
     let high="";
     if(feedState(feedChecks.daily,now,FEEDS.daily.age)==="ready"){
       const tomorrow=weatherParts(weatherDay(now).getTime()+86400000).key;
@@ -127,8 +131,7 @@ var WeatherDesk=(function(){
     }
     // One plain sentence leads when all 24 hours support it. The change in temperature follows it.
     // Rain, snow or thunder at the station right now overrules a dry first sentence.
-    const seen=heroNow.observation?.raw;
-    const wet=seen&&currentObservationFresh(seen,now)&&/rain|drizzle|shower|snow|flurr|sleet|ice pellets|hail|thunder/i.test(seen.textDescription||"");
+    const wet=fresh&&/rain|drizzle|shower|snow|flurr|sleet|ice pellets|hail|thunder/i.test(seen.textDescription||"");
     const plain=plainHeadline(H,now);
     if(plain&&!(wet&&/^Dry/.test(plain.title))){
       const windy=next.find(h=>h.mph>=25), foggy=next.find(h=>h.fog);

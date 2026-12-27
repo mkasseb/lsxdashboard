@@ -98,6 +98,7 @@ const SUBJECT = new Function(`
   ${lift(/^function summaryPopText\(pop\)\{[\s\S]*?^\}/m, 'summaryPopText()')}
   ${lift(/^function pairForecastPeriods\(periods\)\{[\s\S]*?^\}/m, 'pairForecastPeriods()')}
   ${lift(/^function nwsWallTime\(value\)\{[\s\S]*?^\}/m, 'nwsWallTime()')}
+  ${lift(/^function hourlyExtremes\(hrs\)\{[\s\S]*?^\}/m, 'hourlyExtremes()')}
   ${lift(/^function hourlyByDate\(hrs\)\{[\s\S]*?^\}/m, 'hourlyByDate()')}
   ${lift(/^function hrWord\(d\)\{[\s\S]*?^\}/m, 'hrWord()')}
   ${lift(/^function whenWord\(d,base\)\{[\s\S]*?^\}/m, 'whenWord()')}
@@ -148,7 +149,7 @@ const SUBJECT = new Function(`
   return { alertEventEnd, alertOpenEnded, alertEndText, alertEvidenceEnd, liveAlertFeatures, weatherParts, weatherTime, calendarDate, weatherDay, feedState, climPeriods, sunTimes, cpcParse, cpcPill, rangeMark, rangeRow, observationScale, dayAheadText, timelineEvents, temperatureSpread, stormPriority, alertLevel, isTakeCover, cardCmp, strongestHit, alertScope, scopeAttr,
            FAMILY_CFG, coldVerdict, parseMph, heatIndexF, windChillF, feelsLikeF, observedFeelsLikeF, briefingHour,
            compactDayName, compactCondition, precipChanceLabel, summaryPop, forecastImpact,
-           summaryPopText, pairForecastPeriods, nwsWallTime, hourlyByDate, hrWord,
+           summaryPopText, pairForecastPeriods, nwsWallTime, hourlyExtremes, hourlyByDate, hrWord,
            whenWord, windowSpan, bottomLineHorizon, bottomLineWeekHorizon, bottomLineBriefingHorizon, dewF,
            OUTLOOK_CFG, outlookVerdict, precipChance, bottomLineHours, bottomLineHourlyCandidates, bottomLineWeekCandidates, freezeSeason, freezeIsNews, notableHourlyEvents,
            currentObservationFresh, stationMiles, gridInterval, gridSeries, gridAmount, gridGustAt,
@@ -578,6 +579,31 @@ check('saved HTML cannot restore stale current readings, risk or briefing',
   check('NWS wall time preserves the forecast-local date and hour',
     SUBJECT.nwsWallTime('2026-01-10T23:00:00-06:00'),
     { key: '2026-01-10', month: 0, day: 10, hour: 23 });
+  {
+    // Each entry is "hour temperature" for a labeled hour. `skip` removes forecast hours.
+    const marks=(from,temps,skip=[])=>{
+      const hrs=temps.map((temperature,i)=>({temperature,
+        startTime:new Date(Date.parse(from)+(i-6)*3600000).toISOString().slice(0,19)+'-06:00'})).filter((h,i)=>!skip.includes(i));
+      return SUBJECT.hourlyExtremes(hrs).map(i=>hrs[i].startTime.slice(8,13).replace('T',' ')+'h '+hrs[i].temperature).join(', ');
+    };
+    const six='2026-12-26T18:00:00-06:00', midnight='2026-12-27T00:00:00-06:00', noon='2026-12-26T12:00:00-06:00';
+    const day=[37,37,36,36,35,35,34,34,36,39,42,45,47,49,49,48,45,43,41,41,40,40,39,38];
+    const evening=[41,40,39,39,38,38];
+    check('chart: a day is labeled at its low and high, not at the step hours',marks(six,[...evening,...day,...day.slice(0,12)]),'27 06h 34, 27 13h 49, 28 06h 34');
+    check('chart: the window edge is not a high or a low',[marks(six,evening),marks(six,[...evening,...day.slice(0,6)]),marks(six,[...evening,...day.slice(0,11)])].join(' | '),' |  | 27 06h 34');
+    check('chart: a peak soon after the window opens is labeled',marks(noon,[50,51,52,51,50,48,46,45,44,43,42,41]),'26 14h 52');
+    check('chart: equal hours are labeled once, where they are first reached',marks(noon,[50,52,52,52,49,48,47,46,45,44,43,42]),'26 13h 52');
+    check('chart: a missing hour beside the highest known hour leaves it unlabeled',marks(midnight,day,[14]),'27 06h 34');
+    check('chart: a missing hour elsewhere does not hide the day',marks(midnight,day,[10]),'27 06h 34, 27 13h 49');
+    // The night's low and the next cold evening share a date. The low people know as the day's is at 6am.
+    const cold=[...day.slice(0,18),40,38,36,34,33,31];
+    check('chart: a colder late evening does not replace the morning low',marks(midnight,[...cold,30,29,28,27,26,25,24,26,30,34]),'27 06h 34, 27 13h 49, 28 06h 24');
+    // Temperatures fall all day behind a front. A one-degree wiggle is not the day's high.
+    const front=[55,54,53,51,50,48,46,45,44,45,44,43,42,41,40,39,38,37,36,35,34,33,32,31];
+    check('chart: a day that only falls is labeled at its real ends',marks(midnight,front),'27 00h 55, 27 23h 31');
+    check('chart: a flat day is labeled once',marks(midnight,Array(24).fill(40)),'27 00h 40');
+    check('chart: no hours, no labels',marks(midnight,[]),'');
+  }
   check('invalid NWS wall time fails closed', SUBJECT.nwsWallTime('not-a-time'), null);
   check('forecast-local source hours render without timezone conversion',
     [SUBJECT.hrWord(0), SUBJECT.hrWord(12), SUBJECT.hrWord(23)], ['12am', '12pm', '11pm']);

@@ -438,6 +438,21 @@ function renderHourly24(hrs){
     var width=Math.min(maxWidth,txt.length*7);
     return {x:Math.min(W-3-width/2,Math.max(3+width/2,x)),width:width};
   }
+  // Each day's high and low come first, the warmest first. A low with no room above the line goes below
+  // it. The hours on the steps fill in where they leave clear room.
+  var placed=[];
+  function placeTemp(j,extreme){
+    var x=X(j), width=String(temps[j]).length*8+6;
+    function free(y){
+      return !placed.some(function(p){return Math.abs(p.x-x)<(p.width+width)/2+(extreme?3:12)&&(!extreme||Math.abs(p.y-y)<16);});
+    }
+    var y=[Y(temps[j])-9].concat(extreme?Y(temps[j])+18:[]).find(free);
+    if(y==null) return;
+    placed.push({x:x,y:y,width:width});
+    tlabels+='<text '+tvAttr(temps[j],"h24-tl")+' x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" text-anchor="middle">'+temps[j]+'°</text>';
+  }
+  hourlyExtremes(hrs).sort(function(a,b){return temps[b]-temps[a];}).forEach(function(j){placeTemp(j,true);});
+  for(i=0;i<n;i+=step) placeTemp(i,false);
   for(i=0;i<n;i++){
     var wall=nwsWallTime(hrs[i].startTime), dateKey=wall?wall.key:"";
     if(dateKey&&dateKey!==lastDate){
@@ -454,7 +469,6 @@ function renderHourly24(hrs){
     if(i%step!==0 && i!==0) continue;
     var hx=X(i), hh=hrs[i], d=new Date(hh.startTime);
     icons+='<image class="h24-ic" href="'+ICON_BASE+wxName(hh.shortForecast,hh.isDaytime)+'.svg" x="'+(hx-iconPx/2).toFixed(1)+'" y="'+iconY+'" width="'+iconPx+'" height="'+iconPx+'"/>';
-    tlabels+='<text '+tvAttr(temps[i],"h24-tl")+' x="'+hx.toFixed(1)+'" y="'+(Y(temps[i])-9).toFixed(1)+'" text-anchor="middle">'+temps[i]+'°</text>';
     var lbl=clockLabel(d);
     times+='<text class="h24-time'+(Date.parse(hrs[i].startTime)===windowStart?" is-now":"")+'" x="'+hx.toFixed(1)+'" y="'+timeY+'" text-anchor="middle">'+lbl+'</text>';
     if(windLabels[i]){
@@ -1844,7 +1858,8 @@ function paintNowTakeaway(){
 }
 // Revisit time-sensitive copy even when no new forecast arrives (sleep, outage, hour rollover).
 function glanceStamp(now){
-  return [Math.floor(now/3600000),locSeq,activeState.active].concat(["hourly","daily","alerts","grid","risk","uv","aqi"].map(function(k){
+  var reading=heroNow.observation, seen=!!reading&&currentObservationFresh(reading.raw,now)&&reading.t;
+  return [Math.floor(now/3600000),locSeq,activeState.active,seen].concat(["hourly","daily","alerts","grid","risk","uv","aqi"].map(function(k){
     return feedState(feedChecks[k],now,FEEDS[k].age);
   })).join("|");
 }

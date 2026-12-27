@@ -213,6 +213,10 @@ chart inside it would let a dead observation feed take the forecast chart down w
 the failure-ownership rule below. Wherever the chart lives next, it does not live in there.
 
 The chart offers 24-, 48-, and 72-hour windows and measures its own container to thin its labels.
+Each day's high and low is labeled at the hour it happens (`hourlyExtremes()`), and the evenly spaced
+hours fill in where they leave clear room. The window's edge or an hour beside a missing one is never
+marked as a high or low. When a cold evening falls below the morning low, the morning low is labeled.
+A low with no room above the line goes below it, so narrow phones keep both.
 Day boundaries keep repeated clock times distinguishable. Hover, touch, and a keyboard-operable
 slider expose each hour's temperature, rain chance, wind, and grid-derived gusts. The Bottom Line
 continues to use its existing 24-hour inputs; choosing a chart duration does not change its rules.
@@ -1447,6 +1451,11 @@ tonight." It sits above the temperature. The peak chance and the next temperatur
 - When the likeliest hour brings something the sentence did not name, the peak says so: "Snow chance peaks at 90%".
 - The regional NWS strip shows only for a hazard, or when messages are stale or missing. On other days a short "NWS
   messages" link under the headline takes its place. An alert, the storm layout or a takeaway still outranks the headline.
+
+**The headline starts from the temperature outside.** It measures the next six hours from the station's reading
+while that is fresh (two hours), and otherwise from this hour's forecast. It names the farthest swing of 2° or more
+at the hour it is first reached. When the forecast is already where the town is, or only disagrees with the station,
+it says "Around 38° at 11pm" and claims no change. A reading that turns too old redraws the line.
 
 **Your day has no hour strip.** The strip repeated the hourly chart. The order on every screen is headline,
 temperature, radar, Your day, hourly chart. The chart opens on 72 hours, on repeat visits too, unless the saved view
