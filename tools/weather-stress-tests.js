@@ -2510,6 +2510,8 @@ async function main() {
     // WebKit drops a click whose pressed text was replaced, even by the same words. The text check
     // catches that in every engine; the click check proves it in WebKit.
     for(const [name,search] of [['desk',undefined],['classic','?desk=0']])await run('individual context outlook click survives an update '+name,config('outlook press',{search}),async({page})=>{
+      // Opening a card glides to it in real time, which the test clock cannot finish. Start every press from a still page.
+      await page.emulateMedia({reducedMotion:'reduce'});
       await page.evaluate(()=>{
         stopSchedule();window.outlookHits=0;
         document.getElementById('ol-cpc').addEventListener('click',()=>outlookHits++);
@@ -2530,8 +2532,6 @@ async function main() {
         await page.clock.runFor(100);
         await expectText(page,'#ol-cpc .ol-v',new RegExp('^'+value+'$'));
       }
-      // Opening a card glides to it in real time, which the test clock cannot finish. Start every press from a still page.
-      await page.emulateMedia({reducedMotion:'reduce'});
       // A section above changes height mid-press. Chromium and Firefox hold the scroll position; WebKit
       // does not, so switch that off and the line slides from under the pointer in every engine.
       await page.evaluate(()=>{
