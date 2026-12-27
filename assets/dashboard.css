@@ -2338,7 +2338,10 @@ header #refresh{padding-block:3px;line-height:1.25;text-align:left}
   #geoBtn .g-txt{display:none}
   .location-tools summary{font-size:12px}
 }
-@media(max-width:800px){
+/* Below 940px the name, search, saved places and check time do not fit on one row. The same width is in
+   locationPanelFolds() and initLocationUI() in location-controls.js, and #deskChoose in weather-desk.css;
+   change all four together. */
+@media(max-width:940px){
   header{grid-template-columns:1fr auto}
   /* Never hide the part being typed in: a window that narrows can lay out before the script adds
      .loc-open, and a hidden input drops focus to <body>. */

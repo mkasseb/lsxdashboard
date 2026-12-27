@@ -1191,8 +1191,10 @@ is 0, a real instant. Both are link-only origins (`NAV_ONLY` in `tools/check.py`
 
 ## December 2026 usability release
 
-The compact header keeps one set of search and saved-location controls. At 800px and below the
-selected place opens them. At 1150px and below More exposes secondary destinations in the same
+The compact header keeps one set of search and saved-location controls. At 940px and below the
+selected place opens them: between 801px and about 900px the full row did not fit, so the search
+box covered the name. In the St. Louis area view, which has no town name to tap, the "Choose my town"
+pin opens them at the same width. At 1150px and below More exposes secondary destinations in the same
 navigation landmark. Those anchors still activate the context and storm handlers. Escape returns
 focus to More. The ordinary link row remains scrollable until the controller starts.
 

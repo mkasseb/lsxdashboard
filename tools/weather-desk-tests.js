@@ -804,7 +804,62 @@ async function checkQuietAndStorm(start){
   console.log('PASS all quiet list, folded cards and storm arrival times');
 }
 
+// The header is one row above 940px and folds search away below it. Nothing in it may touch.
+async function checkHeaderFit(start){
+  const s=await start(config('header fit',{search:'',now,storage:{lsxDeskScope:'town'}}),1024),p=s.page;
+  try{
+    await p.evaluate(()=>document.fonts.ready);
+    // The widest station time, in case the recording's own time is shorter.
+    await p.evaluate(()=>{document.getElementById('nowCheck').textContent='Station checked 12:58 PM CT';});
+    for(const width of [1024,1001,1000,941,940,900,861,834,820,801]){
+      await p.setViewportSize({width,height:900});
+      const gaps=await p.evaluate(()=>{
+        const edges=selector=>{
+          const el=document.querySelector(selector);
+          if(!el.getClientRects().length) return null;
+          const range=document.createRange();range.selectNodeContents(el);
+          const rects=el.matches('button,input')?[el.getBoundingClientRect()]:[...range.getClientRects()].filter(r=>r.width>1);
+          return [selector,Math.min(...rects.map(r=>r.left)),Math.max(...rects.map(r=>r.right))];
+        };
+        const row=['header .brand h1','#geoBtn','#locSearch','#locationTools>summary','#refresh','#themeBtn'].map(edges).filter(Boolean);
+        return row.slice(1).map((x,i)=>[row[i][0]+' to '+x[0],x[1]-row[i][2]]);
+      });
+      for(const [pair,gap] of gaps) assert(gap>=4,pair+' at '+width+'px: '+gap.toFixed(1)+'px');
+      assert.equal(await p.isVisible('#locSearch'),width>940,'search row at '+width+'px');
+    }
+    await p.setViewportSize({width:820,height:900});
+    await p.click('#stickyLocation');
+    assert(await p.evaluate(()=>document.activeElement.id==='locSearch'),'the place name opens search on a tablet');
+    assert((await p.locator('#locSearch').boundingBox()).width>400,'search gets its own row on a tablet');
+    await p.keyboard.press('Escape');
+    assert(await p.isHidden('#locSearch'));
+    // A search being typed stays on screen when the window narrows past the fold.
+    await p.setViewportSize({width:1024,height:900});
+    await p.click('#locSearch');
+    await p.setViewportSize({width:930,height:900});
+    assert(await p.isVisible('#locSearch'));
+    assert(await p.evaluate(()=>document.activeElement.id==='locSearch'));
+    // The area view hides the town name, so its pin has to open search wherever the row is folded.
+    await p.evaluate(()=>{document.activeElement.blur();closeLocationPanel();});
+    await p.click('#areaButton');
+    for(const width of [941,940,820,801,800]){
+      await p.setViewportSize({width,height:900});
+      assert.equal(await p.isVisible('#locSearch'),width>940,'area search row at '+width+'px');
+      assert.equal(await p.isVisible('#deskChoose'),width<=940,'area pin at '+width+'px');
+      if(width>940) continue;
+      await p.click('#deskChoose');
+      assert(await p.evaluate(()=>document.activeElement.id==='locSearch'),'the pin opens search at '+width+'px');
+      await p.keyboard.press('Escape');
+      assert(await p.isHidden('#locSearch'));
+      assert(await p.evaluate(()=>document.activeElement.id==='deskChoose'),'focus returns to the pin at '+width+'px');
+    }
+    assert.deepEqual(s.errors,[]);
+  }finally{await s.context.close();}
+  console.log('PASS header fits from 801 to 1024px');
+}
+
 async function checkDesk(start=open){
+  await checkHeaderFit(start);
   await checkTownSummary(start);
   await checkFrontDay(start);
   await checkTownLead(start);
