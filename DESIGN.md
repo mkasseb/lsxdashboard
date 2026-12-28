@@ -1462,6 +1462,7 @@ it says "Around 38° at 11pm" and claims no change. A reading that turns too old
 **Your day has no hour strip.** The strip repeated the hourly chart. The order on every screen is headline,
 temperature, radar, Your day, hourly chart. The chart opens on 72 hours, on repeat visits too, unless the saved view
 holds a chart of another length. Rain, what to wear, hazards and "Since you checked" stay in Your day.
+The Later row names a day the way NWS does. When that day is today's weekday a week out, it says "next Sunday".
 
 **All quiet is one line per calm topic.** `#outlookCells` keeps its buttons and IDs, drawn as a list. Storms, flooding
 and fire have a line each, and Rivers and Snow and ice join them.

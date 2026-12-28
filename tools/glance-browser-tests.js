@@ -111,6 +111,14 @@ async function card(p, showLead=true){
       assert.match(rows.find(r=>r.startsWith('Rain')),/Dry today/);
       assert.match(rows.at(-1),/^Later.*Rain possible Saturday night.*46%/);
       assert.equal(await p.locator('#glanceScope').textContent(),'Next 24 hours');
+      // This is a Wednesday, so the Wednesday a week out needs more than its name.
+      await p.evaluate(()=>{
+        smart.weekDays=[{day:{name:'Wednesday',isDaytime:true,startTime:'2026-11-25T06:00:00-06:00',
+          endTime:'2026-11-25T18:00:00-06:00',temperature:50,shortForecast:'Chance Rain',
+          windSpeed:'5 mph',probabilityOfPrecipitation:{value:58}}}];
+        renderTheCall(true);
+      });
+      assert.match((await p.locator('#glance .glance-list li').allTextContents()).at(-1),/^Later.*Rain possible next Wednesday.*58%/);
       await p.evaluate(()=>{heroNow.observation.raw.properties.timestamp='2026-11-18T05:00:00-06:00';renderTheCall();});
       assert.doesNotMatch(await p.locator('#glance').textContent(),/34° now/,'stale observations cannot drive the trend row');
       assert.deepEqual(s.errors,[]);

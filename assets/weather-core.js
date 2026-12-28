@@ -1429,10 +1429,12 @@ function bottomLineHourlyCandidates(H,opts){
 /* The NWS seven-day day/night periods extend the briefing beyond the hourly edge. When one spans
    that edge, only its uncovered tail is evaluated, using the additional hourly records already
    supplied by NWS. A gap in those records leaves the crossing period out: whole-period daily
-   values cannot honestly be attributed to its tail. Later periods keep day-level wording. */
-function bottomLineWeekCandidates(days,cutoff,hourly,season){
+   values cannot honestly be attributed to its tail. Later periods keep day-level wording.
+   From evening on, the last period falls on today's weekday a week out: `now` makes that "next Sunday". */
+function bottomLineWeekCandidates(days,cutoff,hourly,season,now){
   var cut=cutoff instanceof Date?cutoff.getTime():Number(cutoff);
   if(!isFinite(cut)) cut=Date.now();
+  var today=now==null?"":weatherTime(now,{weekday:"long"}), todayKey=now==null?"":weatherParts(now).key;
   var P=[];
   (days||[]).forEach(function(d){
     [d&&d.day,d&&d.night].forEach(function(p){
@@ -1460,6 +1462,8 @@ function bottomLineWeekCandidates(days,cutoff,hourly,season){
         (p.temperature==null?null:Number(p.temperature));
       if(temp!=null&&!isFinite(temp)) temp=null;
       var name=String(p.name||d.name||"later this week").replace(/ Night$/, " night");
+      // Only a plain day name: "New Year's Day" and "Tonight" already say which day they mean.
+      if(today&&name.replace(/ night$/,"")===today&&weatherParts(start).key>todayKey) name="next "+name;
       P.push({start:start,name:name,day:!!p.isDaytime,pop:pop,temp:temp,
               mph:partial?(tail.every(function(h){return h.mph!=null;})?
                 Math.max.apply(null,tail.map(function(h){return h.mph;})):null):parseMph(p.windSpeed),
