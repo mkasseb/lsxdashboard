@@ -1938,7 +1938,7 @@ function renderGlance(H,hourlyReady,candidates,opts){
       all.push(urgent);
     }
     if(smart.weekDays&&smart.weekDays.length)
-      all=all.concat(bottomLineWeekCandidates(smart.weekDays,cutoff,smart.hourlyAll,opts.freezeSeason));
+      all=all.concat(bottomLineWeekCandidates(smart.weekDays,cutoff,smart.hourlyAll,opts.freezeSeason,now));
     var model=buildBottomLine(all,callLocalAlert,true), wear=glanceWear(H,opts);
     renderGlance._model=model;
     if(!model.lead){

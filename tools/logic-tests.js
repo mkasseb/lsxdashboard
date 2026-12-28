@@ -122,7 +122,7 @@ const SUBJECT = new Function(`
   ${lift(/^function possiblePrecip\(hours\)\{[\s\S]*?^\}/m, 'possiblePrecip()')}
   ${lift(/^function notableHourlyEvents\(hours,now,gusts\)\{[\s\S]*?^\}/m, 'notableHourlyEvents()')}
   ${lift(/^function bottomLineHourlyCandidates\(H,opts\)\{[\s\S]*?^\}/m, 'bottomLineHourlyCandidates()')}
-  ${lift(/^function bottomLineWeekCandidates\(days,cutoff,hourly,season\)\{[\s\S]*?^\}/m, 'bottomLineWeekCandidates()')}
+  ${lift(/^function bottomLineWeekCandidates\(days,cutoff,hourly,season,now\)\{[\s\S]*?^\}/m, 'bottomLineWeekCandidates()')}
   ${lift(/^function bottomLineLocalAlert\(groups,nowMs\)\{[\s\S]*?^\}/m, 'bottomLineLocalAlert()')}
   ${lift(/^function bottomLineCmp\(a,b\)\{[\s\S]*?^\}/m, 'bottomLineCmp()')}
   ${lift(/^function bottomLineAlertMatch\(alert,candidate\)\{[\s\S]*?^\}/m, 'bottomLineAlertMatch()')}
@@ -1448,6 +1448,51 @@ check('saved HTML cannot restore stale current readings, risk or briefing',
   check('spring-forward night crosses the cutoff without a phantom hour',
     W([springNight], new Date('2026-03-07T23:00:00-06:00'), springHours)
       .find(x => x.topic === 'storm').detail, 'Peak remaining hourly chance 50%.');
+
+  // Seen live at 6:20 PM on Sunday, Dec 27, 2026: "Rain possible Sunday" meant Jan 3.
+  const sunday = new Date('2026-12-27T18:20:00-06:00');
+  const row = (name, at, hours, more, now=sunday) => {
+    const a = new Date(at), p = {name,isDaytime:!/night/i.test(name),startTime:at,
+      endTime:new Date(+a+hours*3600000).toISOString(),temperature:50,windSpeed:'5 mph',
+      shortForecast:'Chance Rain',probabilityOfPrecipitation:{value:58},...more};
+    return W([{name,[p.isDaytime?'day':'night']:p}], new Date(+new Date(now)+24*3600000), [], null, now);
+  };
+  const said = (...a) => row(...a).map(x => x.headline);
+  const jan3 = '2027-01-03T06:00:00-06:00';
+  for(const zone of ['America/Chicago','UTC','America/Los_Angeles','Asia/Tokyo']){
+    process.env.TZ = zone;
+    check('Sunday evening calls the Sunday a week out next Sunday, viewer in '+zone,
+      said('Sunday',jan3,12), ['Rain possible next Sunday']);
+    check('Sunday just before Central midnight is still Sunday, viewer in '+zone,
+      said('Sunday',jan3,12,{},new Date('2026-12-27T23:59:00-06:00')), ['Rain possible next Sunday']);
+    check('after Central midnight the coming Sunday is plain Sunday, viewer in '+zone,
+      said('Sunday',jan3,12,{},new Date('2026-12-28T00:01:00-06:00')), ['Rain possible Sunday']);
+  }
+  process.env.TZ = 'America/Chicago';
+  check('the night a week out is next Sunday night',
+    said('Sunday Night','2027-01-03T18:00:00-06:00',12), ['Rain possible next Sunday night']);
+  check('a midweek day keeps its bare name', said('Wednesday','2026-12-30T06:00:00-06:00',12), ['Rain possible Wednesday']);
+  check('a holiday name stays as NWS wrote it',
+    [said("New Year's Day",'2027-01-01T06:00:00-06:00',12),
+      said("New Year's Day",'2027-01-01T06:00:00-06:00',12,{},new Date('2026-12-25T18:20:00-06:00'))].flat(),
+    ["Rain possible New Year's Day","Rain possible New Year's Day"]);
+  check('the same day keeps its bare name',
+    W([{name:'Sunday',day:{name:'Sunday',isDaytime:true,startTime:'2026-12-27T06:00:00-06:00',endTime:'2026-12-27T18:00:00-06:00',
+      temperature:50,windSpeed:'5 mph',shortForecast:'Rain',probabilityOfPrecipitation:{value:58}}}],
+      new Date('2026-12-27T06:00:00-06:00'), [], null, new Date('2026-12-27T01:00:00-06:00'))[0].headline, 'Rain possible Sunday');
+  const dryWith = more => row('Sunday',jan3,12,{shortForecast:'Sunny',probabilityOfPrecipitation:{value:0},...more})
+    .map(x => x.headline+(x.topic==='week'?' '+x.detail:''));
+  check('every Later line uses the same day name', [
+    said('Sunday',jan3,12,{shortForecast:'Snow'}), said('Sunday',jan3,12,{shortForecast:'Thunderstorms'}),
+    dryWith({temperature:96}), dryWith({windSpeed:'30 mph'}), dryWith({probabilityOfPrecipitation:{value:30}}),
+    row('Sunday Night','2027-01-03T18:00:00-06:00',12,{shortForecast:'Clear',probabilityOfPrecipitation:{value:0},temperature:10}).map(x => x.headline)
+  ].flat(), ['Wintry weather possible next Sunday','Storms possible next Sunday','Hot weather next Sunday','Windy next Sunday',
+    'Some rain possible later this week Highest NWS rain chance 30% next Sunday.','Freezing next Sunday night']);
+  const highs = [['Saturday','2027-01-02',70],['Sunday','2027-01-03',45]].map(([name,date,temperature]) => ({name,day:{name,isDaytime:true,
+    startTime:date+'T06:00:00-06:00',endTime:date+'T18:00:00-06:00',temperature,windSpeed:'5 mph',shortForecast:'Sunny',
+    probabilityOfPrecipitation:{value:0}}}));
+  check('a temperature change names next Sunday too',
+    W(highs, new Date('2026-12-28T18:00:00-06:00'), [], null, sunday).map(x => x.headline), ['Cooler by next Sunday']);
 }
 
 /* ============ Bottom Line local-alert selection ============ */
