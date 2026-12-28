@@ -1455,9 +1455,11 @@ tonight." It sits above the temperature. The peak chance and the next temperatur
   messages" link under the headline takes its place. An alert, the storm layout or a takeaway still outranks the headline.
 
 **The headline starts from the temperature outside.** It measures the next six hours from the station's reading
-while that is fresh (two hours), and otherwise from this hour's forecast. It names the farthest swing of 2° or more
-at the hour it is first reached. When the forecast is already where the town is, or only disagrees with the station,
-it says "Around 38° at 11pm" and claims no change. A reading that turns too old redraws the line.
+while that is fresh (two hours), and otherwise from this hour's forecast. It names the high and the low ahead when each
+is 2° or more from now, in the order they come, each at the hour it is first reached: "Warming to 45° by 2pm, then 41°
+by 5pm". A second leg that falls 10° or more from the first turn says "then dropping to". The sky after it is the last
+named hour's. When the forecast is already where the town is, or only disagrees with the station, it says "Around 38° at
+11pm" and claims no change. A reading that turns too old redraws the line.
 
 **Your day has no hour strip.** The strip repeated the hourly chart. The order on every screen is headline,
 temperature, radar, Your day, hourly chart. The chart opens on 72 hours, on repeat visits too, unless the saved view

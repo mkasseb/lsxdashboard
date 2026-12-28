@@ -514,6 +514,33 @@ async function checkTownLead(start){
         assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),theme+' fits at '+width);
         if(process.env.DESK_ARTIFACTS) await p.screenshot({path:process.env.DESK_ARTIFACTS+'/town-lead-'+width+'-'+theme+'.png'});
       }
+      // Two turns make a longer line. It fits as the detail, and as the bold line when no plain sentence leads.
+      for(const [sky,bold] of [['Mostly Cloudy',false],['Light Rain',true]]){
+        const fit=await p.evaluate(async sky=>{
+          const raw=heroNow.observation.raw, was={sky:raw.textDescription,t:heroNow.observation.t,temps:smart.hourlyAll.map(h=>h.temperature)};
+          raw.textDescription=sky;heroNow.observation.t=43;
+          smart.hourlyAll.forEach((h,i)=>{h.temperature=[43,49,55,52,47,41][i]??h.temperature;});
+          renderTheCall(true);await document.fonts.ready;
+          await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+          const text=document.getElementById('dayAheadText'), strong=text.querySelector('strong'), box=text.parentElement.getBoundingClientRect();
+          // Every word stays whole and inside the headline's own box.
+          const walk=document.createTreeWalker(text,NodeFilter.SHOW_TEXT), out=[];
+          for(let n;n=walk.nextNode();){
+            if(n.parentElement.classList.contains('sr')) continue;
+            for(const word of n.data.matchAll(/\S+/g)){
+              const range=document.createRange();range.setStart(n,word.index);range.setEnd(n,word.index+word[0].length);
+              const rects=[...range.getClientRects()];
+              if(rects.length!==1||rects[0].left<box.left-1||rects[0].right>box.right+1||rects[0].bottom>box.bottom+1) out.push(word[0]);
+            }
+          }
+          const got={strong:strong.textContent,text:text.textContent,out,wide:document.documentElement.scrollWidth-innerWidth};
+          raw.textDescription=was.sky;heroNow.observation.t=was.t;smart.hourlyAll.forEach((h,i)=>{h.temperature=was.temps[i];});renderTheCall(true);
+          return got;
+        },sky);
+        const line='Warming to 55° by 2pm, then dropping to 41° by 5pm';
+        if(bold) assert.equal(fit.strong,line); else assert(!fit.strong.includes('°')&&fit.text.includes(' · '+line),fit.text);
+        assert.deepEqual(fit.out,[],'every word of the two-turn line fits at '+width);assert(fit.wide<=1);
+      }
       if(width===390){
         // `seen` is the station's reading and `age` its age in minutes. Without one the forecast stands alone.
         const say=(temps,at,seen,age)=>p.evaluate(({temps,at,seen,age})=>{
@@ -532,11 +559,14 @@ async function checkTownLead(start){
           [[50,47,44,45,48,50],'Cooling to 44° by 2pm · Sky 2'],
           [[60,55,49,52,56,58],'Dropping to 49° by 2pm · Sky 2'],
           [[43,46,50,50,50,50],'Warming to 50° by 2pm · Sky 2'],
-          [[45,50,48,45,42,40],'Cooling to 40° by 5pm · Sky 5'],
-          [[45,50,52,48,44,41],'Warming to 52° by 2pm · Sky 2'],
+          [[45,50,48,45,42,40],'Warming to 50° by 1pm, then dropping to 40° by 5pm · Sky 5'],
+          [[45,50,52,48,44,41],'Warming to 52° by 2pm, then dropping to 41° by 5pm · Sky 5'],
           [[47,49,50,49,48,47],'Warming to 50° by 2pm · Sky 2'],
           [[50,49,48,48,49,50],'Cooling to 48° by 2pm · Sky 2'],
-          [[50,51,50,50,49,50],'Around 50° at 5pm · Sky 5']
+          [[50,51,50,50,49,50],'Around 50° at 5pm · Sky 5'],
+          // The second leg is 9°, then 10°, below the first turn.
+          [[45,50,48,45,42,41],'Warming to 50° by 1pm, then 41° by 5pm · Sky 5'],
+          [[50,40,45,52,56,56],'Dropping to 40° by 1pm, then 56° by 4pm · Sky 4']
         ]) assert.equal(await say(temps),wanted,temps.join(' '));
         const evening=Date.parse('2026-12-27T00:20:00Z'), falling=[42,41,40,39,39,38];
         for(const [seen,temps,wanted,at,age] of [
@@ -550,9 +580,17 @@ async function checkTownLead(start){
           [49,falling,'Dropping to 38° by 11pm · Sky 5',evening],
           [50,[43,44,45,46,47,48],'Around 48° at 5pm · Sky 5'],
           [44,[43,45,46,47,48,50],'Warming to 50° by 5pm · Sky 5'],
+          // Seen live on December 28: "Cooling to 41° by 5pm" left out the rise that came first.
+          [43,[43,44,45,44,43,41],'Warming to 45° by 2pm, then 41° by 5pm · Sky 5'],
+          [48,[47,45,43,46,49,51],'Cooling to 43° by 2pm, then 51° by 5pm · Sky 5'],
+          [43,[43,44,46,45,43,42],'Warming to 46° by 2pm · Sky 2'],
+          // The forecast starts 3° above the station. Its 46° is no rise, so only the fall counts.
+          [43,[46,46,45,44,42,40],'Cooling to 40° by 5pm · Sky 5'],
           // A reading past its two hours no longer says what it is now.
           [38,falling,'Cooling to 38° by 11pm · Sky 5',evening,125]
         ]) assert.equal(await say(temps,at,seen,age),wanted,seen+' now, then '+temps.join(' '));
+        const midnight=Date.parse('2026-12-27T03:20:00Z');
+        assert.equal(await say([43,44,45,44,43,41],midnight,43),'Warming to 45° by 11pm, then 41° by 2am tomorrow · Sky 5');
         // On the page: a new reading changes the headline, and so does a reading that gets too old.
         const headline=()=>p.textContent('#dayAheadText');
         await p.evaluate(()=>{const raw=structuredClone(reading.raw);raw.properties.timestamp=new Date(Date.now()-5*60000).toISOString();heroNow.observation={...reading,raw,t:50};freshnessCheck();});
@@ -563,6 +601,7 @@ async function checkTownLead(start){
         const fall=Date.parse('2026-11-01T05:10:00Z');
         assert.match(await say([50,47,44,47,49,50],fall),/^Cooling to 44° by 1\sAM CST/);
         assert.match(await say([50,44,45,47,49,50],fall),/^Cooling to 44° by 1\sAM CDT/);
+        assert.match(await say([47,49,44,45,45,46],fall),/^Warming to 49° by 1\sAM CDT, then 44° by 1\sAM CST/);
         // Quincy is far north of the Missouri River, so the earlier choice stands there.
         await p.evaluate(()=>setLocation({name:'Quincy, IL',lat:39.936,lon:-91.41,precision:'representative'},{save:true}));
         await lead(wet);
