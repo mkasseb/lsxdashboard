@@ -5,6 +5,7 @@
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),assert=require('node:assert/strict'),cp=require('node:child_process');
 const {chromium,request}=require('playwright');
 const {applicationHtml}=require('./hosted-html');
+const {findDeployment}=require('./hosted-deploy');
 const root=path.join(__dirname,'..'),out=process.argv[2]||'/tmp/nws-hosted',sha=process.env.EXPECTED_SHA,target=process.env.NWS_VERIFY_TARGET||'preview';
 let origin=process.env.PREVIEW_URL||(target==='production'?'https://lsxdashboard.com':undefined);
 const audit={startedAt:new Date().toISOString(),commit:sha,verifierCommit:process.env.NWS_VERIFIER_SHA||sha,target,origin,tls:'Default certificate validation; no bypass',assets:[],live:[],controlled:[],runtimeErrors:[],networkFailures:[]};
@@ -15,16 +16,10 @@ async function main(){
  if(target==='production')assert.equal(origin,'https://lsxdashboard.com');
  else if(origin)assert(/^https:\/\/[a-f0-9]+\.lsxdashboard2\.pages\.dev$/.test(origin),'Immutable preview URL required');
  assert.equal(cp.execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim(),sha);
- let deploy;
- for(let i=0;i<24;i++){
-  const meta=await fetch('https://api.github.com/repos/mkasseb/lsxdashboard/commits/'+sha+'/check-runs',{headers:{Accept:'application/vnd.github+json'}});assert(meta.ok);
-  const checks=(await meta.json()).check_runs;
-  deploy=checks.find(c=>c.name==='Cloudflare Pages'&&c.conclusion==='success'&&c.head_sha===sha);
-  const url=deploy?.output?.summary?.match(/https:\/\/[a-f0-9]+\.lsxdashboard2\.pages\.dev/);
-  if(url){if(!origin)origin=url[0];if(target==='preview')assert.equal(origin,url[0]);audit.immutableDeployment=url[0];break;}
-  await new Promise(resolve=>setTimeout(resolve,10000));
- }
- assert(deploy?.output?.summary?.includes(audit.immutableDeployment),'Cloudflare check must confirm deployment of the expected commit');
+ const {url,check:deploy}=await findDeployment(sha,{token:process.env.GITHUB_TOKEN});
+ if(!origin)origin=url;
+ if(target==='preview')assert.equal(origin,url);
+ audit.immutableDeployment=url;
  audit.origin=origin;
  audit.deployment={check:deploy.html_url,summary:deploy.output.summary};
  const api=await request.newContext();let dailyModel,hourlyModel;
