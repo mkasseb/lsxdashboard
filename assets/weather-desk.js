@@ -115,14 +115,20 @@ var WeatherDesk=(function(){
     // The change starts from the station's reading while it is fresh, or else from the forecast for this hour.
     const seen=heroNow.observation?.raw, fresh=!!seen&&currentObservationFresh(seen,now);
     const next=H.slice(0,6), start=fresh&&Number.isFinite(heroNow.observation.t)?heroNow.observation.t:H[0].t;
-    // Name the temperature farthest from now at the hour it is first reached. A peak or low can fall
-    // before the sixth hour. When a rise and a fall match, the later one is the bigger swing. The
-    // forecast must be heading that way itself: an hour it had too warm is not a town warming up.
-    const away=h=>Math.abs(h.t-start), real=next.filter(h=>away(h)>=2&&(h.t-start)*(h.t-H[0].t)>0);
-    const far=Math.max(...real.map(away)), extreme=real.reverse().find(h=>away(h)===far);
-    const turn=extreme?next.find(h=>h.t===extreme.t):next[5], change=turn.t-start;
-    const trend=!extreme?"Around ":change>0?"Warming to ":change<=-10?"Dropping to ":"Cooling to ";
-    const lead=trend+turn.t+"° "+(extreme?"by ":"at ")+hourWord(turn.d,new Date(now));
+    // Name the high and the low ahead, in the order they come, each at the hour it is first reached.
+    // Each must be 2° or more from now, and the forecast must be heading that way itself: an hour it
+    // had too warm is not a town warming up.
+    const real=next.filter(h=>Math.abs(h.t-start)>=2&&(h.t-start)*(h.t-H[0].t)>0);
+    const turns=[1,-1].flatMap(way=>{
+      const side=real.filter(h=>(h.t-start)*way>0);
+      return side.length?side.reduce((best,h)=>(h.t-best.t)*way>0?h:best):[];
+    }).sort((a,b)=>a.d-b.d);
+    const turn=turns.at(-1)||next[5];
+    const lead=turns.map((h,i)=>{
+      const change=h.t-(i?turns[0].t:start), drop=change<=-10;
+      return (i?drop?"then dropping to ":"then ":change>0?"Warming to ":drop?"Dropping to ":"Cooling to ")+
+        h.t+"° by "+hourWord(h.d,new Date(now));
+    }).join(", ")||"Around "+turn.t+"° at "+hourWord(turn.d,new Date(now));
     let high="";
     if(feedState(feedChecks.daily,now,FEEDS.daily.age)==="ready"){
       const tomorrow=weatherParts(weatherDay(now).getTime()+86400000).key;
