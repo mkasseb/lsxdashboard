@@ -511,7 +511,10 @@ Run `node tools/nws-message-tests.js` and
 The aggregate check workflow includes the parser suite and Chromium/Firefox/WebKit browser coverage.
 Hosted verification uses `tools/nws-preview-tests.js`, default TLS and exact checkout-byte hashes,
 including both NBM datasets, receipts and the publication manifest. It runs after each push to `main`
-against the live site, without extraction, publication, credentials or schedule changes. Saved LSX and outside points also exercise actual live membership/alert lookups.
+against the live site, without extraction, publication or schedule changes. Its only credential is the
+workflow's own read-only `GITHUB_TOKEN`, used to ask GitHub whether Cloudflare finished the deployment. A rate
+limit, outage or dropped connection there is retried for up to four minutes; an access denial stops at once
+with the reason (`tools/hosted-deploy.js`). Saved LSX and outside points also exercise actual live membership/alert lookups.
 Controlled missing-section checks are reported separately from live weather; expired static NBM
 guidance is accepted only when correctly withheld, without rewriting its timestamps.
 On the custom domain, Cloudflare can insert its JS-detection bootstrap into HTML. Comparison accepts

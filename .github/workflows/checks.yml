@@ -30,6 +30,7 @@ jobs:
       - run: node tools/spc-discovery-tests.js
       - run: node tools/nws-message-tests.js
       - run: node tools/hosted-html-tests.js
+      - run: node tools/hosted-deploy-tests.js
       - run: node tools/seasonal-tests.js
       - run: node tools/nbm-tests.js
       - run: python3 tools/nbm-extract-tests.py
@@ -162,6 +163,9 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      checks: read
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -175,6 +179,8 @@ jobs:
         env:
           EXPECTED_SHA: ${{ github.sha }}
           NWS_VERIFY_TARGET: production
+          # Read only. Anonymous GitHub requests share a small limit with everyone on the same runner address.
+          GITHUB_TOKEN: ${{ github.token }}
         run: NODE_PATH="$RUNNER_TEMP/nws-browser/node_modules" node tools/nws-preview-tests.js "$RUNNER_TEMP/nws-hosted"
       - uses: actions/upload-artifact@v4
         if: always()
