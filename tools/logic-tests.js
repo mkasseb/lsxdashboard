@@ -196,6 +196,22 @@ check('a forecast hour keeps its own rule', SUBJECT.feelsLikeF(34, 40, null), 34
 check('saved HTML cannot restore stale current readings, risk or briefing',
   ['current', 'ccStation', 'spc', 'spcThreats', 'precipEvents', 'callRow', 'afd', 'alerts', 'mcd', 'aqi'].every(id => !snapshotParts.some(p=>p.id===id)), true);
 
+/* The Extended NBM list said "Snow possible" for Jan 4 2027 at 56°/46°: Open-Meteo's daily code carries no temperature check. */
+{
+  const ns = new Function([lift(/^var EXTENDED_NBM_RAIN_LOW_F=.*$/m, 'EXTENDED_NBM_RAIN_LOW_F'),
+    lift(/^function extendedNbmCondition\(code,lowF\)\{[\s\S]*?^\}/m, 'extendedNbmCondition()'),
+    lift(/^function meteogramDays\(d\)\{[\s\S]*?^\}/m, 'meteogramDays()')].join('\n') + ';return meteogramDays;')();
+  const label = (hi, lo, code) => ns({daily:{time:['2027-01-04'], temperature_2m_max:[hi], temperature_2m_min:[lo], weather_code:[code]}})[0].condition;
+  check('extended NBM: a snow code at 56°/46° is rain', label(56, 46, 71), 'Rain possible');
+  check('extended NBM: every snow code follows the same rule', [71, 73, 75, 77, 85, 86].map(c => label(56, 46, c)), Array(6).fill('Rain possible'));
+  check('extended NBM: a cold snow day stays snow', [71, 73, 75, 77, 85, 86].map(c => label(30, 18, c)), Array(6).fill('Snow possible'));
+  check('extended NBM: a marginal day stays snow until its printed low reaches 40°',
+    [33, 39, 39.4, 39.5, 40].map(lo => label(50, lo, 73)), ['Snow possible', 'Snow possible', 'Snow possible', 'Rain possible', 'Rain possible']);
+  check('extended NBM: warmth changes no other label, and a missing code stays blank',
+    [0, 3, 51, 61, 66, 95, null, 999].map(c => label(56, 46, c)),
+    ['Sunny', 'Overcast', 'Drizzle possible', 'Rain possible', 'Freezing rain possible', 'Thunderstorms possible', '', '']);
+}
+
 /* Correctness must survive the viewer's clock, not just the CI runner's default timezone. */
 {
   const baseline=[];

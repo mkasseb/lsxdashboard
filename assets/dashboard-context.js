@@ -150,7 +150,11 @@ var MGP_URL="https://api.open-meteo.com/v1/forecast?daily=temperature_2m_max,tem
   +"&models=ncep_nbm_conus&forecast_days=10&temperature_unit=fahrenheit&timezone=America%2FChicago";
 // Open-Meteo derives a daily WMO code from the NBM fields. Keep it separate from NWS text
 // and don't imply a whole day of precipitation or convert a missing code to clear skies.
-function extendedNbmCondition(code){
+// The daily code is the highest-numbered hourly code, and any trace of modeled snowfall earns a snow
+// code without a temperature check. So the day's low decides: snow grows rare near 39°F (4°C), and a
+// day that never drops below 40° keeps the wet signal but calls it rain. Cooler days stay snow.
+var EXTENDED_NBM_RAIN_LOW_F=40;
+function extendedNbmCondition(code,lowF){
   if(!Number.isInteger(code)) return "";
   switch(code){
     case 0: return "Sunny";
@@ -162,7 +166,8 @@ function extendedNbmCondition(code){
     case 56: case 57: return "Freezing drizzle possible";
     case 61: case 63: case 65: case 80: case 81: case 82: return "Rain possible";
     case 66: case 67: return "Freezing rain possible";
-    case 71: case 73: case 75: case 77: case 85: case 86: return "Snow possible";
+    case 71: case 73: case 75: case 77: case 85: case 86:
+      return Number.isFinite(lowF)&&lowF>=EXTENDED_NBM_RAIN_LOW_F?"Rain possible":"Snow possible";
     case 95: case 96: case 99: return "Thunderstorms possible";
     default: return "";
   }
@@ -173,7 +178,7 @@ function meteogramDays(d){
   dl.time.forEach(function(t,i){
     var hi=dl.temperature_2m_max[i], lo=dl.temperature_2m_min[i];
     if(typeof t==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(t)&&Number.isFinite(hi)&&Number.isFinite(lo)&&hi>=lo&&hi<140&&lo>-60)
-      out.push({date:t,hi:Math.round(hi),lo:Math.round(lo),condition:extendedNbmCondition(Array.isArray(dl.weather_code)?dl.weather_code[i]:null)});
+      out.push({date:t,hi:Math.round(hi),lo:Math.round(lo),condition:extendedNbmCondition(Array.isArray(dl.weather_code)?dl.weather_code[i]:null,Math.round(lo))});
   });
   return out;
 }
