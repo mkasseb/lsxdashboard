@@ -897,7 +897,86 @@ async function checkHeaderFit(start){
   console.log('PASS header fits from 801 to 1024px');
 }
 
+// Exercise the served town view, including the interval between overnight SPC releases.
+async function checkWeatherCorrections(start=open){
+  const night=Date.parse('2026-12-23T08:45:00Z');
+  const base={search:'',storage:{lsxDeskScope:'town'},now:night,maps:true,temp:30,
+    hours:[[30,0,'Clear'],...Array(6).fill([30,0,"Clear"]),[30,15,"Slight Chance Light Snow"]]};
+  const s=await start(config('town weather checks',base),390),p=s.page;
+  try{
+    await p.waitForFunction(()=>globalThis.rvMap&&globalThis.L&&document.querySelector('#dayAheadText').textContent);
+    const results={};
+    results.snow=[await p.innerText('#dayAhead'),await p.innerText('#glance')];
+
+    s.change(config('mixed thunder',{...base,hours:[[60,0,'Clear'],[60,90,'Rain Showers And Slight Chance T-storms']]}));
+    await p.evaluate(()=>loadForecast());
+    results.thunder=[await p.innerText('#dayAhead'),await p.innerText('#glance')];
+
+    s.change(config('alert outage',{...base,alertsDown:true}));
+    await p.evaluate(()=>loadAlerts());
+    results.outage=await p.innerText('#outlookCard');
+    assert.match(results.outage,/Outlook/);
+    assert.match(await p.innerText('#alertsCard'),/Alert updates unavailable/);
+
+    // New Day 1 replaces old Day 2. Old Day 3 is tomorrow, not two days away.
+    s.change(config('overnight rollover',{...base,townSpc:[{early:true,dn:3},{dn:6},{dn:4}]}));
+    await p.evaluate(()=>Promise.all([loadAlerts(),loadSpc()]));
+    results.rollover=await p.evaluate(()=>[callRisk.spc,document.querySelector('#ol-risk').innerText,
+      [...document.querySelectorAll('#spc .spc-row:not(.rhead)')].map(row=>row.children[1].textContent)]);
+
+    results.track=await p.evaluate(()=>{
+      const now=Date.now(), time=new Date(Math.floor(now/1000)*1000).toISOString().replace('.000Z','+00:00');
+      function distance(east,minutes){
+        const geometry={type:'Polygon',coordinates:[[[-91,38], [east,38], [east,39], [-91,39], [-91,38]]]};
+        const parameters={eventMotionDescription:[time+'...storm...270DEG...52KT...38.8,-90.80']};
+        StormArrival.sync({scope:'here',event:'Tornado Warning',ends:now+minutes*60000,eventEnds:now+3600000,product:{geometry,properties:{parameters}}});
+        let end;
+        rvMap.eachLayer(layer=>{
+          if(layer instanceof L.Polyline&&layer.options.dashArray==='7 6') end=layer.getLatLngs().at(-1);
+        });
+        return end?(end.lng+90.80)*69.17*Math.cos(38.8*Math.PI/180):0;
+      }
+      try{return [distance(-90.77,30),distance(-90.1,2)];}
+      finally{StormArrival.sync(null);}
+    });
+
+    results.watch=await p.evaluate(async()=>{
+      const original={getJSON,resolveRiskLayers,loadAlerts};
+      let release;
+      try{
+        resolveRiskLayers=()=>Promise.resolve();
+        loadAlerts=()=>{};
+        getJSON=()=>new Promise(resolve=>{release=resolve;});
+        loadWatchPolygons([{properties:{id:'expired',event:'Tornado Watch'}}]);
+        await Promise.resolve();
+        loadWatchPolygons([]);
+        release({features:[{geometry:{type:'Polygon',coordinates:[[[-91,38],[-90,38],[-90,39],[-91,38]]]},
+          properties:{prod_type:'Tornado Watch',ends:new Date(Date.now()+60000).toISOString()}}]});
+        await new Promise(done=>setTimeout(done,0));
+        return [watchFeats.length,watchKey,!!watchLayer];
+      }finally{Object.assign(window,original);}
+    });
+    assert.deepEqual(s.errors,[]);
+    assert.doesNotMatch(results.outage,/All quiet/);
+    assert.match(results.thunder[0],/Storms possible/i);
+    assert.match(results.thunder[0],/Precipitation chance peaks at 90%/);
+    assert.match(results.thunder[1],/Chance of thunderstorms/);
+    assert.match(results.snow[0],/snow possible/i);
+    assert.match(results.snow[1],/Snow possible/);
+    assert.doesNotMatch(results.snow[1],/Dry today/);
+    assert.deepEqual(results.watch,[0,'',false]);
+    const [edge,expiry]=results.track;
+    assert(edge>0&&edge<=1.62&&expiry>0&&expiry<=2.03,'track stops at the warning edge and end: '+results.track);
+    const [advice,summary,rows]=results.rollover;
+    assert.deepEqual(advice,[3,4]);
+    assert.match(summary,/Highest tomorrow/);
+    assert.match(rows[0],/Marginal/);assert.match(rows[1],/Slight/);assert.match(rows[2],/Unavailable/);
+    console.log('PASS alert outage, thunder wording, snow consistency, watch cancellation, warning track and overnight SPC');
+  }finally{await s.context.close();}
+}
+
 async function checkDesk(start=open){
+  await checkWeatherCorrections(start);
   await checkHeaderFit(start);
   await checkTownSummary(start);
   await checkFrontDay(start);
@@ -1091,3 +1170,4 @@ if(require.main===module)(async()=>{
   try{await checkDesk();}finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
 module.exports.checkQuietAndStorm=checkQuietAndStorm;
+module.exports.checkWeatherCorrections=checkWeatherCorrections;

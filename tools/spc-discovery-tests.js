@@ -40,6 +40,7 @@ function harness(metadataReply=()=>response(spc),queryReply=null,otherReply=null
   const context={AbortController,DOMException,Promise,Error,Number,Array,Object,isFinite,Date:class extends Date {static now(){return now;}},
     setTimeout(fn,delay){const id=++next;timers.set(id,{fn,at:now+delay});return id;},
     clearTimeout(id){timers.delete(id);},
+    weatherDay:ms=>new Date(ms-ms%86400000+12*3600000),
     current:{name:'Lake St. Louis, MO',lat:38.8,lon:-90.79},smart:{},callRisk:null,FEEDS:{risk:{age:60*60000}},
     document:{hidden:false,getElementById(id){return elements[id]||(elements[id]={innerHTML:'',textContent:''});}},
     ic:()=>'',textOn:()=>'',renderSpcThreats:days=>paints.push(days),syncRiskBreakdown:()=>{},feedUpdate:(...args)=>updates.push(args),
@@ -50,7 +51,7 @@ function harness(metadataReply=()=>response(spc),queryReply=null,otherReply=null
     if(u.pathname.includes('/SPC_wx_outlks/MapServer')){
       if(!u.pathname.includes('/query'))return Promise.resolve(metadataReply(++metadataCalls,call));
       if(queryReply){const r=queryReply(call);if(r!==undefined)return Promise.resolve(r);}
-      const id=Number(u.pathname.split('/').at(-2)),day=id<9?1:2;
+      const id=Number(u.pathname.split('/').at(-2)),day=id<9?1:id<17?2:3;
       if([1,9,17].includes(id))return Promise.resolve(response(features([{...period(day),dn:call.generation?6:0}])));
       if(u.searchParams.has('geometry'))return Promise.resolve(response(features([])));
       return Promise.resolve(response(features([5,13].includes(id)?[]:[period(day)])));

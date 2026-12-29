@@ -443,12 +443,13 @@ function groupOutlook(row){
   function group(b){ return b._quiet?"quiet":b.dataset.state==="elevated"?"elevated":"unsure"; }
   function shown(g){ return cells.filter(function(b){return !b.hidden&&group(b)===g;}); }
   var raised=shown("elevated").length, quiet=shown("quiet").length, unsure=shown("unsure");
-  // Calm outlooks never put "All quiet" on a page with an alert for this place.
+  // An outage, a pending check or partial coverage cannot confirm an all-clear.
+  var unverified=outlookFeedState("alerts")!=="ready";
   var alerted=typeof callLocalAlert!=="undefined"&&callLocalAlert||typeof activeState!=="undefined"&&activeState.active;
   var order=[];
   [["elevated","outlookRest","Worth a look",raised&&(quiet||unsure.length)],
    // With nothing above them, the quiet lines sit right under the card's own title.
-   ["quiet","outlookQuiet",alerted?"Nothing elevated":"All quiet",quiet&&raised],
+   ["quiet","outlookQuiet",unverified?"Other outlooks":alerted?"Nothing elevated":"All quiet",quiet&&raised],
    ["unsure","outlookUnsure",unsure.every(function(b){return b.dataset.state==="loading";})?"Checking":"Not confirmed",unsure.length&&(quiet||raised)]
   ].forEach(function(g){
     var head=document.getElementById(g[1]);
@@ -460,7 +461,7 @@ function groupOutlook(row){
   var focused=document.activeElement;
   order.forEach(function(node,i){ if(row.children[i]!==node) row.insertBefore(node,row.children[i]||null); });
   if(focused!==document.activeElement&&row.contains(focused)) focused.focus({preventScroll:true});
-  var title=document.getElementById("outlookTitle"), words=quiet&&!raised&&!alerted?"All quiet":"Outlook";
+  var title=document.getElementById("outlookTitle"), words=quiet&&!raised&&!alerted&&!unverified?"All quiet":"Outlook";
   if(title.textContent!==words) title.textContent=words;
 }
 /* A link to a folded card opens it first, so the browser has somewhere to go. */
@@ -688,6 +689,8 @@ function enterStormCamera(){
   var size=rvMap.getSize();
   rvMap.setView([current.lat,current.lon],stormCameraZoom(current.lat,Math.min(size.x,size.y)),{animate:false});
   stormCamera.applied=stormCameraView();
+  // A warning can arrive before Leaflet. Draw its track at the settled zoom.
+  if(activeState.warning?.ends>Date.now()) globalThis.StormArrival?.sync(activeState.warning);
 }
 function leaveStormCamera(){
   var before=stormCamera.before, applied=stormCamera.applied;

@@ -11,7 +11,7 @@ const api=new Function('window','document','location','navigator','localStorage'
   ...['ptInRing','ptInPolygon','ptInGeometry','spcRisk','eroRisk','fireRisk'].map(n=>lift(dash,n)),
   context.match(/^var OUTLOOK_DAYS=.*$/m)[0],...['winterLine','outlookRiskTopics','outlookRiverSummary','outlookWinterSummary'].map(n=>lift(context,n)),
   storm.slice(0,storm.indexOf('var StormArrival=')),
-  'return {plainHeadline,bottomLineHours,outlookRiskTopics,outlookRiverSummary,outlookWinterSummary,stormMotion,stormReaches,stormHeading,stormArrivals};'
+  'return {plainHeadline,bottomLineHours,outlookRiskTopics,outlookRiverSummary,outlookWinterSummary,stormMotion,stormReaches,stormHeading,stormArrivals,stormTrack};'
 ].join('\n'))({},{},{},{},{});
 const H=3600000, hourOf=d=>+new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',hour:'numeric',hourCycle:'h23'}).format(d);
 let count=0;
@@ -51,6 +51,7 @@ same(api.plainHeadline(...hours(night,between(18,2,['Chance Light Rain',33]))).p
 const peakKind=row=>api.plainHeadline(...hours(noon,row)).kind;
 same(peakKind((h,i)=>i===1?['Slight Chance Freezing Rain',20]:i<5&&i?['Snow',90]:null),'snow');
 same(peakKind(between(15,18,['Rain',90])),'');
+same(peakKind(between(15,18,['Showers And Slight Chance Thunderstorms',90])),'precipitation');
 
 // ---- All quiet lines
 const zeros=Array(9).fill(0),known=[{values:[0,0,0]},{values:[0,0,0]}];
@@ -93,6 +94,10 @@ assert(api.stormReaches(east,38.75,-91.2)<now);count++;
 const line={...east,points:[[39.1,-91],[38.4,-91]]};
 same(Math.round((api.stormReaches(line,38.75,-91+20/degree)-now)/60000),30);
 const area={type:'Polygon',coordinates:[[[-91.05,38.68],[-90.35,38.72],[-90.40,38.95],[-91.02,38.83],[-91.05,38.68]]]};
+// The projected segment must stop even at a gap narrower than one minute of travel.
+const hole={type:'Polygon',coordinates:[area.coordinates[0],[[-90.9,38.74],[-90.899,38.74],[-90.899,38.76],[-90.9,38.76],[-90.9,38.74]]]};
+same(api.stormTrack([38.75,-91],[38.75,-90.6],hole),[[38.75,-91],[38.75,-90.9]]);
+same(api.stormTrack([38.75,-91.4],[38.75,-90.6],area),[],'no track from outside the warning');
 const towns=new Function(read('lsx-towns.js')+';return LSX_TOWNS;')();
 const list=api.stormArrivals(m,area,now+H,{lat:38.797,lon:-90.786},towns,now);
 same(list.towns.map(x=>x.name),['Wentzville',"O'Fallon",'St. Peters','St. Charles']);
