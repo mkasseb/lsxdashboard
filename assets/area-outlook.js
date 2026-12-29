@@ -136,7 +136,7 @@ function createAreaOutlook(sites,coverage,renderAlerts,renderMessages,place){
       return value;
     });
   }
-  const columns=[["rain","Peak rain chance"],["storms","Storms or ice"],["temp","Temperature"],["wind","Gusts"],["chill","Feels like"]];
+  const columns=[["rain","Peak precip. chance"],["storms","Storms or ice"],["temp","Temperature"],["wind","Gusts"],["chill","Feels like"]];
   const strongest=risks=>risks.filter(r=>r?.level>0).sort((a,b)=>b.level-a.level)[0];
   function context(now){
     const peak=strongest(currentRisks(now));
@@ -163,12 +163,14 @@ function createAreaOutlook(sites,coverage,renderAlerts,renderMessages,place){
       }).catch(()=>{s.gusts=null;})
     ]);
   }
+  // A trace chance can still name rain, thunder or snow in the official text.
+  const namedPrecip=p=>plainWeather({condition:p.shortForecast,thund:/thunder|t-?storm/i.test(p.shortForecast)});
   function summarize(s,now,add){
     const start=Math.floor(now/hour)*hour;
     const periods=fresh(s.hours?.issued,now)?forecastWindowHours(s.hours.periods,72,now):[];
     const gusts=fresh(s.gusts?.issued,now)?s.gusts.values:[];
     const rows=[], cells={}, falls=[];
-    let peak, cold, gust, storm, winter, wind;
+    let peak, cold, gust, storm, winter, wind, slight;
     for(const p of periods){
       const t=Date.parse(p.startTime), temp=p.temperature;
       if((t-start)%hour||Date.parse(p.endTime)!==t+hour||rows.at(-1)?.t===t) continue;
@@ -184,6 +186,7 @@ function createAreaOutlook(sites,coverage,renderAlerts,renderMessages,place){
       if(!storm&&pop>=30&&/thunder|\bt-?storm/i.test(p.shortForecast)) storm={t,pop};
       if(pop!=null&&/snow|sleet|freezing|wintry|\bice\b/i.test(p.shortForecast)&&
         (!winter||winter.pop<30&&pop>winter.pop)) winter={t,pop};
+      if(pop!=null&&(!slight||pop>slight.pop)&&namedPrecip(p)) slight={t,pop};
       if(pop!=null&&(!peak||pop>peak.pop)) peak={t,pop,text:p.shortForecast};
       // Compare only contiguous hours. A missing interval cannot establish a front.
       for(let i=rows.length-1;i>=0&&rows.length-i<=12;i--){
@@ -245,12 +248,14 @@ function createAreaOutlook(sites,coverage,renderAlerts,renderMessages,place){
       const temps=rows.map(h=>h.temp), range=s.name+": "+Math.min(...temps)+"° to "+Math.max(...temps)+"° over the next three days.";
       // The 72 hours usually end partway through a day. Name that day only if the rest of it is dry too.
       const day=t=>weatherParts(t).key, last=rows.at(-1).t;
-      const later=new Map(s.hours.periods.map(p=>[Date.parse(p.startTime),precipChance(p.probabilityOfPrecipitation)]));
+      const later=new Map(s.hours.periods.map(p=>[Date.parse(p.startTime),namedPrecip(p)?null:precipChance(p.probabilityOfPrecipitation)]));
       let end=last+hour;
       while(day(end)===day(last)&&(later.get(end)??100)<20) end+=hour;
       const dry=day(end)!==day(last)?last:rows.filter(h=>day(h.t)!==day(last)).at(-1).t;
       // One place with a slight chance is enough to keep "Dry" off the wider region.
-      add(peak.pop<20?{score:5,t:start,magnitude:0,action:range,text:"Dry through "+weekday(dry)}:
+      if(peak.pop<20&&slight){
+        add({score:6,t:slight.t,magnitude:slight.pop,action:range,text:"Slight chance of precipitation "+when(slight.t)});
+      }else add(peak.pop<20?{score:5,t:start,magnitude:0,action:range,text:"Dry through "+weekday(dry)}:
         {score:6,t:peak.t,magnitude:peak.pop,action:range,text:"Slight chance of "+kind.toLowerCase()+" "+when(peak.t)});
     }
     const missing=Object.keys(gaps).filter(k=>gaps[k]);

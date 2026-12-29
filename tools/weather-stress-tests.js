@@ -313,7 +313,8 @@ async function open(c, width=390) {
           if(spcMetadataRequests<=(c.spcMetadataFailures||0))return reply({error:{code:503}},503);
           return reply(SPC);
         }
-        const id=Number(u.pathname.split('/').at(-2)),day=id<9?1:2,a=attrs(c.now,day);
+        const id=Number(u.pathname.split('/').at(-2)),day=id<9?1:id<17?2:3;
+        const town=c.townSpc?.[day-1],a=town?.early?attrs(c.now+24*H,day,-24*H):attrs(c.now,day);
         if(u.searchParams.get('f')==='geojson'&&c.areaSpc){
           const d=[1,9,17].indexOf(id)+1, shapes=c.areaSpc[d];
           if(!shapes)return reply({},503);
@@ -325,9 +326,9 @@ async function open(c, width=390) {
           }))});
         }
         if(c.spcHoldProducts&&[1,9].includes(id)&&!u.searchParams.has('geometry')){
-          heldSpcProducts.push({route,body:features([{...a,dn:c.spcCategory||0}])});return;
+          heldSpcProducts.push({route,body:features([{...a,dn:town?.dn??c.spcCategory??0}])});return;
         }
-        if([1,9,17].includes(id)) return reply(features([{...a,dn:c.spcCategory||0}]));
+        if([1,9,17].includes(id)) return reply(features([{...a,dn:town?.dn??c.spcCategory??0}]));
         const k={3:0,7:1,5:2,11:0,15:1,13:2}[id];
         if(c.threatDown?.includes(id)) return reply({error:{code:500}});
         const product=c.staleThreats?.includes(id)?{...a,issue:attrs(c.now,day,-4*H).issue}:a;

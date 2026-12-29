@@ -751,6 +751,7 @@ var WWA_URL="https://mapservices.weather.noaa.gov/eventdriven/rest/services/WWA/
 var WWA_ENV={xmin:-96.5,ymin:34,xmax:-85,ymax:43};
 
 
+var watchRequestSeq=0;
 var watchFeats=[], watchKey="", watchAt=0, watchLayer=null, watchOutline=null;
 function isWatchEvent(ev){
   ev=(ev||"").toLowerCase();
@@ -773,6 +774,8 @@ function watchOnRadar(ev){
   return isWatchEvent(ev)&&watchFeats.some(function(f){ return ((f.properties||{}).prod_type||"")===ev; });
 }
 function loadWatchPolygons(feats){
+  // Even an all-clear or a cache hit supersedes any request for older watch IDs.
+  var seq=++watchRequestSeq;
   var active=(feats||[]).filter(function(f){ return isWatchEvent((f.properties||{}).event); });
   if(!active.length){
     watchFeats=[]; watchKey=""; drawWatchPolygons();   // the all-clear must clear the map too
@@ -796,6 +799,7 @@ function loadWatchPolygons(feats){
       +"&outFields=prod_type,ends,expiration&returnGeometry=true&geometryPrecision=3&f=geojson");
   }).then(function(fc){
     var now=Date.now();
+    if(seq!==watchRequestSeq) return;
     watchFeats=((fc&&fc.features)||[]).filter(function(f){
       var p=f.properties||{};
       var end=Date.parse(p.ends||p.expiration||"")||0;

@@ -55,6 +55,29 @@ function stormArrivals(motion,geometry,ends,here,towns,now){
   return {here:at!=null&&at<=ends?at:null,towns:picked};
 }
 
+// Intersect the whole projected segment with every boundary, including holes.
+// Sampling once a minute can skip a narrow gap or cross into a second polygon.
+function stormTrack(start,end,geometry){
+  if(!geometry?.coordinates||!["Polygon","MultiPolygon"].includes(geometry.type)) return [];
+  var dx=end[1]-start[1], dy=end[0]-start[0], stop=1;
+  var polygons=geometry.type==="Polygon"?[geometry.coordinates]:geometry.coordinates;
+  polygons.forEach(function(polygon){
+    polygon.forEach(function(ring){
+      for(var i=0,j=ring.length-1;i<ring.length;j=i++){
+        var a=ring[j], b=ring[i], sx=b[0]-a[0], sy=b[1]-a[1], det=dx*sy-dy*sx;
+        if(!det) continue;
+        var x=a[0]-start[1], y=a[1]-start[0];
+        var t=(x*sy-y*sx)/det, u=(x*dy-y*dx)/det;
+        if(t>0&&t<stop&&u>=0&&u<=1) stop=t;
+      }
+    });
+  });
+  // The first open segment lies entirely on one side of the boundary. Its
+  // midpoint distinguishes entering from leaving even when the start is on an edge.
+  if(!ptInGeometry(start[1]+dx*stop/2,start[0]+dy*stop/2,geometry)) return [];
+  return [start,[start[0]+dy*stop,start[1]+dx*stop]];
+}
+
 var StormArrival=globalThis.WeatherDesk&&(function(){
   "use strict";
   var get=function(id){return document.getElementById(id);};
@@ -75,9 +98,9 @@ var StormArrival=globalThis.WeatherDesk&&(function(){
     if(layer){ layer.remove(); layer=null; }
     drawn="";
   }
-  function draw(m,geometry,list,now){
+  function draw(m,geometry,list,now,ends){
     if(!globalThis.rvMap||!globalThis.L) return;
-    var key=[m.time,m.points.join(";"),Math.floor(now/60000),rvMap.getZoom(),list.map(function(t){return t.name+t.at;}).join()].join("|");
+    var key=[m.time,m.toward,m.mph,ends,JSON.stringify(geometry),m.points.join(";"),Math.floor(now/60000),rvMap.getZoom(),list.map(function(t){return t.name+t.at;}).join()].join("|");
     if(layer&&key===drawn) return;
     if(layer) layer.remove();
     layer=L.layerGroup().addTo(rvMap); drawn=key;
@@ -86,16 +109,13 @@ var StormArrival=globalThis.WeatherDesk&&(function(){
       var xy=plane.to(p[0],p[1]), d=ms/3600000*m.mph;
       return plane.from([xy[0]+Math.sin(a)*d,xy[1]+Math.cos(a)*d]);
     }
-    var at=m.points.map(function(p){return ahead(p,now-m.time);}), middle=at[Math.floor(at.length/2)], path=[middle];
-    // The path runs to the edge of the warned area. Past it NWS has not warned anyone.
-    for(var min=1;min<=60;min++){
-      var next=ahead(middle,min*60000);
-      if(min>5&&!ptInGeometry(next[1],next[0],geometry)) break;
-      path.push(next);
-    }
+    var at=m.points.map(function(p){return ahead(p,now-m.time);}), middle=at[Math.floor(at.length/2)];
+    var path=stormTrack(middle,ahead(middle,Math.min(3600000,ends-now)),geometry);
     var line={interactive:false,color:"#fff",weight:6,opacity:.95};
-    L.polyline(path,line).addTo(layer);
-    L.polyline(path,Object.assign({},line,{color:"#0c2743",weight:3,dashArray:"7 6"})).addTo(layer);
+    if(path.length){
+      L.polyline(path,line).addTo(layer);
+      L.polyline(path,Object.assign({},line,{color:"#0c2743",weight:3,dashArray:"7 6"})).addTo(layer);
+    }
     if(at.length>1) L.polyline(at,Object.assign({},line,{color:"#a81d2c",weight:4})).addTo(layer);
     else L.circleMarker(middle,{interactive:false,radius:8,color:"#fff",weight:3,fillColor:"#a81d2c",fillOpacity:1}).addTo(layer);
     var used=[];
@@ -115,7 +135,8 @@ var StormArrival=globalThis.WeatherDesk&&(function(){
     var now=Date.now(), f=w&&w.product, p=f&&f.properties;
     var m=w&&w.scope==="here"&&f.geometry&&/tornado|thunderstorm|squall/i.test(w.event)?stormMotion(p,now):null;
     if(!m) return clear();
-    var ends=Number.isFinite(w.eventEnds)&&w.eventEnds?w.eventEnds:w.ends;
+    var ends=Math.min(w.ends,w.eventEnds||Infinity);
+    if(!(ends>now)) return clear();
     var place=current.name.replace(" (home)","").replace(/, [A-Z]{2}$/,"");
     var a=stormArrivals(m,f.geometry,ends,current,LSX_TOWNS,now), left=a.here==null?null:Math.ceil((a.here-now)/60000);
     var moving="Moving "+stormHeading(m.toward)+" at "+Math.round(m.mph/5)*5+" mph";
@@ -129,7 +150,7 @@ var StormArrival=globalThis.WeatherDesk&&(function(){
     card.hidden=!rows.length;
     var html=rows.map(function(t){return '<li'+(t.here?' class="is-here"':'')+'><span>'+esc(t.name)+'</span><time>'+esc(clock(t.at))+'</time></li>';}).join("");
     var ol=card.querySelector("ol"); if(ol._html!==html){ ol.innerHTML=html; ol._html=html; }
-    draw(m,f.geometry,rows,now);
+    draw(m,f.geometry,rows,now,ends);
   }
   return {sync:sync};
 })();

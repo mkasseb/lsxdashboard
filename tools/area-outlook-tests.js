@@ -113,6 +113,8 @@ async function checkCallout(start){
     assert.match(await hero.innerText(),/^Slight chance of rain Sat 6 PM/);
     await load({KSTL:slight(25,'Slight Chance Light Snow')});
     assert.match(await hero.innerText(),/^Slight chance of precipitation Sat 6 PM/);
+    await load({KSTL:slight(15,'Slight Chance Light Snow')});
+    assert.match(await hero.innerText(),/^Slight chance of precipitation Sat 6 PM/);
     // Switching scope changes whose forecast leads, from the hours already loaded.
     await load({KCOU:i=>({temp:day(25,5)(i)}),KFAM:slight(25,'Slight Chance Rain Showers')});
     assert.match(await hero.innerText(),/^Dry through Monday/);

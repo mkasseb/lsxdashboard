@@ -833,6 +833,11 @@ function dayAheadText(H,now){
    It reads only complete hourly evidence. A missing hour, chance or temperature returns null, because
    "dry" must never cover a gap. An hour is dry only under a 20% chance with no precipitation in its
    wording. The chance words follow NWS practice: likely from 55%, no qualifier from 75%. */
+// The hourly percentage covers any precipitation. Only explicit NWS wording can
+// upgrade thunder from possible to likely, including in mixed shower forecasts.
+function thunderLikely(h){
+  return /\b(?:thunderstorms?|t-?storms?) likely\b/i.test(h.condition||"");
+}
 function plainWeather(h){
   var s=h.condition||"", light=/\blight\b/i.test(s)?"light ":"";
   if(h.thund) return {name:"storms",rank:4};
@@ -887,10 +892,15 @@ function plainHeadline(H,now){
   function say(p,q){
     var best=worst(p);
     var what=cap(best.wx.name)+(best.h.pop>=75?" ":best.h.pop>=55?" likely ":" possible ");
+    if(best.h.thund) what=thunderLikely(best.h)?"Storms likely ":"Storms possible ";
     return q&&say(q).indexOf(what)===0?what+when(p)+" and "+when(q)+".":what+when(p)+".";
   }
   // What the peak hour brings, when the sentence named something else. The odds must not attach to that.
-  function unsaid(s){ var name=plainWeather(peak).name; return s.toLowerCase().indexOf(name)<0?name:""; }
+  function unsaid(s){
+    if(peak.thund) return "precipitation";
+    var name=plainWeather(peak).name;
+    return s.toLowerCase().indexOf(name)<0?name:"";
+  }
   var title, at=parts.findIndex(function(p){return p.wet.length;});
   if(at<0) return {title:"Dry "+list(parts)+".",peak:null};
   // A more serious hazard later in the window takes the second sentence. It is never left out.
@@ -1094,12 +1104,14 @@ function notableHourlyEvents(hours,now,gusts){
   return Object.values(events);
 }
 
-/* What a low chance is a chance OF. Hours at 20% and up name the weather, and so do hours whose
-   chance is missing. Without a type in the forecast text the answer stays "Rain". */
+/* Even a trace chance can name a precipitation type in the NWS text. */
 function possiblePrecip(hours){
   var rain=false, snow=false, ice=false;
+  // Prefer the more substantial chances when present. If all are slight,
+  // use the named weather instead of declaring the whole period dry.
+  var substantial=hours.some(function(h){return h.pop>=20;});
   hours.forEach(function(h){
-    if(h.pop!=null&&h.pop<20) return;
+    if(substantial&&h.pop!=null&&h.pop<20) return;
     var text=h.condition||"", icy=/freezing (rain|drizzle)|sleet|ice pellets|wintry|ice storm/i.test(text);
     var snowy=/snow|flurr|blizzard/i.test(text)||h.wint&&!icy&&!/freezing/i.test(text);
     if(icy) ice=true;
@@ -1145,10 +1157,10 @@ function bottomLineHourlyCandidates(H,opts){
   }
   if(n){
     // NWS wording: 30-50% is a chance, 60-70% is likely. Hourly values fall between, so round.
-    var wetPeak=0, stormPeak=0;
+    var wetPeak=0, likelyThunder=false;
     for(i=(wet0<0?n:wet0);i<(wetEnd>wet0?wetEnd:n);i++){
       wetPeak=Math.max(wetPeak,H[i].pop||0);
-      if(H[i].thund) stormPeak=Math.max(stormPeak,H[i].pop||0);
+      if(H[i].thund&&thunderLikely(H[i])) likelyThunder=true;
     }
     if(wet0<0){
       var through=when(H[n-1].end||new Date(+H[n-1].d+3600000));
@@ -1157,7 +1169,7 @@ function bottomLineHourlyCandidates(H,opts){
       if(popMissing) push(40,kindIcon,"precip",kindLabel,(onlyRain?"Rain":"Precipitation")+" chance incomplete",
         popKnown?"Some hours have no "+chanceOf+"-chance data; known peak chance "+maxPop+"%.":"No hourly "+chanceOf+" chances were reported.",
         "Check the updated forecast before weather-sensitive plans.","neutral");
-      else if(maxPop>=20) push(40,kindIcon,"precip",kindLabel,kind+" possible",
+      else if(maxPop>=20||H.some(plainWeather)) push(40,kindIcon,"precip",kindLabel,kind+" possible",
         "Peak chance "+maxPop+"% through "+through+".","","neutral");
       else push(40,"sun","precip","Rain","Dry today",
         "Chance under "+(maxPop<10?10:20)+"% through "+through+".","","neutral");
@@ -1185,7 +1197,7 @@ function bottomLineHourlyCandidates(H,opts){
         "Thunderstorms with wintry precipitation",span+more,
         "Be ready to move inside and watch for slick roads.","danger",false,
         {supportRank:0,alertFamilies:["convective","winter"]});
-      else if(hasThunder) push(95,"storm","precip","Storm timing",stormPeak>=55?"Thunderstorms likely":"Chance of thunderstorms",span+more,
+      else if(hasThunder) push(95,"storm","precip","Storm timing",likelyThunder?"Thunderstorms likely":"Chance of thunderstorms",span+more,
         "Keep outdoor plans flexible and be ready to move inside.","danger",false,{supportRank:0});
       else if(hasWintry) push(93,"snow","precip","Travel weather","Snow or wintry mix",span+more,
         "Allow extra travel time and watch for slick roads.","danger",false,{supportRank:0});

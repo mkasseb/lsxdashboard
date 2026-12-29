@@ -119,6 +119,8 @@ const SUBJECT = new Function(`
   ${lift(/^function aqiInfo\(v\)\{[\s\S]*?^\}/m, 'aqiInfo()')}
   ${lift(/^function freezeSeason\(hist,todayKey\)\{[\s\S]*?^\}/m, 'freezeSeason()')}
   ${lift(/^function freezeIsNews\(t,season,at\)\{[\s\S]*?^\}/m, 'freezeIsNews()')}
+  ${lift(/^function plainWeather\(h\)\{[\s\S]*?^\}/m, 'plainWeather()')}
+  ${lift(/^function thunderLikely\(h\)\{[\s\S]*?^\}/m, 'thunderLikely()')}
   ${lift(/^function possiblePrecip\(hours\)\{[\s\S]*?^\}/m, 'possiblePrecip()')}
   ${lift(/^function notableHourlyEvents\(hours,now,gusts\)\{[\s\S]*?^\}/m, 'notableHourlyEvents()')}
   ${lift(/^function bottomLineHourlyCandidates\(H,opts\)\{[\s\S]*?^\}/m, 'bottomLineHourlyCandidates()')}
@@ -994,7 +996,7 @@ check('saved HTML cannot restore stale current readings, risk or briefing',
   check('storm wording follows the storm hours, not the wetter rain around them',
     topic(weather(hours(NOW, 12, i => ({pop: i === 2 ? 80 : i === 3 ? 40 : 0, thund: i === 3}))), 'precip').headline, 'Chance of thunderstorms');
   check('likely thunderstorms are still called likely',
-    topic(weather(hours(NOW, 12, i => ({pop: i === 2 ? 60 : 0, thund: i === 2}))), 'precip').headline, 'Thunderstorms likely');
+    topic(weather(hours(NOW, 12, i => ({pop: i === 2 ? 60 : 0, thund: i === 2, condition: i === 2 ? 'T-storms Likely' : 'Clear'}))), 'precip').headline, 'Thunderstorms likely');
   check('below 30 percent ends a rain block', topic(weather(H), 'precip').detail, '~2pm–3pm');
   H = hours(NOW, 12, i => ({pop: i === 2 ? 40 : (i === 3 ? null : (i === 4 ? 20 : 0))}));
   check('missing rain data cannot end a known wet block', topic(weather(H), 'precip').detail,
@@ -2213,8 +2215,11 @@ async function checkLiveFeedFailures() {
   check('network failure does not become zero winter impact', await risk.wssiQuery(1), null);
   risk = riskHarness(() => Promise.resolve({error: {code: 500, message: 'ArcGIS error'}}));
   check('HTTP 200 ArcGIS error does not become zero storm risk', await risk.spcQuery(1), null);
-  risk = riskHarness(() => Promise.resolve({features: []}));
-  check('valid empty polygon list is a real zero risk', await risk.spcQuery(1), 0);
+  const t1 = Date.parse('2026-12-23T18:00:00Z');
+  const stamps = {valid:'202612231630',expire:'202612241200',issue:'202612231625'};
+  const currentProduct = {features:[{attributes:{...stamps,dn:0}}]};
+  risk = riskHarness(url=>Promise.resolve(url.includes('returnDistinctValues')?currentProduct:{features:[]}),t1);
+  check('a dated empty point query is a real zero risk', (await risk.spcQuery(1)).dn, 0);
   check('zero risk and unavailable have different labels', [risk.spcRisk(0).t, risk.spcRisk(null).t],
     ['No Severe Risk', 'Unavailable']);
   check('flood and fire keep unavailable distinct from zero', [risk.eroRisk(null).t, risk.fireRisk(null).t],
@@ -2225,15 +2230,16 @@ async function checkLiveFeedFailures() {
   check('unverified metadata cannot paint reassuring threat probabilities', risk.els.spcThreats.innerHTML.includes('<2%'), false);
   check('all six threat cells remain unavailable on metadata failure', (risk.els.spcThreats.innerHTML.match(/Unavailable/g)||[]).length, 6);
 
-  risk = riskHarness(url => Promise.resolve(url.includes('spc/1/query') ? {error: {code: 400}} : {features: []}));
+  risk = riskHarness(url => Promise.resolve(url.includes('spc/1/query') ? {error: {code: 400}} :
+    {features:[{attributes:{...stamps,valid:'202612241200',expire:'202612251200',dn:0}}]}),t1);
   risk.RISK_READY.spc = true;
   await risk.loadSpc();
   check('one failed day remains unknown while another valid day is zero', risk.getCallRisk().spc, [null, 0]);
 
   // One dropped request is asked again before the cell gives up.
   let asked = 0;
-  risk = riskHarness(() => ++asked === 1 ? Promise.reject(new Error('network down')) : Promise.resolve({features: []}));
-  check('a dropped point query is asked once more', [await risk.spcQuery(1), asked], [0, 2]);
+  risk = riskHarness(() => ++asked === 1 ? Promise.reject(new Error('network down')) : Promise.resolve(currentProduct),t1);
+  check('a dropped point query is asked once more', [(await risk.spcQuery(1)).dn, asked], [0, 2]);
   asked = 0;
   const slow = Object.assign(new Error('timed out'), {name: 'TimeoutError'});
   risk = riskHarness(() => { asked++; return Promise.reject(slow); });
@@ -2243,10 +2249,9 @@ async function checkLiveFeedFailures() {
   check('a refusal is not asked again', [await risk.spcQuery(1), asked], [null, 1]);
 
   // A failed re-check keeps an answer inside its valid period, with its time.
-  const t1 = Date.parse('2026-12-23T18:00:00Z');
   let down = false;
   risk = riskHarness(url => down && url.includes('spc/1/query') ? Promise.reject(new Error('down'))
-    : Promise.resolve({features: url.includes('spc/1/query') ? [{attributes: {dn: 3}}] : []}), t1);
+    : Promise.resolve({features: url.includes('spc/1/query') ? [{attributes: {...stamps,dn: 3}}] : []}), t1);
   Object.assign(risk.RISK_READY, {spc: true, ero: true, fire: true});
   await risk.loadSpc();
   check('a complete check has no note', risk.els.spc.innerHTML.includes('kept-note'), false);

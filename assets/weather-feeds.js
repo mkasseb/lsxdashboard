@@ -390,6 +390,7 @@ function renderRetainedAlerts(){
   var onsetDue=feats.length&&renderAlertsData.nextOnset<=Date.now();
   if(key===retainedAlertKey&&!onsetDue) return;
   retainedAlertKey=key;
+  watchRequestSeq++; // A pending response cannot replace the retained, unexpired outlines.
   watchFeats=watchFeats.filter(function(f){var p=f.properties||{};return Date.parse(p.ends||p.expiration||"")>Date.now();});
   drawWatchPolygons();
   if(feats.length) renderAlertsData({features:feats,nearby:nearby});
@@ -998,6 +999,19 @@ function loadSpc(){
   }).then(function(r){
     if(!r) return;             // stale generation — nothing to paint
     if(!fresh()) return;   // user moved while this was in flight
+    // SPC updates each layer separately. Prefer Day 1 over an old Day 2 for
+    // the same period, then place each distinct outlook on its Central date.
+    // A still-active overnight period also contributes to today's maximum.
+    var now=Date.now(), today=weatherDay(now).getTime(), covered=0;
+    function slot(period){return Math.max(0,(period.end-today)/86400000-1);}
+    var categories=[null,null,null];
+    r.slice(0,3).forEach(function(row){
+      if(!row||row.period.end<=Math.max(now,covered)) return;
+      covered=row.period.end;
+      var i=slot(row.period);
+      if(i<3&&(!categories[i]||row.dn>categories[i].dn)) categories[i]=row;
+    });
+    categories.forEach(function(row,i){ r[i]=row?row.dn:null; });
     smart.spcRisk=r[0];
     smart.eroRisk=r[3];
     smart.fireRisk=r[6];
@@ -1014,12 +1028,14 @@ function loadSpc(){
     [0,1].forEach(function(i){ [0,1,2].forEach(function(k){ var d=liveDays[i];
       chances.push(d&&d.values[k]!=null?{value:d.values[k],none:!!d.none[k],period:d.period}:null); }); });
     // A kept chance must belong to the period its row shows. SPC's overnight Day 1 can replace the old Day 2.
-    var kept=keepLastGood("risk",r.slice(0,9).concat(chances),Date.now(),function(v,n){
+    var kept=keepLastGood("risk",categories.concat(r.slice(3,9),chances),now,function(v,n){
+      if(n<3) return v.period.end>now&&slot(v.period)===n;
       if(n<9) return true;
       var i=n<12?0:1, end=v.period.end;
       return liveDays[i]?end===liveDays[i].period.end:end>Date.now()&&!(i&&liveDays[0]&&end<=liveDays[0].period.end);
     });
-    var shown=kept.values, threats=[0,1].map(function(i){
+    var shown=kept.values.map(function(v,n){return n<3&&v?v.dn:v;});
+    var threats=[0,1].map(function(i){
       var cells=shown.slice(9+3*i,12+3*i), first=cells.filter(Boolean)[0], period=(liveDays[i]||first||{}).period;
       return period?{period:period,none:cells.map(function(c){return !!(c&&c.none);}),values:cells.map(function(c){return c?c.value:null;})}:null;
     });
@@ -1049,8 +1065,7 @@ function loadSpc(){
     syncRiskBreakdown(r.slice(0,9).every(function(v){return v===0;})&&!elevated,!complete,leveled||elevated);
     if(typeof setOutlook==="function"){
       if(OUTLOOK_LIST){
-        // Day 2 ends at 12Z on the morning day 3 begins, so its end names the last day covered.
-        var second=threats[1]&&threats[1].period, topics=outlookRiskTopics(shown,threats,second?weatherTime(second.end,{weekday:"long"}):"");
+        var topics=outlookRiskTopics(shown,threats,weatherTime(today+2*86400000,{weekday:"long"}));
         Object.keys(topics).forEach(function(k){ setOutlook(k,outlookKept(topics[k],kept.at)); });
       }else setOutlook("risk",outlookKept(outlookRiskSummary(shown,threats),kept.at));
     }
@@ -1890,10 +1905,21 @@ function keptNote(at){
 }
 
 function spcQuery(layer,signal){
-  return pointQuery(SPC_URL,layer,"dn",signal).then(function(d){
-    var maxdn=0;
-    (d.features||[]).forEach(function(f){var dn=f.attributes&&f.attributes.dn;if(dn&&dn>maxdn)maxdn=dn;});
-    return maxdn;
+  var day=RISK_LAYERS.spc.indexOf(layer)+1;
+  return pointQuery(SPC_URL,layer,"dn,valid,expire,issue",signal).then(async function(d){
+    // A point outside all contours still needs the layer's actual validity dates.
+    var product=d.features.length?d:await getJSON(SPC_URL+layer+
+      "/query?where=1%3D1&outFields=valid,expire,issue&returnDistinctValues=true&returnGeometry=false&f=json",null,signal);
+    var period=spcOutlookPeriod(product?.features?.[0]?.attributes,day,Date.now());
+    if(!spcThreatProductCurrent(product,period)||d.exceededTransferLimit) return null;
+    if(day===3&&period.end-period.start!==86400000) return null;
+    var dn=0;
+    for(var f of d.features){
+      var value=f.attributes.dn;
+      if(!Number.isInteger(value)||spcRisk(value).lvl==null) return null;
+      dn=Math.max(dn,value);
+    }
+    return {dn:dn,period:period};
   }).catch(function(){return null;});
 }
 

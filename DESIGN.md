@@ -1395,6 +1395,11 @@ start time, so the new Day 1 severe risk read "Unavailable" just as SPC updated 
 issued Day 1 that starts within 90 minutes. Every other check stands: issue time, end time and the
 12 UTC day.
 
+The town view checks the dates of each categorical layer, including when the selected point is outside
+all contours. During the overnight handoff, a new Day 1 supersedes Day 2 for the same period. The
+remaining categories go on their Central calendar days. A missing day stays unavailable. The map
+also ignores a delayed watch response once another check has changed or cleared the watches.
+
 **No sky condition means no sky condition.** Some airports send a report with no sky group. The hero then
 leaves out the line and the picture. It never shows a dash, "Clear" or a forecast in their place, because
 the fallback icon is a partly cloudy sky nobody reported.
@@ -1447,8 +1452,12 @@ These apply to the town view of the desk. The classic layout and the St. Louis a
 tonight." It sits above the temperature. The peak chance and the next temperature change follow it.
 - An hour is dry only under a 20% chance and with no precipitation in its wording. All 24 hours must be present with
   a known chance, or there is no sentence and the old temperature line stands. "Dry" never covers a gap, and never
-  leads while the station reports rain, snow or thunder.
-- Chance words: "possible" under 55%, "likely" from 55%, nothing from 75%. The more serious kind names the period,
+  leads while the station reports rain, snow or thunder. A slight chance of snow also rules out
+  "Dry today" in Your day and "Dry through" for that period in the regional forecast.
+- The hourly percentage is for any precipitation. Thunderstorms stay possible unless NWS explicitly
+  calls them likely. A peak during a thunderstorm hour is labeled as a precipitation chance.
+- Other precipitation is "possible" under 55%, "likely" from 55%, and unqualified from 75%.
+  The more serious kind names the period,
   and a graver hazard later in the window always takes the second sentence. So does a wet day after a dry night.
 - When the likeliest hour brings something the sentence did not name, the peak says so: "Snow chance peaks at 90%".
 - The regional NWS strip shows only for a hazard, or when messages are stale or missing. On other days a short "NWS
@@ -1471,8 +1480,8 @@ and fire have a line each, and Rivers and Snow and ice join them.
 - Only a verified, current, calm reading goes under All quiet. Anything elevated goes under "Worth a look"; a gap, an
   old check or a failure goes under "Not confirmed". Either way the card stays open.
 - "Worth a look" comes first, then All quiet, then "Not confirmed". The card is titled "All quiet" only when nothing is
-  elevated and no alert covers the place. Otherwise it is "Outlook", and the calm lines get their own heading:
-  "All quiet", or "Nothing elevated" under an alert.
+  elevated and a current, complete alert check confirms no alert covers the place. Otherwise it is
+  "Outlook". When alerts are unverified, "Other outlooks" replaces the "All quiet" group heading.
 - The Risk, Rivers and Winter cards may now fold here, which replaces the older rule that Risk never folds. A card
   promoted under radar never folds.
 - Snow and ice is quiet only if WPC's amounts are low and the next 72 NWS hours are all present and name no wintry
@@ -1486,5 +1495,5 @@ direction and speed in tornado and severe thunderstorm warnings. The direction i
   and its own countdown never depend on this.
 - The time is for the storm's tracked point, so the card says wind and hail can arrive first.
 - The words say "about". Past the estimate it says "The storm may be at Lake St. Louis now", never that it has passed.
-- Towns come from `lsx-towns.js`, up to four, inside the warned area and still ahead. The dashed track stops at
-  the edge of that area.
+- Towns come from `lsx-towns.js`, up to four, inside the warned area and still ahead. The dashed track ends at
+  the first boundary crossing, bulletin expiration, warning end or one hour ahead, whichever comes first.
