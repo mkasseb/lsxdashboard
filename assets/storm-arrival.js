@@ -58,7 +58,7 @@ function stormArrivals(motion,geometry,ends,here,towns,now){
 // Intersect the whole projected segment with every boundary, including holes.
 // Sampling once a minute can skip a narrow gap or cross into a second polygon.
 function stormTrack(start,end,geometry){
-  if(!ptInGeometry(start[1],start[0],geometry)) return [];
+  if(!geometry?.coordinates||!["Polygon","MultiPolygon"].includes(geometry.type)) return [];
   var dx=end[1]-start[1], dy=end[0]-start[0], stop=1;
   var polygons=geometry.type==="Polygon"?[geometry.coordinates]:geometry.coordinates;
   polygons.forEach(function(polygon){
@@ -68,10 +68,13 @@ function stormTrack(start,end,geometry){
         if(!det) continue;
         var x=a[0]-start[1], y=a[1]-start[0];
         var t=(x*sy-y*sx)/det, u=(x*dy-y*dx)/det;
-        if(t>=0&&t<stop&&u>=0&&u<=1) stop=t;
+        if(t>0&&t<stop&&u>=0&&u<=1) stop=t;
       }
     });
   });
+  // The first open segment lies entirely on one side of the boundary. Its
+  // midpoint distinguishes entering from leaving even when the start is on an edge.
+  if(!ptInGeometry(start[1]+dx*stop/2,start[0]+dy*stop/2,geometry)) return [];
   return [start,[start[0]+dy*stop,start[1]+dx*stop]];
 }
 

@@ -98,6 +98,13 @@ const area={type:'Polygon',coordinates:[[[-91.05,38.68],[-90.35,38.72],[-90.40,3
 const hole={type:'Polygon',coordinates:[area.coordinates[0],[[-90.9,38.74],[-90.899,38.74],[-90.899,38.76],[-90.9,38.76],[-90.9,38.74]]]};
 same(api.stormTrack([38.75,-91],[38.75,-90.6],hole),[[38.75,-91],[38.75,-90.9]]);
 same(api.stormTrack([38.75,-91.4],[38.75,-90.6],area),[],'no track from outside the warning');
+const box={type:'Polygon',coordinates:[[[-91,38],[-90,38],[-90,39],[-91,39],[-91,38]]]};
+for(const [edge,outside] of [[-91,-91.5],[-90,-89.5]]){
+  const start=[38.5,edge], inside=[38.5,-90.5];
+  same(api.stormTrack(start,inside,box),[start,inside],'inward from edge '+edge);
+  same(api.stormTrack(start,[38.5,outside],box),[],'outward from edge '+edge);
+}
+same(api.stormTrack([38.5,-91],[38.5,-89],box),[[38.5,-91],[38.5,-90]],'stop at the opposite edge');
 const towns=new Function(read('lsx-towns.js')+';return LSX_TOWNS;')();
 const list=api.stormArrivals(m,area,now+H,{lat:38.797,lon:-90.786},towns,now);
 same(list.towns.map(x=>x.name),['Wentzville',"O'Fallon",'St. Peters','St. Charles']);
