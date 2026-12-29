@@ -215,7 +215,7 @@ async function open(c, width=390) {
     if(u.hostname==='api.open-meteo.com'&&u.searchParams.get('models')==='ncep_nbm_conus'){
       // Synthetic NBM daily guidance, with fair, rain and snow signals in the extension.
       if(c.meteogramDown)return reply({error:true,reason:'simulated NBM outage'},503);
-      return reply({daily:{time:Array.from({length:10},(_,i)=>stamp(c.now+i*24*H).slice(0,10)),temperature_2m_max:[74,60,47,42,44,46,48,52,53,55],temperature_2m_min:[47,38,30,23,24,22,23,29,29,32],weather_code:c.nbmCodes||[0,3,1,1,0,2,3,1,61,71]}});
+      return reply({daily:{time:Array.from({length:10},(_,i)=>stamp(c.now+i*24*H).slice(0,10)),temperature_2m_max:c.nbmHighs||[74,60,47,42,44,46,48,52,53,55],temperature_2m_min:c.nbmLows||[47,38,30,23,24,22,23,29,29,32],weather_code:c.nbmCodes||[0,3,1,1,0,2,3,1,61,71]}});
     }
     if(u.hostname==='api.open-meteo.com'&&c.uv!=null) return reply({hourly:{time:[c.now/1000,(c.now+H)/1000],uv_index:[c.uv,c.uv+1]},daily:{time:Array.from({length:7},(_,i)=>stamp(c.now+i*24*H).slice(0,10)),uv_index_max:Array(7).fill(c.uv+1)}});
     if(u.hostname==='api.water.noaa.gov'&&c.river){
@@ -926,6 +926,16 @@ async function main() {
       assert.deepEqual(await page.locator('#mgpChart .extended-nbm-condition').allTextContents(),['Conditions unavailable','Sunny','Conditions unavailable']);
       assert.equal(await page.locator('#mgpChart .extended-nbm-icon').count(),1);
       assert.equal(await page.locator('#mgpChart .tfill').count(),3);
+    });
+    await run('Extended NBM calls a snow code rain when the day never gets cold enough',config('warm snow code',{
+      nbmHighs:[50,50,50,50,50,50,50,56,30,48],nbmLows:[32,32,32,32,32,32,32,46,18,39],nbmCodes:[0,0,0,0,0,0,0,71,73,85]}),async({page})=>{
+      await page.locator('#meteogramCard').scrollIntoViewIfNeeded();
+      await page.waitForFunction(()=>document.querySelectorAll('#mgpChart li').length===3);
+      assert.deepEqual(await page.locator('#mgpChart .extended-nbm-condition').allTextContents(),['Rain possible','Snow possible','Snow possible']);
+      const icons=await page.locator('#mgpChart .extended-nbm-icon').evaluateAll(els=>els.map(e=>e.innerHTML));
+      assert.equal(icons.length,3);
+      assert.notEqual(icons[0],icons[1],'The warm day gets a rain icon, not the snow one');
+      assert.equal(icons[1],icons[2]);
     });
     await run('Extended NBM remembers a collapsed section after reload',config('extension preference'),async({page})=>{
       const extension=page.locator('#meteogramCard'), toggle=extension.locator('summary');
