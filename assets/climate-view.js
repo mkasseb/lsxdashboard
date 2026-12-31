@@ -22,6 +22,13 @@ function fmtDep(v,unit){
 function renderVsNormal(){
   var el=document.getElementById("cnToday"); if(!el) return;
   renderVsNormal._line=null;
+  var station=document.getElementById("cnStation");
+  var check=typeof feedChecks!=="undefined"&&feedChecks.climate;
+  if(station&&check&&!check.saved){
+    var source=ctx.ready&&ctx.location===locationKey(current)&&ctx.recordAsOf===ctxTodayKey()&&ctx.normalSource;
+    station.textContent=climate.stationName||climate.station||(source&&(source.name||source.sid))
+      ||(check.status==="loading"?"Checking…":"Unavailable");
+  }
   function dep(fc,norm){
     if(fc==null||norm==null) return '';
     var d=fc-norm, s=(d>0?"+":"")+Math.round(d)+"°";
@@ -37,18 +44,17 @@ function renderVsNormal(){
     var todayNormal=climate.normDate===weatherParts().key&&climate.normHi!=null&&climate.normLo!=null;
     el.innerHTML='<div class="cn-trow"><span class="cn-k">Normal today</span><span class="cn-v">'
       +(todayNormal?'<b>'+Math.round(climate.normHi)+'°</b> / <b>'+Math.round(climate.normLo)+'°</b>':'<span class="cn-na">—</span>')
-      +'</span><span class="cn-n">'+(dailyFailed?'forecast unavailable':todayNormal?'':failed("climate")?'normals unavailable':'normals loading…')+'</span></div>';
+      +'</span><span class="cn-n">'+(dailyFailed?'forecast unavailable':todayNormal?'':check&&check.status!=="loading"?'normals unavailable':'normals loading…')+'</span></div>';
     return;
   }
   // Each forecast is compared with its own date: tonight's low usually belongs to tomorrow.
   var normals=climate.normDate===weatherParts().key&&climate.normals||{};
   function normalFor(date,side){
     var n=forecastNormalFor(date);
-    if(!n||n[side]==null) n=date&&normals[date];
+    if(!n||n[side]==null||(climate.station&&n.source.sid!==climate.station)) n=date&&normals[date];
     return n&&n[side]!=null?Math.round(n[side]):null;
   }
   var normHi=normalFor(climate.fcHiDate,"hi"), normLo=normalFor(climate.fcLoDate,"lo");
-  var check=typeof feedChecks!=="undefined"&&feedChecks.climate;
   var missing=check&&(check.status==="loading"||check.saved)?"loading…":"unavailable for this date";
   var hi = climate.fcHi!=null ? '<b>'+climate.fcHi+'°</b>'+dep(climate.fcHi,normHi) : '—';
   var lo = climate.fcLo!=null ? '<b>'+climate.fcLo+'°</b>'+dep(climate.fcLo,normLo) : '—';
@@ -73,11 +79,14 @@ function climGapMax(periodDays,isSum){
 /* Each departure arrives as [value, missingDays] thanks to add:"mcnt" — return the value with a
    verdict, so the caller can decide between using it, borrowing, or blanking. */
 function climCells(row,showSnow,per){
-  function plain(x){ return Array.isArray(x)?acisNum(x[x.length-1]):acisNum(x); }
+  function plain(x){
+    return (typeof x==="string"||typeof x==="number")&&/^[+-]?\d+(?:\.\d+)?$/.test(x)&&isFinite(x)?Number(x):null;
+  }
   function grab(x,period,isSum){
-    if(!Array.isArray(x)){ var v0=acisNum(x); return {v:v0, ok:v0!=null}; }
-    var miss=(x.length>1)?(+x[1]||0):0, v=acisNum(x[0]);
-    return {v:v, ok:(v!=null && miss<=climGapMax(period,isSum)), miss:miss};
+    // A missing count is not evidence of zero missing days.
+    if(!Array.isArray(x)||x.length!==2) return {v:null,ok:false};
+    var miss=plain(x[1]), v=plain(x[0]);
+    return {v:v, ok:v!=null&&Number.isInteger(miss)&&miss>=0&&miss<=climGapMax(period,isSum), miss:miss};
   }
   return {normHi:plain(row[1]), normLo:plain(row[2]),
           t1:grab(row[3],per.mtd,false), t2:grab(row[4],per.ytd,false),

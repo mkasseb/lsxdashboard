@@ -42,7 +42,7 @@ var FEEDS={
   drought:{label:"Drought",card:"droughtCard",load:"loadDrought",every:6*3600000,age:12*3600000,local:true,reset:{drNow:"Loading…",drMonth:"Loading…",drSeason:"Loading…"},snapshot:[{id:"drNow",ttl:48*3600000},{id:"drMonth",ttl:48*3600000},{id:"drSeason",ttl:48*3600000}]},
   rivers:{label:"River gauges",card:"riversCard",load:"loadRivers",every:15*60000,age:30*60000,snapshot:[{id:"rivers",ttl:3*3600000}]},
   afd:{label:"NWS discussion",card:"afdCard",load:"loadAFD",every:30*60000,age:60*60000,local:true,reset:{afd:"Loading discussion…"}},
-  climate:{label:"Climate",card:"climateCard",load:"loadClimate",every:6*3600000,age:12*3600000,local:true,reset:{cnToday:"",cnGrid:"Loading departures…",cnStation:"…",cnSrc:""},snapshot:[{id:"cnToday",ttl:12*3600000},{id:"cnGrid",ttl:12*3600000},{id:"cnStation",ttl:12*3600000}]},
+  climate:{label:"Climate",card:"climateCard",load:"loadClimate",every:6*3600000,age:12*3600000,local:true,reset:{cnToday:"",cnGrid:"Loading departures…",cnStation:"…",cnSrc:""},snapshot:[{id:"cnToday",ttl:12*3600000},{id:"cnGrid",ttl:12*3600000},{id:"cnStation",ttl:12*3600000},{id:"cnSrc",ttl:12*3600000}]},
   context:{label:"Records",card:"climateCard",load:"loadClimateContext",every:6*3600000,age:12*3600000,local:true,reset:{cnCtx:""},snapshot:[{id:"cnCtx",ttl:12*3600000}]},
   stations:{label:"Station plot",card:"obsCard",load:"loadStationPlot",every:12*60000,age:24*60000},
   reports:{label:"Storm reports",card:"reportsCard",load:"loadReports",every:2*60000,age:6*60000,local:true,reset:{reports:"Checking storm reports…"}},
@@ -1421,12 +1421,10 @@ function loadHazards(){
 function loadClimate(){
   var fresh=locGuard("climate");
   var grid=document.getElementById("cnGrid"); if(!grid) return Promise.resolve();
-  return Promise.all([climStation(current.lat,current.lon), deepStation(current.lat,current.lon)]).then(function(sts){
-    // Guard HERE, not just at the ask() below: the station lookup is itself async, so a resolved
-    // station from a place the user has already left was being written straight into climate state
-    // and the card's footer. That's how "VICHY ROLLA" ended up labelling Quincy's departures.
+  // Start both lookups together, but only wait for the legacy airport if we need it.
+  var primary=climStation(current.lat,current.lon), deep=deepStation(current.lat,current.lon);
+  return primary.then(function(st){
     if(!fresh()) return;
-    var st=sts[0], deep=sts[1];
     var sourceChanged=climate.station&&climate.station!==st.sid;
     climate.station=st.sid; climate.stationName=st.name;
     if(sourceChanged){
@@ -1458,13 +1456,14 @@ function loadClimate(){
     var per=climPeriods();
     function ask(sid){
       // Tomorrow's row supplies only its normals: tonight's forecast low belongs to tomorrow's date.
-      return acisPost("StnData",{sid:sid, sdate:today, edate:tomorrow, elems:elems, meta:["name"]}).then(function(r){
+      return acisPost("StnData",{sid:sid, sdate:today, edate:tomorrow, elems:elems, meta:["name","sids"]}).then(function(r){
         if(r&&r.error) throw new Error("acis: "+r.error);          // ACIS reports errors as {"error":...} with HTTP 200
-        if(!r||!r.data||!r.data.length) throw new Error("acis: no data");
+        if(!r||!recordStationMatches(sid,r.meta)||!Array.isArray(r.data)||!Array.isArray(r.data[0])||r.data[0][0]!==today)
+          throw new Error("acis: missing or mismatched station data");
         var cells=climCells(r.data[0],showSnow,per), next=r.data[1];
         cells.normals={};
         cells.normals[today]={hi:cells.normHi,lo:cells.normLo};
-        if(next&&next[0]===tomorrow){ var n=climCells(next,showSnow,per); cells.normals[tomorrow]={hi:n.normHi,lo:n.normLo}; }
+        if(Array.isArray(next)&&next[0]===tomorrow){ var n=climCells(next,showSnow,per); cells.normals[tomorrow]={hi:n.normHi,lo:n.normLo}; }
         return cells;
       });
     }
@@ -1472,6 +1471,7 @@ function loadClimate(){
        giving up here swaps every figure on the card for another airport's. Null: no backup exists. */
     function borrow(retry){
       return Promise.resolve(retry?deepStation(current.lat,current.lon):deep).then(function(d){
+        if(!fresh()) return null;
         if(d&&d.sid) return d.sid===st.sid?null:ask(d.sid).then(function(c){return {station:d,cells:c};});
         if(deepStationFailed(current.lat,current.lon)) throw new Error("backup station lookup failed");
         return null;
@@ -1480,8 +1480,8 @@ function loadClimate(){
         return new Promise(function(resolve){setTimeout(resolve,1500);}).then(function(){ if(!fresh()) throw e; return borrow(true); });
       });
     }
-    function paint(c,borrowedFrom,backupFailed){
-      feedUpdate("climate",climAllOK(c,showSnow)?"ready":"partial");
+    function paint(c,borrowedFrom,backupFailed,localFailed){
+      feedUpdate("climate",!localFailed&&!st.lookupFailed&&climAllOK(c,showSnow)?"ready":"partial");
       var cells=""
         +'<div class="cn-cell"><span class="cn-lbl">Temp \u00b7 month</span>'+fmtDep(c.t1.ok?c.t1.v:null,"\u00b0")+'</div>'
         +'<div class="cn-cell"><span class="cn-lbl">Temp \u00b7 year</span>'+fmtDep(c.t2.ok?c.t2.v:null,"\u00b0")+'</div>'
@@ -1493,37 +1493,42 @@ function loadClimate(){
       var src=document.getElementById("cnSrc");
       if(src){
         if(borrowedFrom){
-          src.innerHTML="Month &amp; year figures from <b>"+esc(shortStn(borrowedFrom))+"</b> \u2014 "
-            +esc(shortStn(st.name||st.sid))+" has too many missing days";
+          src.innerHTML="Departure figures from <b>"+esc(shortStn(borrowedFrom))+"</b> — "
+            +esc(shortStn(st.name||st.sid))+(localFailed?" could not be checked":" has gaps in its record");
         }else if(!climAllOK(c,showSnow)){
-          src.innerHTML="Some figures unavailable \u2014 <b>"+esc(shortStn(st.name||st.sid))+"</b> has gaps in its record"
+          src.innerHTML="Some departures unavailable — <b>"+esc(shortStn(st.name||st.sid))+"</b> has gaps in its record"
             +(backupFailed?", and the backup station could not be checked":"");
         }else src.innerHTML="";
+        if(st.lookupFailed) src.innerHTML+=" Using "+esc(st.name)+" because the nearest station could not be identified.";
       }
       renderVsNormal();
       renderCurrentCtx();
       renderContext();
       renderTheCall(true);
     }
-    return ask(st.sid).then(function(local){
-      if(!fresh()) return;   // user moved while this was in flight
-      climate.normHi=local.normHi; climate.normLo=local.normLo; climate.normDate=today;   // normals are gap-free \u2014 always local
-      climate.normals=local.normals;
-      if(climAllOK(local,showSnow)){ paint(local,""); return; }
-      // Local station is too gappy for the running totals. Month/year anomalies are broad-scale,
-      // so a complete nearby record beats four dashes \u2014 borrowed as a COHERENT set from ONE
-      // station (mixing sources per cell would be impossible to reason about) and attributed.
-      return borrow(false).then(function(b){
+    return ask(st.sid).catch(function(){return null;}).then(function(local){
+      if(!fresh()) return;
+      if(local){
+        climate.normHi=local.normHi; climate.normLo=local.normLo; climate.normDate=today;
+        climate.normals=local.normals;
+        if(climAllOK(local,showSnow)){ paint(local,""); return; }
+        renderVsNormal();
+      }
+      // Borrow a complete set of departures only. Backup normals never describe the local station.
+      return borrow(false).catch(function(){return {failed:true};}).then(function(b){
         if(!fresh()) return;
-        if(b&&climAllOK(b.cells,showSnow)) paint(b.cells,b.station.name||b.station.sid);
-        else paint(local,"");
-      }).catch(function(){ if(fresh()) paint(local,"",true); });
+        if(b&&b.cells&&climAllOK(b.cells,showSnow)) paint(b.cells,b.station.name||b.station.sid,false,!local);
+        else if(local) paint(local,"",b&&b.failed);
+        else throw new Error("No verified departures");
+      });
     });
   }).catch(function(){
-    if(!fresh()) return;   // a superseded request must not paint an error over the new place
+    if(!fresh()) return;
     feedUpdate("climate","unavailable");
-    climate.normHi=null; climate.normLo=null; climate.normals={}; renderVsNormal(); renderTheCall(true);
-    grid.innerHTML='<div class="empty">Climate normals unavailable. <a href="https://xmacis.rcc-acis.org/" target="_blank" rel="noopener">xmACIS ↗</a></div>';
+    grid.innerHTML='<div class="empty">Monthly and yearly departures unavailable.</div>';
+    var src=document.getElementById("cnSrc"); if(src) src.textContent="";
+    // Keep independently verified, date-scoped daily normals and records.
+    renderVsNormal(); renderTheCall(true);
   });
 }
 
@@ -1553,7 +1558,8 @@ function loadClimateContext(){
     var st=sts[0],deep=sts[1],rec=deep&&deep.sid?deep:st;
     // Optional history may retry discovery after the eager climate load used a fallback.
     // Refresh that consumer too; its named guard retires any pending fallback response.
-    if(climate.station&&climate.station!==st.sid) loadClimate();
+    var missingStation=!climate.station&&feedChecks.climate&&feedChecks.climate.status==="unavailable";
+    if(missingStation||(climate.station&&climate.station!==st.sid)) loadClimate();
     var key=st.sid+"|"+rec.sid+"|"+requestDate, cached=null;
     try{
       var c=JSON.parse(localStorage.getItem(CTX_KEY)||"null");
@@ -2064,10 +2070,10 @@ function pickClimateStation(box,elems,pick){
 }
 
 // Find the nearest station that actually reports TEMPERATURE (not a precip-only CoCoRaHS gauge).
-// Cache per rounded location; fall back to KSTL (St. Louis Lambert) if nothing suitable is found.
+// Cache per location; fall back to KSTL (St. Louis Lambert) if nothing suitable is found.
 function climStation(lat,lon){
-  var key=lat.toFixed(1)+","+lon.toFixed(1);
-  if(_climStationCache[key]) return Promise.resolve(_climStationCache[key]);
+  var cache=_climStationCache, key=lat+","+lon;
+  if(cache[key]) return Promise.resolve(cache[key]);
   var d=0.9, bbox=[lon-d, lat-d, lon+d, lat+d];
   // Require maxt+mint+pcpn so we only get full climate stations; valid_daterange lets us screen out inactive ones
   var p=pickClimateStation(bbox,["maxt","mint","pcpn"],function(rows){
@@ -2095,25 +2101,25 @@ function climStation(lat,lon){
     best.sids.forEach(function(s){ var p=s.split(" "); if(p[1]==="2"&&!sid) sid=p[0]+" 2"; }); // COOP (needs type)
     if(!sid) sid=best.sids[0];
     var out={sid:sid,name:best.name||"",sids:best.sids,ll:best.ll,valid_daterange:best.valid_daterange};
-    _climStationCache[key]=out;
+    cache[key]=out;
     return out;
   }).catch(function(e){
     // Failed discovery must be retried next refresh. Share the in-flight lookup, but
     // do not permanently cache the fallback after an outage or an abandoned location.
-    if(_climStationCache[key]===p) delete _climStationCache[key];
+    if(cache[key]===p) delete cache[key];
     if(isAbort(e)) throw e;
     var fb={sid:"KSTL",name:"St. Louis Lambert",lookupFailed:true};
     return fb;
   });
   // Cache the in-flight promise too: loadClimate and loadClimateContext both ask at once,
   // and without this each page load fires a duplicate StnMeta lookup.
-  _climStationCache[key]=p;
+  cache[key]=p;
   return p;
 }
 
 function deepStation(lat,lon){
-  var key=lat.toFixed(1)+","+lon.toFixed(1);
-  if(_deepCache[key]!==undefined) return Promise.resolve(_deepCache[key]);
+  var cache=_deepCache, key=lat+","+lon;
+  if(cache[key]!==undefined) return Promise.resolve(cache[key]);
   var d=1.8, bbox=[lon-d, lat-d, lon+d, lat+d];
   var p=pickClimateStation(bbox,["maxt"],function(rows){
     var now=new Date(), best=null, bestDist=1e9;
@@ -2132,21 +2138,21 @@ function deepStation(lat,lon){
     });
     return best;
   }).then(function(best){
-    if(!best){ _deepCache[key]=null; return null; }
+    if(!best){ cache[key]=null; return null; }
     var sid=null;
     best.sids.forEach(function(s){ var q=s.split(" "); if(q[1]==="3"&&!sid) sid=q[0]; });
     best.sids.forEach(function(s){ var q=s.split(" "); if(q[1]==="1"&&!sid) sid=q[0]; });
     if(!sid) sid=best.sids[0].split(" ")[0];
     var out={sid:sid,name:best.name||sid,sids:best.sids,ll:best.ll,valid_daterange:best.valid_daterange};
-    _deepCache[key]=out;
+    cache[key]=out;
     return out;
-  }).catch(function(){ delete _deepCache[key]; return null; });   // transient failure → retry next cycle
-  _deepCache[key]=p;
+  }).catch(function(){ delete cache[key]; return null; });   // transient failure → retry next cycle
+  cache[key]=p;
   return p;
 }
 
 /* A completed search that found nothing is remembered as null; a failed one is not remembered. */
-function deepStationFailed(lat,lon){ return _deepCache[lat.toFixed(1)+","+lon.toFixed(1)]===undefined; }
+function deepStationFailed(lat,lon){ return _deepCache[lat+","+lon]===undefined; }
 
 function observationStationsFor(lat,lon,maxMiles){
   return pointsFor(lat,lon).then(function(pt){
