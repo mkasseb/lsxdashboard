@@ -470,6 +470,83 @@ async function main() {
       assert.deepEqual(stations, ['KSTL','KUIN']);
       assert.equal(calls, 2);
     });
+    await run('climate town selection never reuses canceled metadata, even for the same coordinates',async p=>{
+      await p.evaluate(async()=>{
+        stopSchedule();_climStationCache={};_deepCache={};_airportMeta=null;
+        const old={name:'Old airport',sids:['OLD 3'],ll:[-90.79,38.8],valid_daterange:[['1950-01-01',weatherParts().key]]};
+        const next={...old,name:'Spirit',sids:['SUS 3']};
+        let release;
+        acisPost=(call,q)=>{
+          if(call==='StnMeta'){
+            if(!release)return new Promise(resolve=>{release=()=>resolve({meta:[old]});});
+            return Promise.resolve({meta:[next]});
+          }
+          if(q.elems[0].normal==='1')return Promise.resolve({meta:next,data:[[q.sdate,42,24,[2,0],[3,0],[1,0],[1,0],[0,0]]]});
+          return Promise.resolve({data:[]});
+        };
+        const pending=loadClimate();
+        setLocation({...current},{url:false});
+        release();await pending;
+      });
+      await p.waitForFunction(()=>feedChecks.climate.status!=='loading');
+      assert.deepEqual(await p.evaluate(async()=>[climate.station,cnStation.textContent,climate.normHi,
+        (await deepStation(current.lat,current.lon)).sid,feedChecks.climate.status]),['SUS','Spirit',42,'SUS','ready']);
+    });
+    await run('climate departures fail separately from daily context and recover on refresh',async p=>{
+      await p.evaluate(async()=>{
+        stopSchedule();locSeq++;localStorage.removeItem(CTX_KEY);
+        const station={sid:'SUS',name:'Spirit',sids:['SUS 3'],ll:[-90.66,38.66],valid_daterange:[['1987-01-01',weatherParts().key]]};
+        climStation=()=>Promise.resolve(station);deepStation=()=>Promise.resolve(null);deepStationFailed=()=>false;
+        climate.station=null;climate.normals={};climate.normHi=null;climate.normLo=null;
+        climate.fcHiDate=climate.fcLoDate=weatherParts().key;climate.fcHi=50;climate.fcLo=30;
+        acisPost=(call,q)=>{
+          if(q.elems[0].normal==='91'){
+            const rows=[];
+            for(let d=Date.parse(q.sdate);d<=Date.parse(q.edate);d+=86400000)rows.push([new Date(d).toISOString().slice(0,10),42,24]);
+            return Promise.resolve({meta:station,data:rows});
+          }
+          if(q.elems[0].normal!=='1')return Promise.resolve({data:[]});
+          if(!window.replyMode)return Promise.reject(new DOMException('timeout','TimeoutError'));
+          return Promise.resolve({meta:replyMode==='wrong'?{sids:['STL 3']}:station,
+            data:[[q.sdate,55,33,[2,0],[3,0],[1,0],[1,0],[0,0]]]});
+        };
+        await loadClimate();await loadClimateContext();
+      });
+      assert.match(await p.locator('#cnToday').textContent(),/normal 42°.*normal 24°/);
+      assert.equal(await p.locator('#cnStation').textContent(),'Spirit');
+      assert.match(await p.locator('#cnGrid').textContent(),/departures unavailable/);
+      await p.evaluate(()=>{window.replyMode='wrong';return loadClimate();});
+      assert.equal(await p.evaluate(()=>feedChecks.climate.status),'unavailable');
+      await p.evaluate(()=>{window.replyMode='ok';return loadClimate();});
+      assert.match(await p.locator('#cnGrid').textContent(),/\+2\.0°/);
+      assert.equal(await p.evaluate(()=>feedChecks.climate.status),'ready');
+      await p.evaluate(()=>{window.replyMode=null;return loadClimate();});
+      assert.match(await p.locator('#cnToday').textContent(),/normal 42°/);
+      assert.equal(await p.locator('#cnSrc').textContent(),'');
+      assert.doesNotMatch(await p.locator('#cnGrid').textContent(),/\+2\.0°/);
+    });
+    await run('climate backup after a local error supplies only departures, with a source',async p=>{
+      await p.evaluate(async()=>{
+        stopSchedule();locSeq++;resetLocationState();clearLocationUI();
+        climStation=()=>Promise.resolve({sid:'SUS',name:'Spirit'});
+        deepStation=()=>Promise.resolve({sid:'STL',name:'Lambert'});
+        acisPost=async(call,q)=>q.sid==='SUS'?{error:'No local data'}:{
+          meta:{sids:['STL 3']},data:[[q.sdate,88,65,[2,0],[3,0],[1,0],[1,0],[0,0]]]};
+        await loadClimate();
+      });
+      assert.equal(await p.locator('#cnStation').textContent(),'Spirit');
+      assert.match(await p.locator('#cnSrc').textContent(),/figures from Lambert.*Spirit could not be checked/);
+      assert.match(await p.locator('#cnGrid').textContent(),/\+2\.0°/);
+      assert.doesNotMatch(await p.locator('#cnToday').textContent(),/88°|65°|loading/i);
+      assert.equal(await p.evaluate(()=>feedChecks.climate.status),'partial');
+      await p.evaluate(async()=>{
+        climStation=async()=>{throw new DOMException('canceled','AbortError');};
+        resetLocationState();clearLocationUI();await loadClimate();
+      });
+      assert.equal(await p.locator('#cnStation').textContent(),'Unavailable');
+      assert.match(await p.locator('#cnGrid').textContent(),/departures unavailable/);
+      assert.equal(await p.locator('#cnSrc').textContent(),'');
+    });
     for(const pending of [false,true])await run('climate recovery synchronizes station labels, departures and normals'+(pending?' with an older request pending':''),async p=>{
       await p.evaluate(pending=>{
         stopSchedule();locSeq++;_climStationCache={};_deepCache={};localStorage.removeItem(CTX_KEY);
@@ -480,7 +557,7 @@ async function main() {
         acisPost=(endpoint,q)=>{
           if(endpoint==='StnMeta')return ++lookups===1?Promise.reject(new Error('temporary outage')):Promise.resolve({meta:[station]});
           if(q.elems[0].normal==='1'){
-            const reply={data:[[q.sdate,q.sid==='KSTL'?75:55,35,[q.sid==='KSTL'?9:2,0],[2,0],[1,0],[1,0],[0,0]]]};
+            const reply={meta:{sids:[q.sid+' 3']},data:[[q.sdate,q.sid==='KSTL'?75:55,35,[q.sid==='KSTL'?9:2,0],[2,0],[1,0],[1,0],[0,0]]]};
             if(pending&&q.sid==='KSTL')return new Promise(resolve=>{window.reviewReleaseClimate=()=>resolve(reply);});
             return Promise.resolve(reply);
           }
@@ -516,7 +593,7 @@ async function main() {
         acisPost=(endpoint,q)=>{
           if(endpoint==='StnMeta'){if(q.bbox)wide.push(q);return ++lookups<=failures?Promise.reject(new Error('timed out')):Promise.resolve({meta:[spirit,lambert]});}
           const rows=q.sid==='SUS'?[43,25,['5.46',1],['2.69',1],['-0.40',1],['-4.10',9],['M',15]]:[42,27,['6.59',1],['3.16',1],['-0.47',1],['4.09',1],['6.0',2]];
-          return Promise.resolve({data:[[q.sdate,...rows],[q.edate,...rows]]});
+          return Promise.resolve({meta:q.sid==='SUS'?spirit:lambert,data:[[q.sdate,...rows],[q.edate,...rows]]});
         };
         climate.fcHi=57;climate.fcLo=21;climate.fcHiDate=weatherParts().key;
         const next=calendarDate(climate.fcHiDate);next.setUTCDate(next.getUTCDate()+1);climate.fcLoDate=next.toISOString().slice(0,10);

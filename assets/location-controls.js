@@ -154,6 +154,9 @@ function resetLocationState(){
   Object.keys(FEEDS).forEach(function(k){if(FEEDS[k].local&&FEEDS[k].tracked!==false) feedChecks[k]={status:"loading",successAt:0,issuedAt:0,saved:false};});
   savedParts={}; freshnessCheck();
   climate.normHi=null; climate.normLo=null; climate.normDate=null; climate.fcHi=null; climate.fcLo=null; climate.fcHiDate=null; climate.fcLoDate=null;
+  // Both caches contain requests tied to the old location's abort signal. Even
+  // selecting the same town again needs a fresh flight and a clean set of facts.
+  _climStationCache={}; _deepCache={}; climate.normals={};
   climate.fcHiLabel=""; climate.station=null; climate.stationName="";
   ctx={ready:false, recHi:null, recLo:null, recPcp:null, doyHi:[], doyLo:[],
        monWet:[], monWarm:[], monMtd:null, monMean:null, monName:"", years:0,
